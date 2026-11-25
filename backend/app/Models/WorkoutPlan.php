@@ -22,8 +22,10 @@ class WorkoutPlan extends Model
         'duration_weeks',
         'days_per_week',
         'created_by',
+        'target_member_id',
         'is_template',
         'is_active',
+        'status',
     ];
 
     protected function casts(): array
@@ -41,9 +43,14 @@ class WorkoutPlan extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function targetMember(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'target_member_id');
+    }
+
     public function planExercises(): HasMany
     {
-        return $this->hasMany(WorkoutPlanExercise::class);
+        return $this->hasMany(WorkoutPlanExercise::class)->orderBy('day_number')->orderBy('order_in_day');
     }
 
     public function exercises(): BelongsToMany

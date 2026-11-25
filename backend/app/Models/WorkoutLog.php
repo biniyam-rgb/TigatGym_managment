@@ -26,7 +26,7 @@ class WorkoutLog extends Model
     protected function casts(): array
     {
         return [
-            'logged_date' => 'date',
+            'logged_date' => 'date:Y-m-d',
             'set_number' => 'integer',
             'reps_completed' => 'integer',
             'weight_used' => 'decimal:2',
