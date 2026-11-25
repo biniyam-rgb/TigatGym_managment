@@ -84,6 +84,7 @@ function safeArray(val) {
 export default function ReceptionNotificationsView({ onNavigate }) {
   const { primaryRole, hasRole } = useAuth();
   const isTrainer = primaryRole === 'trainer' || hasRole('trainer');
+  const isMember = primaryRole === 'member' || (!isTrainer && hasRole('member') && !hasRole('admin') && !hasRole('owner') && !hasRole('receptionist'));
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState('all'); // 'all' | 'expiring' | 'expired' | 'suspended' | 'reception_activity' | 'admin_activity'
@@ -159,6 +160,52 @@ export default function ReceptionNotificationsView({ onNavigate }) {
       };
     }
 
+    if (isMember) {
+      apiClient.getWorkoutAssignments()
+        .then((res) => {
+          if (!ignore && res?.data) {
+            const assignments = Array.isArray(res.data) ? res.data : [];
+            const notifs = assignments.map((a) => ({
+              id: `wo_assign_${a.id}`,
+              title: 'New Workout Routine Assigned',
+              message: `Coach ${a.trainer?.name || 'Head Coach'} assigned "${a.plan?.title || 'Workout Routine'}" to your training portal.${a.custom_notes ? ` Coach Notes: "${a.custom_notes}"` : ''}`,
+              time: a.start_date || 'Active',
+              type: 'primary',
+              badge: 'Workout Routine',
+              actionText: 'Open Workout Routine',
+              actionView: 'workouts',
+            }));
+
+            if (notifs.length === 0) {
+              notifs.push({
+                id: 'mem_welcome',
+                title: 'Welcome to GymCore Training Portal',
+                message: 'Your personal workout routines and assigned coach plans will appear here once published by your trainer.',
+                time: 'Today',
+                type: 'info',
+                badge: 'Getting Started',
+                actionText: 'Browse Workouts',
+                actionView: 'workouts',
+              });
+            }
+
+            setData({
+              activity_notifications: notifs,
+              membership_alerts: [],
+            });
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to load member workout assignments:', err);
+        })
+        .finally(() => {
+          if (!ignore) setIsLoading(false);
+        });
+      return () => {
+        ignore = true;
+      };
+    }
+
     apiClient.getReceptionDashboard()
       .then((res) => {
         if (!ignore && res?.data) {
@@ -175,7 +222,7 @@ export default function ReceptionNotificationsView({ onNavigate }) {
     return () => {
       ignore = true;
     };
-  }, [isTrainer]);
+  }, [isTrainer, isMember]);
 
   const defaultNotifications = useMemo(() => [
     {

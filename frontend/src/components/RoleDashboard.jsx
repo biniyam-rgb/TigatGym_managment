@@ -570,7 +570,7 @@ export default function RoleDashboard({ onNavigate }) {
 
     fetchMonthlySummary();
     return () => { ignore = true; };
-  }, [primaryRole]);
+  }, [primaryRole, hasRole]);
 
   const defaultAvatars = [
     'https://images.unsplash.com/photo-1567013127542-490d757e51fc?w=600&auto=format&fit=crop&q=80',
@@ -687,7 +687,7 @@ export default function RoleDashboard({ onNavigate }) {
                 <CalendarIcon size={15} /><span>Schedule Class</span>
               </button>
               <button type="button" className="btn-clean-add-member" onClick={() => onNavigate && onNavigate('members', { openRegister: true })} title="Register new gym member">
-                <UserPlusIcon size={15} /><span>+ Add New Member</span>
+                <UserPlusIcon size={15} /><span>Add New Member</span>
               </button>
             </div>
           </div>

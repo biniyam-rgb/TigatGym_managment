@@ -413,7 +413,7 @@ export default function ReceptionDashboard({ onNavigate }) {
             onClick={() => onNavigate('members', { openRegister: true })}
           >
             <Icons.UserPlus size={15} />
-            <span>+ Add New Member</span>
+            <span>Add New Member</span>
           </button>
         </div>
       </section>
