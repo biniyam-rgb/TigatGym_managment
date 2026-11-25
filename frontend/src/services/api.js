@@ -693,12 +693,39 @@ export const apiClient = {
     return this.post('/exercises', payload);
   },
 
-  getWorkoutPlans() {
-    return this.get('/workouts/plans');
+  deleteExercise(id) {
+    return this.delete(`/exercises/${id}`);
+  },
+
+  getWorkoutPlans(params = {}) {
+    const query = new URLSearchParams();
+    if (params.status) query.append('status', params.status);
+    if (params.target_member_id) query.append('target_member_id', params.target_member_id);
+    const queryString = query.toString();
+    return this.get(`/workouts/plans${queryString ? `?${queryString}` : ''}`);
   },
 
   createWorkoutPlan(payload) {
     return this.post('/workouts/plans', payload);
+  },
+
+  updateWorkoutPlan(id, payload) {
+    return this.put(`/workouts/plans/${id}`, payload);
+  },
+
+  deleteWorkoutPlan(id) {
+    return this.delete(`/workouts/plans/${id}`);
+  },
+
+  getWorkoutAssignments(params = {}) {
+    const query = new URLSearchParams();
+    if (params.member_id) query.append('member_id', params.member_id);
+    const queryString = query.toString();
+    return this.get(`/workouts/assignments${queryString ? `?${queryString}` : ''}`);
+  },
+
+  assignWorkoutPlan(payload) {
+    return this.post('/workouts/assignments', payload);
   },
 
   logWorkoutSet(payload) {
@@ -708,6 +735,7 @@ export const apiClient = {
   getWorkoutLogs(params = {}) {
     const query = new URLSearchParams();
     if (params.member_id) query.append('member_id', params.member_id);
+    if (params.date) query.append('date', params.date);
     const queryString = query.toString();
     return this.get(`/workouts/logs${queryString ? `?${queryString}` : ''}`);
   },
