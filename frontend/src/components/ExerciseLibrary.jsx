@@ -64,6 +64,20 @@ const Icons = {
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
   ),
+  Eye: ({ size = 14, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  ),
+  Trash: ({ size = 14, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <line x1="10" y1="11" x2="10" y2="17" />
+      <line x1="14" y1="11" x2="14" y2="17" />
+    </svg>
+  ),
 };
 
 function ExerciseLibrarySkeleton() {
@@ -145,16 +159,13 @@ const CATEGORIES = [
   'Cardio',
 ];
 
-const EQUIPMENT_CATEGORY_LABELS = {
-  free_weights: 'Free Weights & Dumbbells',
-  strength: 'Strength & Resistance Machines',
-  cardio: 'Cardio Equipment',
-  accessories: 'Functional & Accessories',
-  recovery: 'Recovery & Mobility',
-  machines: 'Selectorized Machines',
-  audio_visual: 'Audio / Visual Equipment',
-  other: 'General Facility Equipment',
-};
+const WORKOUT_EQUIPMENT_SECTIONS = [
+  { key: 'free_weights', label: '🏋️ Free Weights, Barbells & Dumbbells' },
+  { key: 'strength', label: '⚙️ Strength & Resistance Machines' },
+  { key: 'cardio', label: '🏃 Cardio Machines' },
+  { key: 'accessories', label: '🎯 Functional & Cable Accessories' },
+  { key: 'recovery', label: '🧘 Mats, Mobility & Recovery' },
+];
 
 export default function ExerciseLibrary({ onNavigate }) {
   const { hasRole } = useAuth();
@@ -169,7 +180,6 @@ export default function ExerciseLibrary({ onNavigate }) {
   const [muscleFilter, setMuscleFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState('');
-  const [equipmentFilter, setEquipmentFilter] = useState('');
   const [search, setSearch] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState('table');
@@ -207,23 +217,48 @@ export default function ExerciseLibrary({ onNavigate }) {
   }, []);
 
   useEffect(() => {
-    loadEquipment();
+    const timer = setTimeout(() => {
+      loadEquipment();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadEquipment]);
 
-  // Group equipment by category for organized optgroups
-  const groupedEquipment = useMemo(() => {
+  // Group equipment by category for organized optgroups (strictly workout equipment, sorted alphabetically)
+  const { groupedEquipment, workoutEquipmentCount } = useMemo(() => {
+    const EXCLUDED = new Set(['audio_visual', 'facility', 'office', 'other']);
     const groups = {};
+    let count = 0;
     equipmentList.forEach((eq) => {
       const cat = eq.category || 'other';
+      if (EXCLUDED.has(cat)) return; // Exclude non-workout equipment like TVs, speakers, audio/visual
       if (!groups[cat]) groups[cat] = [];
       groups[cat].push(eq);
+      count++;
     });
-    return groups;
+
+    // Sort items alphabetically within each group
+    Object.keys(groups).forEach((k) => {
+      groups[k].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    });
+
+    return { groupedEquipment: groups, workoutEquipmentCount: count };
   }, [equipmentList]);
 
   // Add Exercise Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [selectedExercise, setSelectedExercise] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setSelectedExercise(null);
+        setIsAddModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
   const [formError, setFormError] = useState(null);
   const [exerciseForm, setExerciseForm] = useState({
     name: '',
@@ -244,9 +279,31 @@ export default function ExerciseLibrary({ onNavigate }) {
     }));
   };
 
+  const [deletingId, setDeletingId] = useState(null);
+
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const handleDeleteExercise = async (exercise) => {
+    if (!exercise || !exercise.id) return;
+    const confirmed = window.confirm(`Are you sure you want to delete movement "${exercise.name}"?`);
+    if (!confirmed) return;
+
+    setDeletingId(exercise.id);
+    try {
+      await apiClient.deleteExercise(exercise.id);
+      setExercises((prev) => prev.filter((item) => item.id !== exercise.id));
+      showToast(`Movement "${exercise.name}" has been removed from library.`);
+      if (selectedExercise?.id === exercise.id) {
+        setSelectedExercise(null);
+      }
+    } catch (err) {
+      showToast(err.message || 'Failed to delete movement.');
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const loadExercises = useCallback(async () => {
@@ -359,24 +416,17 @@ export default function ExerciseLibrary({ onNavigate }) {
     }
   };
 
-  // Filtered view by difficulty and equipment in memory if selected
-  const filteredExercises = useMemo(() => {
-    return exercises.filter((ex) => {
-      if (difficultyFilter && ex.difficulty !== difficultyFilter) return false;
-      if (equipmentFilter) {
-        const needed = (ex.equipment_needed || '').toLowerCase();
-        const target = equipmentFilter.toLowerCase();
-        if (!needed.includes(target)) return false;
-      }
-      return true;
-    });
-  }, [exercises, difficultyFilter, equipmentFilter]);
+  // Filtered view by difficulty in memory if selected
+  const filteredExercises = exercises.filter((ex) => {
+    if (difficultyFilter && ex.difficulty !== difficultyFilter) return false;
+    return true;
+  });
 
   const muscleGroupsCount = useMemo(() => {
     return new Set(exercises.map((e) => e.muscle_group).filter(Boolean)).size || 6;
   }, [exercises]);
 
-  const equipmentTypesCount = useMemo(() => {
+  const categoriesCount = useMemo(() => {
     return new Set(exercises.map((e) => e.category).filter(Boolean)).size || 5;
   }, [exercises]);
 
@@ -425,6 +475,17 @@ export default function ExerciseLibrary({ onNavigate }) {
           </p>
         </div>
         <div className="clean-dash-actions">
+          {onNavigate && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onNavigate('progress')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Icons.Activity size={14} />
+              <span>Athlete Progress</span>
+            </button>
+          )}
           {canManage && (
             <button
               type="button"
@@ -432,7 +493,7 @@ export default function ExerciseLibrary({ onNavigate }) {
               onClick={openAddMovementModal}
             >
               <Icons.Plus size={15} />
-              <span>+ Add Movement</span>
+              <span>Add Movement</span>
             </button>
           )}
         </div>
@@ -464,16 +525,16 @@ export default function ExerciseLibrary({ onNavigate }) {
           <span className="kpi-trend">Chest, Back, Legs & Core</span>
         </div>
 
-        {/* Card 3: Equipment Categories */}
+        {/* Card 3: Exercise Categories */}
         <div className="clean-kpi-card">
           <div className="clean-kpi-top">
-            <span className="kpi-label">Equipment Types</span>
-            <div className="clean-kpi-icon" title="Equipment Types" style={{ color: '#a855f7', background: 'rgba(168, 85, 247, 0.1)' }}>
+            <span className="kpi-label">Exercise Categories</span>
+            <div className="clean-kpi-icon" title="Categories" style={{ color: '#a855f7', background: 'rgba(168, 85, 247, 0.1)' }}>
               <Icons.Award size={16} />
             </div>
           </div>
-          <div className="kpi-value">{equipmentTypesCount}</div>
-          <span className="kpi-trend">Barbell, Machine, Free-Weight</span>
+          <div className="kpi-value">{categoriesCount}</div>
+          <span className="kpi-trend">Strength, Cardio, Mobility</span>
         </div>
 
         {/* Card 4: Skill Difficulties */}
@@ -571,7 +632,7 @@ export default function ExerciseLibrary({ onNavigate }) {
             <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
           </svg>
           <span>FILTERS</span>
-          {(categoryFilter || difficultyFilter || muscleFilter || equipmentFilter) && (
+          {(categoryFilter || difficultyFilter || muscleFilter) && (
             <span
               style={{
                 background: '#ff7a00',
@@ -583,7 +644,7 @@ export default function ExerciseLibrary({ onNavigate }) {
                 marginLeft: 4,
               }}
             >
-              {[categoryFilter, difficultyFilter, muscleFilter, equipmentFilter].filter(Boolean).length}
+              {[categoryFilter, difficultyFilter, muscleFilter].filter(Boolean).length}
             </span>
           )}
         </button>
@@ -765,24 +826,7 @@ export default function ExerciseLibrary({ onNavigate }) {
             </select>
           </div>
 
-          <div className="filter-group">
-            <label style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--gym-text-muted, #64748b)' }}>Equipment:</label>
-            <select
-              className="gymflow-select"
-              value={equipmentFilter}
-              onChange={(e) => setEquipmentFilter(e.target.value)}
-            >
-              <option value="">All Equipment</option>
-              <option value="Bodyweight">Bodyweight / No Equipment</option>
-              {equipmentList.map((eq) => (
-                <option key={eq.id} value={eq.name}>
-                  {eq.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {(categoryFilter || difficultyFilter || muscleFilter || equipmentFilter || search) && (
+          {(categoryFilter || difficultyFilter || muscleFilter || search) && (
             <button
               type="button"
               className="btn btn-secondary btn-xs"
@@ -790,7 +834,6 @@ export default function ExerciseLibrary({ onNavigate }) {
                 setCategoryFilter('');
                 setDifficultyFilter('');
                 setMuscleFilter('');
-                setEquipmentFilter('');
                 setSearch('');
               }}
               style={{ marginLeft: 'auto', padding: '6px 12px', fontSize: 12 }}
@@ -839,7 +882,7 @@ export default function ExerciseLibrary({ onNavigate }) {
               style={{ height: 34, fontSize: 12.5 }}
             >
               <Icons.Plus size={14} />
-              <span>+ Add Movement Now</span>
+              <span>Add Movement Now</span>
             </button>
           )}
         </div>
@@ -854,15 +897,18 @@ export default function ExerciseLibrary({ onNavigate }) {
                 <th>CATEGORY</th>
                 <th>DIFFICULTY</th>
                 <th>EQUIPMENT</th>
-                <th style={{ minWidth: 220 }}>INSTRUCTIONS / TECHNIQUE</th>
-                <th style={{ textAlign: 'right', minWidth: 100 }}>ACTIONS</th>
+                <th style={{ textAlign: 'right', minWidth: 140 }}>ACTIONS</th>
               </tr>
             </thead>
             <tbody>
               {filteredExercises.map((ex) => (
                 <tr key={ex.id}>
                   <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
+                      onClick={() => setSelectedExercise(ex)}
+                      title={`View details for ${ex.name}`}
+                    >
                       <div
                         style={{
                           width: 36,
@@ -909,33 +955,38 @@ export default function ExerciseLibrary({ onNavigate }) {
                       <span>{ex.equipment_needed || 'Standard Gear'}</span>
                     </div>
                   </td>
-                  <td style={{ maxWidth: 280 }}>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: 12,
-                        color: 'var(--gym-text-muted, #64748b)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                      title={ex.instructions}
-                    >
-                      {ex.instructions || 'Standard form and repetition tempo'}
-                    </p>
-                  </td>
                   <td style={{ textAlign: 'right' }}>
-                    <div className="gymflow-table-actions" style={{ justifyContent: 'flex-end' }}>
-                      {onNavigate && (
+                    <div className="gymflow-table-actions" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-xs"
+                        onClick={() => setSelectedExercise(ex)}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}
+                        title={`View technique & details for ${ex.name}`}
+                      >
+                        <Icons.Eye size={13} />
+                        <span>Details</span>
+                      </button>
+                      {canManage && (
                         <button
                           type="button"
-                          className="btn btn-secondary btn-xs"
-                          onClick={() => onNavigate('progress', { exercise_id: ex.id })}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                          title="Log sets with this exercise in Member Progress"
+                          className="btn btn-xs"
+                          onClick={() => handleDeleteExercise(ex)}
+                          disabled={deletingId === ex.id}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            fontWeight: 600,
+                            color: '#ef4444',
+                            background: 'rgba(239, 68, 68, 0.08)',
+                            border: '1px solid rgba(239, 68, 68, 0.25)',
+                            cursor: deletingId === ex.id ? 'not-allowed' : 'pointer',
+                          }}
+                          title={`Delete ${ex.name}`}
                         >
-                          <span>Track</span>
-                          <Icons.ArrowRight size={12} />
+                          <Icons.Trash size={13} />
+                          <span>{deletingId === ex.id ? 'Deleting...' : 'Delete'}</span>
                         </button>
                       )}
                     </div>
@@ -957,7 +1008,14 @@ export default function ExerciseLibrary({ onNavigate }) {
                 </span>
               </div>
 
-              <h4 className="exercise-name">{ex.name}</h4>
+              <h4
+                className="exercise-name"
+                style={{ cursor: 'pointer' }}
+                onClick={() => setSelectedExercise(ex)}
+                title={`View details for ${ex.name}`}
+              >
+                {ex.name}
+              </h4>
 
               <div className="exercise-equipment" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                 <Icons.Settings size={13} color="#64748b" />
@@ -971,19 +1029,41 @@ export default function ExerciseLibrary({ onNavigate }) {
               )}
 
               <div className="exercise-footer">
-                <span className="category-label">Category: {ex.category}</span>
-                {onNavigate && (
+                <span className="category-label">Category: {ex.category || 'General'}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <button
                     type="button"
                     className="btn btn-secondary btn-xs"
-                    onClick={() => onNavigate('progress', { exercise_id: ex.id })}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                    title="Log sets with this exercise in Member Progress"
+                    onClick={() => setSelectedExercise(ex)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}
+                    title={`View technique & details for ${ex.name}`}
                   >
-                    <span>Track</span>
-                    <Icons.ArrowRight size={12} />
+                    <Icons.Eye size={13} />
+                    <span>Details</span>
                   </button>
-                )}
+                  {canManage && (
+                    <button
+                      type="button"
+                      className="btn btn-xs"
+                      onClick={() => handleDeleteExercise(ex)}
+                      disabled={deletingId === ex.id}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        fontWeight: 600,
+                        color: '#ef4444',
+                        background: 'rgba(239, 68, 68, 0.08)',
+                        border: '1px solid rgba(239, 68, 68, 0.25)',
+                        cursor: deletingId === ex.id ? 'not-allowed' : 'pointer',
+                      }}
+                      title={`Delete ${ex.name}`}
+                    >
+                      <Icons.Trash size={13} />
+                      <span>{deletingId === ex.id ? 'Deleting...' : 'Delete'}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ))}
@@ -1099,9 +1179,9 @@ export default function ExerciseLibrary({ onNavigate }) {
                       <label style={{ fontSize: 12, fontWeight: 700, margin: 0 }}>
                         Equipment Needed *
                       </label>
-                      {equipmentList.length > 0 && (
+                      {workoutEquipmentCount > 0 && (
                         <span style={{ fontSize: 10.5, color: '#ff7a00', fontWeight: 600 }}>
-                          {equipmentList.length} in Gym Inventory
+                          {workoutEquipmentCount} Workout Assets
                         </span>
                       )}
                     </div>
@@ -1125,18 +1205,19 @@ export default function ExerciseLibrary({ onNavigate }) {
                       {isLoadingEquipment ? (
                         <option disabled>Loading gym equipment inventory...</option>
                       ) : (
-                        Object.entries(groupedEquipment).map(([catKey, items]) => (
-                          <optgroup
-                            key={catKey}
-                            label={EQUIPMENT_CATEGORY_LABELS[catKey] || catKey.replace('_', ' ').toUpperCase()}
-                          >
-                            {items.map((eq) => (
-                              <option key={eq.id} value={eq.name}>
-                                {eq.name} {eq.brand ? `(${eq.brand})` : ''}
-                              </option>
-                            ))}
-                          </optgroup>
-                        ))
+                        WORKOUT_EQUIPMENT_SECTIONS.map(({ key, label }) => {
+                          const items = groupedEquipment[key] || [];
+                          if (items.length === 0) return null;
+                          return (
+                            <optgroup key={key} label={label}>
+                              {items.map((eq) => (
+                                <option key={eq.id} value={eq.name}>
+                                  {eq.name} {eq.brand ? `(${eq.brand})` : ''}
+                                </option>
+                              ))}
+                            </optgroup>
+                          );
+                        })
                       )}
 
                       <option value="__custom__">+ Other / Custom Equipment...</option>
@@ -1209,6 +1290,308 @@ export default function ExerciseLibrary({ onNavigate }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ─── MODAL: Exercise Details ─────────────────────────────────── */}
+      {selectedExercise && (
+        <div
+          className="gym-modal-backdrop"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.78)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 99999,
+            padding: 16,
+          }}
+          onClick={() => setSelectedExercise(null)}
+        >
+          <div
+            className="gym-modal-card"
+            style={{
+              background: 'var(--gym-surface, #ffffff)',
+              color: 'var(--gym-text-primary, #0f172a)',
+              borderRadius: 16,
+              maxWidth: 620,
+              width: '100%',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
+              border: '1px solid var(--gym-border, #e2e8f0)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div
+              className="gym-modal-header"
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '18px 24px',
+                borderBottom: '1px solid var(--gym-border, #e2e8f0)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 12,
+                    background: 'rgba(255, 122, 0, 0.12)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#ff7a00',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Icons.Dumbbell size={22} color="#ff7a00" />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--gym-text-primary, #0f172a)' }}>
+                    {selectedExercise.name}
+                  </h3>
+                  <div style={{ fontSize: 12, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span>Movement #{selectedExercise.id}</span>
+                    <span>•</span>
+                    <span style={{ textTransform: 'capitalize' }}>{selectedExercise.category || 'General'}</span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedExercise(null)}
+                className="btn-icon"
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: 6,
+                  borderRadius: 6,
+                  color: 'var(--gym-text-muted, #64748b)',
+                }}
+                title="Close"
+              >
+                <Icons.X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="gym-modal-body" style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+              {/* 4 Attributes Grid */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+                  gap: 12,
+                }}
+              >
+                {/* Target Muscle Group */}
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    background: 'var(--gym-surface-subtle, #f8fafc)',
+                    border: '1px solid var(--gym-border, #e2e8f0)',
+                  }}
+                >
+                  <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gym-text-muted, #64748b)', marginBottom: 4, letterSpacing: '0.04em' }}>
+                    Target Muscle
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: 14, color: '#ff7a00' }}>
+                    {selectedExercise.muscle_group || 'General'}
+                  </div>
+                </div>
+
+                {/* Category */}
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    background: 'var(--gym-surface-subtle, #f8fafc)',
+                    border: '1px solid var(--gym-border, #e2e8f0)',
+                  }}
+                >
+                  <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gym-text-muted, #64748b)', marginBottom: 4, letterSpacing: '0.04em' }}>
+                    Category
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--gym-text-primary, #0f172a)' }}>
+                    {selectedExercise.category || 'General'}
+                  </div>
+                </div>
+
+                {/* Difficulty */}
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    background: 'var(--gym-surface-subtle, #f8fafc)',
+                    border: '1px solid var(--gym-border, #e2e8f0)',
+                  }}
+                >
+                  <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gym-text-muted, #64748b)', marginBottom: 4, letterSpacing: '0.04em' }}>
+                    Difficulty
+                  </div>
+                  <div>
+                    <span className={`difficulty-badge difficulty-${selectedExercise.difficulty}`}>
+                      {selectedExercise.difficulty || 'intermediate'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Equipment Needed */}
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    background: 'var(--gym-surface-subtle, #f8fafc)',
+                    border: '1px solid var(--gym-border, #e2e8f0)',
+                  }}
+                >
+                  <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--gym-text-muted, #64748b)', marginBottom: 4, letterSpacing: '0.04em' }}>
+                    Equipment
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: 12.5, color: 'var(--gym-text-primary, #0f172a)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <Icons.Settings size={13} color="#ff7a00" />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {selectedExercise.equipment_needed || 'Standard Gear'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Form & Instructions */}
+              <div
+                style={{
+                  padding: '16px 18px',
+                  borderRadius: 12,
+                  background: 'var(--gym-surface-subtle, #f8fafc)',
+                  border: '1px solid var(--gym-border, #e2e8f0)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
+                  <Icons.Activity size={16} color="#ff7a00" />
+                  <h4 style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
+                    Execution Technique & Instructions
+                  </h4>
+                </div>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: 13,
+                    lineHeight: 1.6,
+                    color: 'var(--gym-text-secondary, #334155)',
+                    whiteSpace: 'pre-line',
+                  }}
+                >
+                  {selectedExercise.instructions ||
+                    'Perform movement through a full controlled range of motion. Lower under control for 2-3 seconds, brace abdominal muscles, and push or pull through target muscle group.'}
+                </p>
+              </div>
+
+              {/* Coaching & Form Tips */}
+              <div
+                style={{
+                  padding: '14px 16px',
+                  borderRadius: 10,
+                  background: 'rgba(255, 122, 0, 0.05)',
+                  border: '1px solid rgba(255, 122, 0, 0.2)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                  <Icons.Award size={15} color="#ea580c" />
+                  <strong style={{ fontSize: 12.5, color: '#c2410c' }}>Trainer Coaching Cues</strong>
+                </div>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, lineHeight: 1.55, color: 'var(--gym-text-secondary, #475569)' }}>
+                  <li>Keep spine neutral and maintain full core tension throughout the set.</li>
+                  <li>Inhale during the eccentric (lowering) phase, exhale powerfully during the concentric contraction.</li>
+                  <li>Ensure smooth joint path and prioritize correct execution over heavy loads.</li>
+                </ul>
+              </div>
+
+              {/* Video Tutorial if present */}
+              {selectedExercise.video_url && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '12px 16px',
+                    borderRadius: 10,
+                    background: 'var(--gym-surface-subtle, #f8fafc)',
+                    border: '1px solid var(--gym-border, #e2e8f0)',
+                  }}
+                >
+                  <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--gym-text-primary, #0f172a)' }}>
+                    Video Demonstration
+                  </span>
+                  <a
+                    href={selectedExercise.video_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-secondary btn-xs"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <span>Watch Tutorial</span>
+                    <Icons.ArrowRight size={12} />
+                  </a>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div
+              className="gym-modal-footer"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: canManage ? 'space-between' : 'flex-end',
+                padding: '14px 24px',
+                borderTop: '1px solid var(--gym-border, #e2e8f0)',
+                background: 'var(--gym-surface, #ffffff)',
+                borderBottomLeftRadius: 16,
+                borderBottomRightRadius: 16,
+              }}
+            >
+              {canManage && (
+                <button
+                  type="button"
+                  className="btn btn-xs"
+                  onClick={() => handleDeleteExercise(selectedExercise)}
+                  disabled={deletingId === selectedExercise.id}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontWeight: 600,
+                    color: '#ef4444',
+                    background: 'rgba(239, 68, 68, 0.08)',
+                    border: '1px solid rgba(239, 68, 68, 0.25)',
+                    padding: '8px 14px',
+                    borderRadius: 8,
+                    cursor: deletingId === selectedExercise.id ? 'not-allowed' : 'pointer',
+                  }}
+                  title={`Delete ${selectedExercise.name}`}
+                >
+                  <Icons.Trash size={14} />
+                  <span>{deletingId === selectedExercise.id ? 'Deleting...' : 'Delete Movement'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="coach-btn-secondary"
+                onClick={() => setSelectedExercise(null)}
+                style={{ height: 36, padding: '0 20px', minWidth: 90 }}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

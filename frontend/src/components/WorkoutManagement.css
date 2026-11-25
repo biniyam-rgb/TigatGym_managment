@@ -1,0 +1,525 @@
+/* ─── Workout Management & Member Portal Styles ─────────────────── */
+
+.workout-container {
+  padding: 24px 28px;
+  animation: trainerHubFadeIn 0.2s ease-out;
+}
+
+/* Header & Controls */
+.workout-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.workout-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--gym-text-primary, #0f172a);
+}
+
+.workout-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--gym-text-muted, #64748b);
+}
+
+.workout-filter-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--gym-surface-subtle, #f1f5f9);
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--gym-border, #e2e8f0);
+}
+
+.workout-filter-tab {
+  background: transparent;
+  border: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gym-text-muted, #64748b);
+  padding: 6px 14px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.workout-filter-tab:hover {
+  color: var(--gym-text-primary, #0f172a);
+}
+
+.workout-filter-tab.active {
+  background: var(--gym-surface, #ffffff);
+  color: #ff7a00;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* Plan Cards Grid */
+.plans-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 20px;
+}
+
+.workout-plan-card {
+  background: var(--gym-surface, #ffffff);
+  border: 1px solid var(--gym-card-border, #e2e8f0);
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  position: relative;
+}
+
+.workout-plan-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08);
+  border-color: rgba(255, 122, 0, 0.4);
+}
+
+.workout-plan-top-badges {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 3px 9px;
+  border-radius: 9999px;
+}
+
+.status-badge.status-published {
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.status-badge.status-draft {
+  background: rgba(245, 158, 11, 0.12);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.25);
+}
+
+.target-athlete-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(99, 102, 241, 0.1);
+  color: #6366f1;
+  border: 1px solid rgba(99, 102, 241, 0.2);
+}
+
+.plan-day-schedule-preview {
+  margin: 14px 0;
+  padding: 10px 12px;
+  background: var(--gym-surface-subtle, #f8fafc);
+  border-radius: 8px;
+  border: 1px dashed var(--gym-border, #e2e8f0);
+}
+
+.plan-day-schedule-summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gym-text-secondary, #475569);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.plan-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 14px;
+  margin-top: auto;
+  border-top: 1px solid var(--gym-border, #e2e8f0);
+  flex-wrap: wrap;
+}
+
+/* Modal Day Organizer */
+.day-selector-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 14px;
+}
+
+.day-pill-btn {
+  background: var(--gym-surface-subtle, #f1f5f9);
+  border: 1px solid var(--gym-border, #cbd5e1);
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gym-text-secondary, #475569);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.day-pill-btn.active {
+  background: #ff7a00;
+  color: #ffffff;
+  border-color: #ff7a00;
+  box-shadow: 0 2px 6px rgba(255, 122, 0, 0.3);
+}
+
+.day-exercise-card {
+  background: var(--gym-surface-subtle, #f8fafc);
+  border: 1px solid var(--gym-border, #e2e8f0);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  transition: border-color 0.15s ease;
+}
+
+.day-exercise-card:hover {
+  border-color: rgba(255, 122, 0, 0.35);
+}
+
+.day-exercise-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.day-exercise-params-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .day-exercise-params-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Member Portal Program View */
+.member-program-banner {
+  background: linear-gradient(135deg, rgba(255, 122, 0, 0.08) 0%, rgba(99, 102, 241, 0.06) 100%);
+  border: 1px solid rgba(255, 122, 0, 0.25);
+  border-radius: 16px;
+  padding: 24px;
+  margin-bottom: 24px;
+}
+
+.member-day-schedule-card {
+  background: var(--gym-surface, #ffffff);
+  border: 1px solid var(--gym-border, #e2e8f0);
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  transition: all 0.2s ease;
+}
+
+.member-day-schedule-card:hover {
+  border-color: rgba(255, 122, 0, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+}
+
+.exercise-metric-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  background: var(--gym-surface-subtle, #f1f5f9);
+  color: var(--gym-text-primary, #0f172a);
+  border-radius: 6px;
+}
+
+/* Light / Dark Mode Overrides */
+[data-theme="dark"] .workout-plan-card {
+  background: rgba(18, 24, 38, 0.95);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .workout-filter-tabs {
+  background: rgba(15, 23, 42, 0.7);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .workout-filter-tab.active {
+  background: rgba(30, 41, 59, 0.9);
+}
+
+[data-theme="dark"] .day-exercise-card {
+  background: rgba(15, 23, 42, 0.6);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .member-day-schedule-card {
+  background: rgba(18, 24, 38, 0.95);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .exercise-metric-pill {
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+}
+
+/* ─── Batch Exercise Selector & Reordering Styles ─────────────── */
+.move-seq-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(255, 122, 0, 0.12);
+  color: #ff7a00;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.seq-order-btn {
+  background: transparent;
+  border: 1px solid var(--gym-border, #cbd5e1);
+  border-radius: 5px;
+  padding: 3px 6px;
+  font-size: 11px;
+  color: var(--gym-text-secondary, #475569);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.seq-order-btn:hover:not(:disabled) {
+  border-color: #ff7a00;
+  color: #ff7a00;
+}
+
+.seq-order-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+/* Day Builder Toolbar & Action Area */
+.day-builder-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--gym-surface-subtle, #f8fafc);
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--gym-border, #e2e8f0);
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.day-toolbar-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--gym-text-primary, #0f172a);
+}
+
+.day-indicator-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff7a00;
+  display: inline-block;
+}
+
+.day-toolbar-count {
+  font-size: 12px;
+  color: var(--gym-text-muted, #64748b);
+  font-weight: 500;
+}
+
+.day-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.day-presets-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 2px 4px;
+  font-size: 11.5px;
+}
+
+.presets-label {
+  color: var(--gym-text-muted, #64748b);
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.preset-pill {
+  background: var(--gym-surface-subtle, #f1f5f9);
+  border: 1px solid var(--gym-border, #cbd5e1);
+  color: var(--gym-text-secondary, #475569);
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.preset-pill:hover {
+  border-color: #ff7a00;
+  color: #ff7a00;
+  background: rgba(255, 122, 0, 0.06);
+}
+
+.day-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background: rgba(0, 0, 0, 0.12);
+  font-size: 10.5px;
+  font-weight: 700;
+  margin-left: 4px;
+}
+
+.day-pill-btn.active .day-count-badge {
+  background: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .day-builder-toolbar {
+  background: rgba(15, 23, 42, 0.7);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .preset-pill {
+  background: rgba(30, 41, 59, 0.6);
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .preset-pill:hover {
+  background: rgba(255, 122, 0, 0.12);
+  color: #ff7a00;
+}
+
+.batch-picker-modal {
+  width: 100%;
+  max-width: 620px;
+  background: var(--gym-surface, #ffffff);
+  border-radius: 16px;
+  border: 1px solid var(--gym-border, #e2e8f0);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;
+  animation: trainerHubFadeIn 0.2s ease-out;
+}
+
+.batch-filter-pills {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  margin-bottom: 12px;
+}
+
+.batch-filter-pill {
+  border: 1px solid var(--gym-border, #cbd5e1);
+  background: var(--gym-surface-subtle, #f8fafc);
+  color: var(--gym-text-secondary, #475569);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.batch-filter-pill.active {
+  background: #ff7a00;
+  border-color: #ff7a00;
+  color: #ffffff;
+}
+
+.batch-exercise-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--gym-border, #e2e8f0);
+  margin-bottom: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  background: var(--gym-surface, #ffffff);
+}
+
+.batch-exercise-row:hover {
+  border-color: rgba(255, 122, 0, 0.4);
+  background: rgba(255, 122, 0, 0.02);
+}
+
+.batch-exercise-row.selected {
+  border-color: #ff7a00;
+  background: rgba(255, 122, 0, 0.06);
+}
+
+[data-theme="dark"] .batch-picker-modal {
+  background: rgba(18, 24, 38, 0.98);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .batch-exercise-row {
+  background: rgba(15, 23, 42, 0.6);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .batch-exercise-row.selected {
+  border-color: #ff7a00;
+  background: rgba(255, 122, 0, 0.12);
+}
