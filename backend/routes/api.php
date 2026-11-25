@@ -141,8 +141,14 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     // Module F: Workouts & Exercise Directory
     Route::get('/exercises', [WorkoutController::class, 'exercises']);
     Route::post('/exercises', [WorkoutController::class, 'storeExercise']);
+    Route::delete('/exercises/{exercise}', [WorkoutController::class, 'destroyExercise'])->whereNumber('exercise');
     Route::get('/workouts/plans', [WorkoutController::class, 'plans']);
     Route::post('/workouts/plans', [WorkoutController::class, 'storePlan']);
+    Route::get('/workouts/plans/{plan}', [WorkoutController::class, 'showPlan'])->whereNumber('plan');
+    Route::put('/workouts/plans/{plan}', [WorkoutController::class, 'updatePlan'])->whereNumber('plan');
+    Route::delete('/workouts/plans/{plan}', [WorkoutController::class, 'destroyPlan'])->whereNumber('plan');
+    Route::get('/workouts/assignments', [WorkoutController::class, 'assignments']);
+    Route::post('/workouts/assignments', [WorkoutController::class, 'storeAssignment']);
     Route::post('/workouts/logs', [WorkoutController::class, 'logSet']);
     Route::get('/workouts/logs', [WorkoutController::class, 'logs']);
 
