@@ -311,7 +311,7 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
   const canSchedule = hasRole('owner') || hasRole('admin');
   const canBookForOthers = hasRole('owner') || hasRole('admin') || hasRole('receptionist');
   const canViewRoster = hasRole('owner') || hasRole('admin') || hasRole('trainer') || hasRole('receptionist');
-  const isTrainer = (primaryRole === 'trainer' || hasRole('trainer')) && !hasRole('owner') && !hasRole('admin');
+  const isTrainer = primaryRole === 'trainer' || (!hasRole('owner') && !hasRole('admin') && hasRole('trainer'));
   const isStaff = canSchedule || canBookForOthers || hasRole('trainer');
 
   // Core Data
@@ -998,10 +998,11 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
   // Filtered in-memory search for real-time responsiveness
   const filteredClasses = useMemo(() => {
     let list = classes;
-    // Trainer role scoping: in My Classes, only show classes assigned to this trainer (applies to both cards and table)
-    if (isTrainer && userId) {
+    // Trainer role scoping: in My Classes, strictly show ONLY classes assigned to this trainer
+    if (isTrainer) {
+      if (!userId) return [];
       list = list.filter((c) => {
-        const cTrainerId = c.trainer_id || c.trainer?.id;
+        const cTrainerId = c.trainer_id ?? c.trainer?.id;
         return String(cTrainerId) === String(userId);
       });
     }
@@ -1383,19 +1384,63 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
           )}
 
           {/* Compact Roster Toolbar (Search & Filter Pills - Full Width) */}
-          <div className="roster-page-toolbar" style={{ padding: '8px 14px', marginBottom: 10 }}>
-            <div style={{ position: 'relative', width: 340, maxWidth: '100%' }}>
-              <span style={{ position: 'absolute', left: 10, top: 8, color: '#94a3b8' }}>
-                <Icons.Search size={14} />
+          <div className="roster-page-toolbar" style={{ padding: '10px 14px', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <div className="search-bar-wrapper" style={{ flex: 1, minWidth: 260, maxWidth: 380, position: 'relative' }}>
+              <span
+                className="search-bar-icon"
+                style={{
+                  position: 'absolute',
+                  left: 12,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  color: 'var(--gym-text-muted, #94a3b8)',
+                  pointerEvents: 'none',
+                }}
+              >
+                <Icons.Search size={15} />
               </span>
               <input
                 type="text"
+                className="form-input search-input-field"
                 placeholder="Search attendee by name, code, phone..."
                 value={rosterSearch}
                 onChange={(e) => setRosterSearch(e.target.value)}
-                className="classes-search-input"
-                style={{ width: '100%', padding: '6px 10px 6px 30px', fontSize: 12 }}
+                style={{
+                  paddingLeft: 36,
+                  paddingRight: rosterSearch ? 34 : 14,
+                  width: '100%',
+                  height: 38,
+                  minHeight: 38,
+                  boxSizing: 'border-box',
+                  fontSize: 13,
+                  borderRadius: 8,
+                }}
               />
+              {rosterSearch && (
+                <button
+                  type="button"
+                  onClick={() => setRosterSearch('')}
+                  style={{
+                    position: 'absolute',
+                    right: 10,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    color: 'var(--gym-text-muted, #94a3b8)',
+                    fontSize: 14,
+                    padding: '4px 6px',
+                    borderRadius: 4,
+                    lineHeight: 1,
+                  }}
+                  title="Clear search"
+                >
+                  ✕
+                </button>
+              )}
             </div>
 
             <div className="roster-filter-pills-wrap">
@@ -1616,7 +1661,7 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
                   <Icons.Calendar size={16} color="#ff7a00" />
                 </div>
               </div>
-              <div className="kpi-value">{stats.total_classes ?? classes.length ?? 0}</div>
+              <div className="kpi-value">{isTrainer ? filteredClasses.length : (stats.total_classes ?? classes.length ?? 0)}</div>
               <span className="kpi-trend trend-positive">+{stats.today_classes ?? 0} sessions today</span>
             </div>
 
@@ -1726,27 +1771,64 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
 
             {/* Row 2: Search & Filter Toolbar */}
             <div className="classes-controls-filter-row">
-              <div className="classes-modern-search-box">
-                <span className="classes-modern-search-icon">
-                  <Icons.Search size={15} color="#94a3b8" />
-                </span>
+              {/* Search Bar matching My Athletes search bar */}
+              <div className="search-bar-wrapper" style={{ flex: 1, minWidth: 260, position: 'relative' }}>
                 <input
                   type="text"
-                  className="classes-modern-search-input"
+                  className="form-input search-input-field"
                   placeholder={isTrainer ? "Search my classes by name or studio room..." : "Search by class name, coach, or studio room..."}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  style={{
+                    paddingLeft: 36,
+                    paddingRight: searchQuery ? 34 : 14,
+                    width: '100%',
+                    height: 42,
+                    minHeight: 42,
+                    boxSizing: 'border-box',
+                    fontSize: 13.5,
+                    borderRadius: 8,
+                  }}
                 />
                 {searchQuery && (
                   <button
                     type="button"
-                    className="classes-modern-search-clear"
                     onClick={() => setSearchQuery('')}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      color: 'var(--gym-text-muted, #94a3b8)',
+                      fontSize: 15,
+                      padding: '4px 6px',
+                      borderRadius: 4,
+                      lineHeight: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                    }}
                     title="Clear search"
                   >
                     <Icons.X size={14} />
                   </button>
                 )}
+                <span
+                  className="search-bar-icon"
+                  style={{
+                    position: 'absolute',
+                    left: 12,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <Icons.Search size={15} />
+                </span>
               </div>
 
               <div className="classes-modern-filters-group">
@@ -2908,17 +2990,19 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
 
                       {/* Coach & Schedule Strip */}
                       <div className="class-info-strip">
-                        <div className="class-coach-info">
-                          <div className="class-coach-avatar">
-                            {c.trainer?.name?.charAt(0).toUpperCase() || 'T'}
+                        {!isTrainer && (
+                          <div className="class-coach-info">
+                            <div className="class-coach-avatar">
+                              {c.trainer?.name?.charAt(0).toUpperCase() || 'T'}
+                            </div>
+                            <div>
+                              <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Lead Instructor</div>
+                              <strong style={{ fontSize: 13, color: 'var(--gym-text-primary, #0f172a)' }}>
+                                {c.trainer?.name || 'Tigat Coach'}
+                              </strong>
+                            </div>
                           </div>
-                          <div>
-                            <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Lead Instructor</div>
-                            <strong style={{ fontSize: 13, color: 'var(--gym-text-primary, #0f172a)' }}>
-                              {c.trainer?.name || 'Tigat Coach'}
-                            </strong>
-                          </div>
-                        </div>
+                        )}
 
                         <div className="class-schedule-box">
                           <div className="class-schedule-date">
@@ -3089,10 +3173,10 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
                   <tr>
                     <th>Session</th>
                     <th>Category</th>
-                    <th>Instructor</th>
+                    {!isTrainer && <th>Instructor</th>}
                     <th>Schedule</th>
                     <th>Studio</th>
-                    <th>Occupancy</th>
+                    {!isTrainer && <th>Occupancy</th>}
                     <th>Access</th>
                     <th>Status</th>
                     <th style={{ textAlign: 'right' }}>Actions</th>
@@ -3115,7 +3199,7 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
                         className={cs.isOngoing ? 'row-ongoing' : cs.isCompleted ? 'row-completed' : cs.isCancelled ? 'row-cancelled' : ''}
                       >
                         <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                             <img
                               src={c.image_url || visual.image}
                               alt={c.name}
@@ -3124,31 +3208,28 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
                               className="table-class-thumb"
                               onError={(e) => { e.currentTarget.src = visual.image; }}
                             />
-                            <div>
-                              <strong style={{ fontSize: 12.5, color: 'var(--gym-text-primary, #0f172a)', display: 'block', lineHeight: 1.25 }}>
-                                {c.name}
-                              </strong>
-                              <span style={{ fontSize: 10.5, color: '#64748b' }}>
-                                {visual.duration} • {visual.intensity}
-                              </span>
-                            </div>
+                            <strong style={{ fontSize: 13, color: 'var(--gym-text-primary, #0f172a)', display: 'block', lineHeight: 1.25 }}>
+                              {c.name}
+                            </strong>
                           </div>
                         </td>
                         <td>
-                          <span className="class-category-tag" style={{ background: 'rgba(255, 122, 0, 0.1)', color: '#ff7a00', border: '1px solid rgba(255, 122, 0, 0.25)', fontSize: 10, padding: '2px 7px' }}>
-                            {visual.icon} {visual.category}
+                          <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--gym-text-primary, #334155)', display: 'inline-block', whiteSpace: 'nowrap' }}>
+                            {visual.category}
                           </span>
                         </td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <div className="class-coach-avatar" style={{ width: 24, height: 24, fontSize: 10.5, borderRadius: 5 }}>
-                              {c.trainer?.name?.charAt(0).toUpperCase() || 'T'}
+                        {!isTrainer && (
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <div className="class-coach-avatar" style={{ width: 24, height: 24, fontSize: 10.5, borderRadius: 5 }}>
+                                {c.trainer?.name?.charAt(0).toUpperCase() || 'T'}
+                              </div>
+                              <span style={{ fontWeight: 700, fontSize: 12 }}>
+                                {c.trainer?.name || 'Tigat Coach'}
+                              </span>
                             </div>
-                            <span style={{ fontWeight: 700, fontSize: 12 }}>
-                              {isTrainer ? 'You (Lead Coach)' : (c.trainer?.name || 'Tigat Coach')}
-                            </span>
-                          </div>
-                        </td>
+                          </td>
+                        )}
                         <td>
                           <div style={{ fontSize: 11.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
                             <Icons.Calendar size={11} color="#ff7a00" />
@@ -3169,33 +3250,50 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
                             {c.room || 'Studio A'}
                           </span>
                         </td>
-                        <td style={{ minWidth: 110 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, marginBottom: 2 }}>
-                            <strong style={{ color: isFull ? '#ef4444' : '#ff7a00' }}>
-                              {bookedCount}/{capacity}
-                            </strong>
-                            <span style={{ color: '#64748b' }}>{pct}%</span>
-                          </div>
-                          <div className="class-capacity-bar-track" style={{ height: 4 }}>
-                            <div
-                              className="class-capacity-bar-fill"
-                              style={{
-                                width: `${pct}%`,
-                                background: isFull ? '#ef4444' : pct > 75 ? '#ff7a00' : '#10b981',
-                              }}
-                            />
-                          </div>
-                        </td>
+                        {!isTrainer && (
+                          <td style={{ minWidth: 110 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, marginBottom: 2 }}>
+                              <strong style={{ color: isFull ? '#ef4444' : '#ff7a00' }}>
+                                {bookedCount}/{capacity}
+                              </strong>
+                              <span style={{ color: '#64748b' }}>{pct}%</span>
+                            </div>
+                            <div className="class-capacity-bar-track" style={{ height: 4 }}>
+                              <div
+                                className="class-capacity-bar-fill"
+                                style={{
+                                  width: `${pct}%`,
+                                  background: isFull ? '#ef4444' : pct > 75 ? '#ff7a00' : '#10b981',
+                                }}
+                              />
+                            </div>
+                          </td>
+                        )}
                         <td>
                           <strong style={{ color: c.price > 0 ? '#ff7a00' : '#10b981', fontSize: 11.5 }}>
                             {c.price > 0 ? `${Number(c.price).toLocaleString()} ETB` : 'Pass'}
                           </strong>
                         </td>
                         <td>
-                          <span className={`class-status-tag ${cs.tagClass}`} style={{ fontSize: 10, padding: '3px 8px' }}>
-                            {cs.isOngoing ? <span className="live-pulse-dot-sm" /> : <span style={{ fontSize: 8 }}>●</span>}
-                            <span>{cs.label}</span>
-                          </span>
+                          {cs.isCompleted ? (
+                            <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--gym-text-muted, #64748b)', display: 'inline-block', whiteSpace: 'nowrap' }}>
+                              Completed
+                            </span>
+                          ) : cs.isOngoing ? (
+                            <span style={{ fontSize: 12, fontWeight: 600, color: '#ea580c', display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+                              <span className="live-pulse-dot-sm" />
+                              <span>Happening Now</span>
+                            </span>
+                          ) : cs.isCancelled ? (
+                            <span style={{ fontSize: 12, fontWeight: 500, color: '#dc2626', display: 'inline-block', whiteSpace: 'nowrap' }}>
+                              Cancelled
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: 12, fontWeight: 600, color: '#059669', display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+                              <span style={{ fontSize: 7, color: '#10b981' }}>●</span>
+                              <span>Scheduled</span>
+                            </span>
+                          )}
                         </td>
                         <td style={{ textAlign: 'right' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, justifyContent: 'flex-end' }}>

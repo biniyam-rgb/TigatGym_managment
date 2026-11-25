@@ -258,6 +258,31 @@ function TrainerDashboardSkeleton() {
   );
 }
 
+function formatWorkoutDate(dateStr) {
+  if (!dateStr) return '—';
+  const clean = String(dateStr).split('T')[0];
+  const parts = clean.split('-');
+  if (parts.length === 3) {
+    const y = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10) - 1;
+    const d = parseInt(parts[2], 10);
+    const dateObj = new Date(y, m, d);
+    if (!isNaN(dateObj.getTime())) {
+      return dateObj.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+    }
+  }
+  const fallback = new Date(dateStr);
+  return isNaN(fallback.getTime()) ? clean : fallback.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
 export default function TrainerDashboard({ onNavigate }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -279,14 +304,27 @@ export default function TrainerDashboard({ onNavigate }) {
   // Quick Workout Note logger state
   const [workoutLogForm, setWorkoutLogForm] = useState({
     member_id: '',
-    exercise_name: 'Chest & Triceps Focus',
+    exercise_name: '',
     weight_kg: '',
     notes: '',
   });
+  const [recentWorkoutLogs, setRecentWorkoutLogs] = useState([]);
+  const [isSubmittingWorkoutLog, setIsSubmittingWorkoutLog] = useState(false);
 
   const showToast = useCallback((msg, type = 'success') => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3500);
+  }, []);
+
+  const fetchRecentWorkoutLogs = useCallback(async () => {
+    try {
+      const res = await apiClient.getWorkoutLogs();
+      if (Array.isArray(res?.data)) {
+        setRecentWorkoutLogs(res.data);
+      }
+    } catch (err) {
+      console.error('Failed to load recent workout logs:', err);
+    }
   }, []);
 
   const fetchDashboard = useCallback(async () => {
@@ -307,16 +345,20 @@ export default function TrainerDashboard({ onNavigate }) {
   useEffect(() => {
     setTimeout(() => {
       fetchDashboard();
+      fetchRecentWorkoutLogs();
     }, 0);
 
-    const handleSync = () => fetchDashboard();
+    const handleSync = () => {
+      fetchDashboard();
+      fetchRecentWorkoutLogs();
+    };
     window.addEventListener('gymcore:trainer-updated', handleSync);
     window.addEventListener('gymcore:refresh', handleSync);
     return () => {
       window.removeEventListener('gymcore:trainer-updated', handleSync);
       window.removeEventListener('gymcore:refresh', handleSync);
     };
-  }, [fetchDashboard]);
+  }, [fetchDashboard, fetchRecentWorkoutLogs]);
 
   const stats = data?.stats || {
     active_mentees: data?.assigned_members?.length || 0,
@@ -435,19 +477,50 @@ export default function TrainerDashboard({ onNavigate }) {
   };
 
   // Quick Workout Note Log
-  const handleLogQuickWorkout = (e) => {
+  const handleLogQuickWorkout = async (e) => {
     e.preventDefault();
     if (!workoutLogForm.member_id) {
       showToast('Please select a mentee to log workout notes for', 'error');
       return;
     }
-    showToast('Workout notes recorded for athlete! Great session.', 'success');
-    setWorkoutLogForm({
-      member_id: '',
-      exercise_name: 'Chest & Triceps Focus',
-      weight_kg: '',
-      notes: '',
-    });
+
+    if (workoutLogForm.weight_kg !== '' && Number(workoutLogForm.weight_kg) < 0) {
+      showToast('Athlete body weight / load cannot be negative', 'error');
+      return;
+    }
+
+    setIsSubmittingWorkoutLog(true);
+    try {
+      const payload = {
+        member_id: Number(workoutLogForm.member_id),
+        exercise_name: workoutLogForm.exercise_name?.trim() || 'General Workout Routine',
+        weight_used: workoutLogForm.weight_kg ? Number(workoutLogForm.weight_kg) : 0,
+        notes: workoutLogForm.notes?.trim() || '',
+        set_number: 1,
+        reps_completed: 10,
+      };
+
+      const res = await apiClient.logWorkoutSet(payload);
+      showToast('Workout milestone recorded and saved to history!', 'success');
+
+      if (res?.data) {
+        setRecentWorkoutLogs((prev) => [res.data, ...prev]);
+      } else {
+        fetchRecentWorkoutLogs();
+      }
+
+      setWorkoutLogForm({
+        member_id: '',
+        exercise_name: '',
+        weight_kg: '',
+        notes: '',
+      });
+    } catch (err) {
+      console.error('Failed to log quick workout:', err);
+      showToast(err.message || 'Failed to record workout milestone', 'error');
+    } finally {
+      setIsSubmittingWorkoutLog(false);
+    }
   };
 
   if (loading && !data) {
@@ -493,30 +566,8 @@ export default function TrainerDashboard({ onNavigate }) {
             title="Jump to Quick Workout Logger"
           >
             <Icons.Plus size={15} />
-            <span>+ Log Workout</span>
+            <span>Log Workout</span>
           </button>
-          {onNavigate && (
-            <>
-              <button
-                type="button"
-                className="btn-clean-schedule"
-                onClick={() => onNavigate('exercises')}
-                title="Open Exercise Library"
-              >
-                <Icons.Dumbbell size={15} />
-                <span>Exercise Library →</span>
-              </button>
-              <button
-                type="button"
-                className="btn-clean-schedule"
-                onClick={() => onNavigate('progress')}
-                title="Open Member Progress & Logs"
-              >
-                <Icons.Activity size={15} />
-                <span>Member Progress →</span>
-              </button>
-            </>
-          )}
         </div>
       </section>
 
@@ -1136,10 +1187,26 @@ export default function TrainerDashboard({ onNavigate }) {
             <input
               type="number"
               step="0.5"
+              min="0"
               className="filter-input-search"
               style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
               value={workoutLogForm.weight_kg}
-              onChange={(e) => setWorkoutLogForm({ ...workoutLogForm, weight_kg: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === '-' || e.key === 'Minus' || e.key === 'e' || e.key === 'E' || e.key === '+') {
+                  e.preventDefault();
+                }
+              }}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === '') {
+                  setWorkoutLogForm({ ...workoutLogForm, weight_kg: '' });
+                } else {
+                  const num = parseFloat(val);
+                  if (!isNaN(num) && num >= 0 && !val.includes('-')) {
+                    setWorkoutLogForm({ ...workoutLogForm, weight_kg: val });
+                  }
+                }
+              }}
               placeholder="e.g. 78.5"
             />
           </div>
@@ -1162,13 +1229,111 @@ export default function TrainerDashboard({ onNavigate }) {
             <button
               type="submit"
               className="coach-btn-primary"
+              disabled={isSubmittingWorkoutLog}
               style={{ height: 38, padding: '0 20px', fontSize: 13 }}
             >
               <Icons.CheckCircle size={15} />
-              <span>Save Workout Milestone</span>
+              <span>{isSubmittingWorkoutLog ? 'Saving Milestone...' : 'Save Workout Milestone'}</span>
             </button>
           </div>
         </form>
+
+        {/* ─── Recent Workout Milestones & History Logs ───────────────────── */}
+        <div style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--gym-card-border, #e2e8f0)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ width: 28, height: 28, borderRadius: 6, background: 'rgba(59, 130, 246, 0.1)', color: '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Icons.Activity size={15} />
+              </div>
+              <div>
+                <h4 style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
+                  Recent Workout Milestones & Feedback History
+                </h4>
+                <span style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #94a3b8)' }}>
+                  Latest session notes recorded across your athlete roster
+                </span>
+              </div>
+            </div>
+            {onNavigate && (
+              <button
+                type="button"
+                className="btn-clean-schedule"
+                onClick={() => onNavigate('progress')}
+                style={{ fontSize: 12, padding: '6px 12px', height: 'auto' }}
+              >
+                <span>Open Member Progress →</span>
+              </button>
+            )}
+          </div>
+
+          {recentWorkoutLogs.length === 0 ? (
+            <div style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--gym-text-muted, #94a3b8)', fontSize: 12.5 }}>
+              No workout milestones recorded yet. Use the form above to log a workout focus or session feedback for an athlete.
+            </div>
+          ) : (
+            <div style={{ maxHeight: 280, overflowY: 'auto' }}>
+              <table className="gym-table" style={{ fontSize: 12 }}>
+                <thead>
+                  <tr>
+                    <th>Date & Time</th>
+                    <th>Athlete</th>
+                    <th>Workout Focus</th>
+                    <th>Load / Weight</th>
+                    <th>Coach Feedback & Notes</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentWorkoutLogs.slice(0, 8).map((l) => (
+                    <tr key={l.id}>
+                      <td style={{ whiteSpace: 'nowrap', fontSize: 11.5 }}>
+                        <div style={{ fontWeight: 600, color: 'var(--gym-text-primary, #0f172a)' }}>{formatWorkoutDate(l.logged_date)}</div>
+                        {l.created_at && (
+                          <div style={{ fontSize: 10.5, color: 'var(--gym-text-muted, #94a3b8)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                            <Icons.Clock size={11} />
+                            <span>{new Date(l.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <strong style={{ color: 'var(--gym-text-primary, #0f172a)' }}>
+                          {l.member?.name || (assignedMembers.find((m) => Number(m.member_id) === Number(l.member_id))?.name) || `Athlete #${l.member_id}`}
+                        </strong>
+                      </td>
+                      <td>
+                        <span style={{ fontWeight: 600, color: '#ff7a00' }}>
+                          {l.exercise?.name || 'Workout Session'}
+                        </span>
+                      </td>
+                      <td>
+                        {Number(l.weight_used) > 0 ? (
+                          <strong style={{ color: '#10b981' }}>{l.weight_used} kg</strong>
+                        ) : (
+                          <span style={{ color: 'var(--gym-text-muted, #94a3b8)' }}>—</span>
+                        )}
+                      </td>
+                      <td style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={l.notes}>
+                        {l.notes || '—'}
+                      </td>
+                      <td>
+                        {onNavigate && (
+                          <button
+                            type="button"
+                            className="btn-clean-schedule"
+                            onClick={() => onNavigate('progress', { memberId: l.member_id })}
+                            style={{ fontSize: 11, padding: '3px 8px', height: 'auto' }}
+                          >
+                            <span>Progress →</span>
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* ─── MODAL: Complete Session & Log Feedback ─────────────────────── */}

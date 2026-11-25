@@ -332,6 +332,43 @@ body.theme-dark .coach-tab-panel,
 [data-theme="dark"] .coach-tab-panel {
   background: #111827;
   border-color: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+}
+
+body.theme-dark .coach-athlete-selector-label,
+[data-theme="dark"] .coach-athlete-selector-label {
+  color: #f8fafc !important;
+}
+
+.filter-input-search,
+input.filter-input-search,
+select.filter-input-search,
+textarea.filter-input-search {
+  background: var(--gym-surface, #ffffff);
+  border: 1px solid var(--gym-border, #cbd5e1);
+  color: var(--gym-text-primary, #0f172a);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+body.theme-dark .filter-input-search,
+[data-theme="dark"] .filter-input-search,
+body.theme-dark input.filter-input-search,
+[data-theme="dark"] input.filter-input-search,
+body.theme-dark select.filter-input-search,
+[data-theme="dark"] select.filter-input-search,
+body.theme-dark textarea.filter-input-search,
+[data-theme="dark"] textarea.filter-input-search {
+  background: #1e293b !important;
+  border-color: rgba(255, 255, 255, 0.15) !important;
+  color: #f8fafc !important;
+}
+
+body.theme-dark select.filter-input-search option,
+[data-theme="dark"] select.filter-input-search option {
+  background: #111827;
+  color: #f8fafc;
 }
 
 .coach-panel-header {
