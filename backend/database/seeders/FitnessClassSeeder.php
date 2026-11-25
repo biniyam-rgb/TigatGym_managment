@@ -13,8 +13,11 @@ class FitnessClassSeeder extends Seeder
 {
     public function run(): void
     {
-        $trainer = User::whereHas('roles', fn ($q) => $q->where('name', 'trainer'))->first()
-            ?? User::first();
+        $trainers = User::whereHas('roles', fn ($q) => $q->where('name', 'trainer'))->get();
+        if ($trainers->isEmpty()) {
+            $firstUser = User::first();
+            $trainers = $firstUser ? collect([$firstUser]) : collect();
+        }
 
         $members = User::whereHas('roles', fn ($q) => $q->where('name', 'member'))->get();
 
@@ -92,10 +95,11 @@ class FitnessClassSeeder extends Seeder
         ];
 
         foreach ($classesData as $index => $data) {
+            $assignedTrainer = $trainers->isNotEmpty() ? $trainers[$index % $trainers->count()] : null;
             $class = FitnessClass::firstOrCreate(
                 ['slug' => Str::slug($data['name'])],
                 array_merge($data, [
-                    'trainer_id' => $trainer->id,
+                    'trainer_id' => $assignedTrainer?->id ?? 1,
                     'currency' => 'ETB',
                 ])
             );

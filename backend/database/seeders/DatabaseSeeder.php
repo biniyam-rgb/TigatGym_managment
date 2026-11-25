@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
             MembershipPlanSeeder::class,
             EquipmentSeeder::class,
             FitnessClassSeeder::class,
+            ExerciseSeeder::class,
         ]);
     }
 }
