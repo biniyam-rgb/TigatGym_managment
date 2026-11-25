@@ -237,7 +237,7 @@ function GymCoreApp() {
                 onNavigate={handleNavigate}
               />
             )}
-            {activeView === 'workouts' && <WorkoutManagement />}
+            {activeView === 'workouts' && <WorkoutManagement onNavigate={handleNavigate} />}
             {activeView === 'exercises' && <ExerciseLibrary onNavigate={handleNavigate} />}
             {activeView === 'progress' && (
               <MemberProgress

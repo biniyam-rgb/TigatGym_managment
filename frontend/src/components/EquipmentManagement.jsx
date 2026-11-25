@@ -1546,7 +1546,7 @@ export default function EquipmentManagement() {
               title="Register new gym equipment"
             >
               <Icons.Plus size={16} />
-              <span>+ Add Equipment</span>
+              <span>Add Equipment</span>
             </button>
           </div>
         )}
