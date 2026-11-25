@@ -1514,7 +1514,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
               title="Register a new member at reception desk"
             >
               <Icons.UserPlus size={15} />
-              <span>+ Add New Member</span>
+              <span>Add New Member</span>
             </button>
           </div>
         )}

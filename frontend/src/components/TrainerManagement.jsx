@@ -1499,7 +1499,7 @@ export default function TrainerManagement() {
                   style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 14px' }}
                 >
                   <Icons.UserPlus size={14} />
-                  <span>+ Add New Coach</span>
+                  <span>Add New Coach</span>
                 </button>
               )}
 
@@ -2148,7 +2148,7 @@ export default function TrainerManagement() {
                     style={{ height: 36, padding: '0 14px', fontSize: 12.5 }}
                   >
                     <Icons.UserPlus size={14} />
-                    <span>+ Assign Athlete</span>
+                    <span>Assign Athlete</span>
                   </button>
                 )}
               </div>
@@ -2356,7 +2356,7 @@ export default function TrainerManagement() {
                     onClick={() => setIsScheduleSessionOpen(true)}
                   >
                     <Icons.Calendar size={14} />
-                    <span>+ Schedule PT Session</span>
+                    <span>Schedule PT Session</span>
                   </button>
                 )}
 
