@@ -208,6 +208,7 @@ class FitnessClassController extends Controller
                 'name' => $c->name,
                 'slug' => $c->slug,
                 'description' => $c->description,
+                'trainer_id' => $c->trainer_id,
                 'room' => $c->room,
                 'image_url' => $c->image_url,
                 'capacity' => (int) $c->capacity,
