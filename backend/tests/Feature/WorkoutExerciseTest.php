@@ -452,4 +452,157 @@ class WorkoutExerciseTest extends TestCase
             'id' => $plan->id,
         ]);
     }
+
+    public function test_member_without_assigned_trainer_can_log_and_view_own_workout(): void
+    {
+        [$member, $token] = $this->createUserWithRole('member');
+
+        $exercise = Exercise::create([
+            'name' => 'Goblet Squat',
+            'slug' => 'goblet-squat',
+            'category' => 'Dumbbell',
+            'muscle_group' => 'Legs',
+            'equipment_needed' => 'Dumbbell',
+            'difficulty' => 'beginner',
+            'is_active' => true,
+        ]);
+
+        // Self-service log submission should succeed
+        $response = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/workouts/logs', [
+                'exercise_id' => $exercise->id,
+                'logged_date' => now()->toDateString(),
+                'set_number' => 1,
+                'reps_completed' => 12,
+                'weight_used' => 20,
+                'weight_unit' => 'kg',
+                'rpe' => 7,
+                'notes' => 'Self-guided leg day session',
+            ]);
+
+        $response->assertStatus(201)
+            ->assertJson([
+                'status' => 'success',
+                'message' => 'Workout set recorded.',
+            ]);
+
+        $this->assertDatabaseHas('workout_logs', [
+            'member_id' => $member->id,
+            'exercise_id' => $exercise->id,
+            'trainer_id' => null,
+            'recorded_by' => $member->id,
+            'weight_used' => 20,
+        ]);
+
+        // View logs should return their self-recorded set
+        $logsResponse = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/workouts/logs');
+
+        $logsResponse->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.exercise.name', 'Goblet Squat');
+    }
+
+    public function test_member_with_assigned_trainer_cannot_self_service_log_workout(): void
+    {
+        [$trainer] = $this->createUserWithRole('trainer');
+        [$member, $token] = $this->createUserWithRole('member');
+
+        \App\Models\TrainerAssignment::create([
+            'member_id' => $member->id,
+            'trainer_id' => $trainer->id,
+            'status' => 'active',
+            'start_date' => now()->toDateString(),
+        ]);
+
+        $exercise = Exercise::create([
+            'name' => 'Barbell Deadlift',
+            'slug' => 'barbell-deadlift',
+            'category' => 'Barbell',
+            'muscle_group' => 'Back',
+            'equipment_needed' => 'Barbell',
+            'difficulty' => 'intermediate',
+            'is_active' => true,
+        ]);
+
+        // Self-service log should be forbidden
+        $response = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/workouts/logs', [
+                'exercise_id' => $exercise->id,
+                'logged_date' => now()->toDateString(),
+                'set_number' => 1,
+                'reps_completed' => 5,
+                'weight_used' => 100,
+                'weight_unit' => 'kg',
+            ]);
+
+        $response->assertStatus(403)
+            ->assertJson([
+                'status' => 'error',
+                'message' => 'Your training progress is managed by your assigned personal trainer. Self-service logging is disabled.',
+            ]);
+    }
+
+    public function test_member_with_assigned_trainer_views_only_trainer_submitted_logs(): void
+    {
+        [$trainer, $trainerToken] = $this->createUserWithRole('trainer');
+        [$member, $memberToken] = $this->createUserWithRole('member');
+
+        \App\Models\TrainerAssignment::create([
+            'member_id' => $member->id,
+            'trainer_id' => $trainer->id,
+            'status' => 'active',
+            'start_date' => now()->toDateString(),
+        ]);
+
+        $exercise = Exercise::create([
+            'name' => 'Overhead Press',
+            'slug' => 'overhead-press',
+            'category' => 'Barbell',
+            'muscle_group' => 'Shoulders',
+            'equipment_needed' => 'Barbell',
+            'difficulty' => 'intermediate',
+            'is_active' => true,
+        ]);
+
+        // 1. Trainer logs a set for the athlete
+        $trainerLogRes = $this->withHeader('Authorization', "Bearer {$trainerToken}")
+            ->postJson('/api/workouts/logs', [
+                'member_id' => $member->id,
+                'exercise_id' => $exercise->id,
+                'logged_date' => now()->toDateString(),
+                'set_number' => 1,
+                'reps_completed' => 8,
+                'weight_used' => 50,
+                'weight_unit' => 'kg',
+                'rpe' => 8.5,
+                'notes' => 'Trainer supervised milestone set',
+            ]);
+
+        $trainerLogRes->assertStatus(201);
+
+        // 2. Insert an old manual log without trainer_id
+        \App\Models\WorkoutLog::create([
+            'member_id' => $member->id,
+            'exercise_id' => $exercise->id,
+            'trainer_id' => null,
+            'recorded_by' => $member->id,
+            'logged_date' => now()->subMonths(2)->toDateString(),
+            'set_number' => 1,
+            'reps_completed' => 10,
+            'weight_used' => 30,
+            'weight_unit' => 'kg',
+            'notes' => 'Old manual self-logged workout before hiring trainer',
+        ]);
+
+        // 3. Member retrieves logs -> MUST return ONLY the trainer-submitted record
+        $this->app['auth']->forgetGuards();
+        $memberLogsRes = $this->withHeader('Authorization', "Bearer {$memberToken}")
+            ->getJson('/api/workouts/logs');
+
+        $memberLogsRes->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.notes', 'Trainer supervised milestone set')
+            ->assertJsonPath('data.0.trainer_id', $trainer->id);
+    }
 }

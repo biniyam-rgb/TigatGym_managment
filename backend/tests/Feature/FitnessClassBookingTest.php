@@ -140,11 +140,25 @@ class FitnessClassBookingTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonPath('status', 'success');
 
+        // Member booking starts as 'pending' awaiting admin approval (not automatically reserved)
         $this->assertDatabaseHas('class_bookings', [
             'fitness_class_id' => $futureClass->id,
             'member_id' => $member->id,
-            'status' => 'reserved',
+            'status' => 'pending',
         ]);
+
+        $booking = ClassBooking::where('fitness_class_id', $futureClass->id)->where('member_id', $member->id)->first();
+
+        // Admin approves booking -> spot becomes reserved
+        $this->app['auth']->forgetGuards();
+        [$admin, $adminToken] = $this->createUserWithRole('admin');
+        $approveRes = $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->patchJson("/api/classes/{$futureClass->id}/bookings/{$booking->id}/approve");
+
+        $approveRes->assertStatus(200)
+            ->assertJsonPath('status', 'success');
+
+        $this->assertEquals('reserved', $booking->fresh()->status);
     }
 
     public function test_booking_paid_class_with_cash_records_payment(): void
@@ -759,5 +773,217 @@ class FitnessClassBookingTest extends TestCase
             ->getJson('/api/classes/stats');
         $resStatsAdmin->assertStatus(200);
         $this->assertGreaterThanOrEqual(2, $resStatsAdmin->json('data.total_classes'));
+    }
+
+    public function test_member_cancellation_requires_reason(): void
+    {
+        [$trainer, ] = $this->createUserWithRole('trainer');
+        [$member, $token] = $this->createMemberWithActivePass();
+
+        $futureClass = FitnessClass::create([
+            'name' => 'Pilates Balance',
+            'slug' => 'pilates-balance-' . uniqid(),
+            'trainer_id' => $trainer->id,
+            'room' => 'Studio B',
+            'capacity' => 20,
+            'start_time' => Carbon::now()->addDays(3),
+            'end_time' => Carbon::now()->addDays(3)->addHour(),
+            'status' => 'scheduled',
+            'price' => 0,
+        ]);
+
+        ClassBooking::create([
+            'fitness_class_id' => $futureClass->id,
+            'member_id' => $member->id,
+            'status' => 'reserved',
+        ]);
+
+        // Attempting to cancel without reason fails with validation error 422
+        $response = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson("/api/classes/{$futureClass->id}/cancel-booking", [
+                'member_id' => $member->id,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['reason']);
+    }
+
+    public function test_member_cancellation_request_submitted_for_admin_review(): void
+    {
+        [$trainer, ] = $this->createUserWithRole('trainer');
+        [$member, $token] = $this->createMemberWithActivePass();
+
+        $futureClass = FitnessClass::create([
+            'name' => 'Cardio Blitz',
+            'slug' => 'cardio-blitz-' . uniqid(),
+            'trainer_id' => $trainer->id,
+            'room' => 'Studio A',
+            'capacity' => 20,
+            'start_time' => Carbon::now()->addDays(3),
+            'end_time' => Carbon::now()->addDays(3)->addHour(),
+            'status' => 'scheduled',
+            'price' => 0,
+        ]);
+
+        ClassBooking::create([
+            'fitness_class_id' => $futureClass->id,
+            'member_id' => $member->id,
+            'status' => 'reserved',
+        ]);
+
+        // Member submits cancellation with reason -> status becomes 'cancel_requested'
+        $response = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson("/api/classes/{$futureClass->id}/cancel-booking", [
+                'member_id' => $member->id,
+                'reason' => 'Work emergency - traveling out of town',
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('data.status', 'cancel_requested')
+            ->assertJsonPath('data.eligible_for_75_refund', true);
+
+        $this->assertDatabaseHas('class_bookings', [
+            'fitness_class_id' => $futureClass->id,
+            'member_id' => $member->id,
+            'status' => 'cancel_requested',
+            'cancellation_reason' => 'Work emergency - traveling out of town',
+        ]);
+    }
+
+    public function test_cancellation_more_than_2_days_prior_grants_75_percent_refund_upon_admin_approval(): void
+    {
+        [$trainer, ] = $this->createUserWithRole('trainer');
+        [$admin, $adminToken] = $this->createUserWithRole('admin');
+        [$member, $token] = $this->createMemberWithActivePass();
+
+        // Class starts in 3 days (72 hours, which is > 48 hours / 2 days)
+        $paidClass = FitnessClass::create([
+            'name' => 'Elite Masterclass',
+            'slug' => 'elite-masterclass-' . uniqid(),
+            'trainer_id' => $trainer->id,
+            'room' => 'Studio A',
+            'capacity' => 15,
+            'start_time' => Carbon::now()->addDays(3),
+            'end_time' => Carbon::now()->addDays(3)->addHours(2),
+            'status' => 'scheduled',
+            'price' => 400,
+            'currency' => 'ETB',
+        ]);
+
+        $payment = Payment::create([
+            'payment_number' => 'PAY-TEST-400',
+            'receipt_number' => 'RCT-TEST-400',
+            'user_id' => $member->id,
+            'payable_type' => FitnessClass::class,
+            'payable_id' => $paidClass->id,
+            'amount' => 400,
+            'currency' => 'ETB',
+            'payment_method' => 'cash',
+            'payment_type' => 'class_fee',
+            'status' => 'completed',
+            'paid_at' => Carbon::now(),
+            'recorded_by' => $admin->id,
+        ]);
+
+        $booking = ClassBooking::create([
+            'fitness_class_id' => $paidClass->id,
+            'member_id' => $member->id,
+            'payment_id' => $payment->id,
+            'status' => 'reserved',
+        ]);
+
+        // Member requests cancellation with reason
+        $cancelReqRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson("/api/classes/{$paidClass->id}/cancel-booking", [
+                'member_id' => $member->id,
+                'reason' => 'Medical appointment rescheduled',
+            ]);
+
+        $cancelReqRes->assertStatus(200)
+            ->assertJsonPath('data.eligible_for_75_refund', true)
+            ->assertJsonPath('data.refund_75_amount', 300); // 75% of 400 ETB = 300 ETB
+
+        // Admin approves cancellation
+        $this->app['auth']->forgetGuards();
+        $approveCancelRes = $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->patchJson("/api/classes/{$paidClass->id}/bookings/{$booking->id}/approve-cancellation");
+
+        $approveCancelRes->assertStatus(200)
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('data.refund_amount', 300);
+
+        // Booking status becomes 'cancelled'
+        $this->assertEquals('cancelled', $booking->fresh()->status);
+
+        // Payment status becomes 'refunded' with 75% refund note
+        $payment = $payment->fresh();
+        $this->assertEquals('refunded', $payment->status);
+        $this->assertStringContainsString('75% REFUND: 300 ETB', $payment->notes);
+    }
+
+    public function test_cancellation_less_than_2_days_prior_has_no_75_percent_refund(): void
+    {
+        [$trainer, ] = $this->createUserWithRole('trainer');
+        [$admin, $adminToken] = $this->createUserWithRole('admin');
+        [$member, $token] = $this->createMemberWithActivePass();
+
+        // Class starts in 24 hours (less than 48 hours / 2 days)
+        $paidClass = FitnessClass::create([
+            'name' => 'Next Day Boot Camp',
+            'slug' => 'next-day-boot-camp-' . uniqid(),
+            'trainer_id' => $trainer->id,
+            'room' => 'Studio A',
+            'capacity' => 15,
+            'start_time' => Carbon::now()->addHours(24),
+            'end_time' => Carbon::now()->addHours(25),
+            'status' => 'scheduled',
+            'price' => 200,
+            'currency' => 'ETB',
+        ]);
+
+        $payment = Payment::create([
+            'payment_number' => 'PAY-TEST-200',
+            'receipt_number' => 'RCT-TEST-200',
+            'user_id' => $member->id,
+            'payable_type' => FitnessClass::class,
+            'payable_id' => $paidClass->id,
+            'amount' => 200,
+            'currency' => 'ETB',
+            'payment_method' => 'cash',
+            'payment_type' => 'class_fee',
+            'status' => 'completed',
+            'paid_at' => Carbon::now(),
+            'recorded_by' => $admin->id,
+        ]);
+
+        $booking = ClassBooking::create([
+            'fitness_class_id' => $paidClass->id,
+            'member_id' => $member->id,
+            'payment_id' => $payment->id,
+            'status' => 'reserved',
+        ]);
+
+        // Member requests cancellation with reason
+        $cancelReqRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson("/api/classes/{$paidClass->id}/cancel-booking", [
+                'member_id' => $member->id,
+                'reason' => 'Cannot make it tomorrow morning',
+            ]);
+
+        $cancelReqRes->assertStatus(200)
+            ->assertJsonPath('data.eligible_for_75_refund', false)
+            ->assertJsonPath('data.refund_75_amount', 0);
+
+        // Admin approves cancellation
+        $this->app['auth']->forgetGuards();
+        $approveCancelRes = $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->patchJson("/api/classes/{$paidClass->id}/bookings/{$booking->id}/approve-cancellation");
+
+        $approveCancelRes->assertStatus(200)
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('data.refund_amount', 0);
+
+        $this->assertEquals('cancelled', $booking->fresh()->status);
     }
 }
