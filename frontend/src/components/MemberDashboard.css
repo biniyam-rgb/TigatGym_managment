@@ -1,0 +1,645 @@
+/* ========================================================================= */
+/* TIGAT GYM - MEMBER DASHBOARD & PORTAL STYLES                              */
+/* Luxury Athletic Flame-Orange & Charcoal SaaS styling for Gym Members      */
+/* ========================================================================= */
+
+.member-portal-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 4px 0 32px;
+  box-sizing: border-box;
+  animation: memberFadeIn 0.25s ease-out;
+}
+
+@keyframes memberFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ─── Hero Banner ────────────────────────────────────────────────────────── */
+.member-hero-banner {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 20px 24px;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+body.theme-dark .member-hero-banner,
+[data-theme="dark"] .member-hero-banner {
+  background: #141822 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #f8fafc !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3) !important;
+}
+
+.member-hero-banner::after {
+  content: '';
+  position: absolute;
+  top: -40px;
+  right: -40px;
+  width: 160px;
+  height: 160px;
+  background: radial-gradient(circle, rgba(255, 122, 0, 0.12) 0%, rgba(255, 122, 0, 0) 70%);
+  pointer-events: none;
+}
+
+.member-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  z-index: 1;
+}
+
+.member-avatar-wrap {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #ff7a00 0%, #ea580c 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 800;
+  box-shadow: 0 4px 14px rgba(255, 122, 0, 0.3);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.member-avatar-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.member-hero-meta h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+}
+
+body.theme-dark .member-hero-meta h2,
+[data-theme="dark"] .member-hero-meta h2 {
+  color: #f8fafc !important;
+}
+
+.member-hero-meta p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+body.theme-dark .member-hero-meta p,
+[data-theme="dark"] .member-hero-meta p {
+  color: #94a3b8 !important;
+}
+
+.member-code-tag {
+  background: #f1f5f9;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-family: monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+body.theme-dark .member-code-tag,
+[data-theme="dark"] .member-code-tag {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #cbd5e1 !important;
+  border-color: rgba(255, 255, 255, 0.15) !important;
+}
+
+.member-streak-tag {
+  background: rgba(255, 122, 0, 0.1);
+  border: 1px solid rgba(255, 122, 0, 0.28);
+  color: #ea580c;
+  padding: 2px 10px;
+  border-radius: 20px;
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+body.theme-dark .member-streak-tag,
+[data-theme="dark"] .member-streak-tag {
+  background: rgba(255, 122, 0, 0.18) !important;
+  color: #ff9d42 !important;
+}
+
+.member-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  z-index: 1;
+}
+
+.member-btn-primary {
+  background: #ff8a00;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  height: 32px;
+  padding: 0 16px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 2px 6px rgba(255, 138, 0, 0.28);
+  transition: all 0.2s ease;
+}
+
+.member-btn-primary:hover {
+  background: #e67c00;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(255, 138, 0, 0.38);
+}
+
+.member-btn-secondary {
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  height: 32px;
+  padding: 0 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s ease;
+}
+
+.member-btn-secondary:hover {
+  background: #f9fafb;
+  border-color: #9ca3af;
+  transform: translateY(-1px);
+}
+
+body.theme-dark .member-btn-secondary,
+[data-theme="dark"] .member-btn-secondary {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+body.theme-dark .member-btn-secondary:hover,
+[data-theme="dark"] .member-btn-secondary:hover {
+  background: #334155 !important;
+  border-color: #475569 !important;
+}
+
+/* ─── Metric Cards Grid ──────────────────────────────────────────────────── */
+.member-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.member-kpi-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 124px;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  position: relative;
+  overflow: hidden;
+}
+
+body.theme-dark .member-kpi-card,
+[data-theme="dark"] .member-kpi-card {
+  background: #141822 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3) !important;
+}
+
+.member-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
+  border-color: rgba(255, 122, 0, 0.35);
+}
+
+body.theme-dark .member-kpi-card:hover,
+[data-theme="dark"] .member-kpi-card:hover {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45) !important;
+  border-color: rgba(255, 122, 0, 0.4) !important;
+}
+
+/* ─── Metric Cards Grid & Scaled KPI Typography ──────────────────────────── */
+.member-portal-wrapper .clean-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+@media (max-width: 1080px) {
+  .member-portal-wrapper .clean-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .member-portal-wrapper .clean-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.member-portal-wrapper .clean-kpi-card {
+  padding: 10px 14px;
+  min-height: auto;
+}
+
+.member-portal-wrapper .clean-kpi-card .kpi-label,
+.member-kpi-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 3px;
+  letter-spacing: 0.02em;
+}
+
+body.theme-dark .member-portal-wrapper .clean-kpi-card .kpi-label,
+[data-theme="dark"] .member-portal-wrapper .clean-kpi-card .kpi-label,
+body.theme-dark .member-kpi-label,
+[data-theme="dark"] .member-kpi-label {
+  color: #94a3b8 !important;
+}
+
+.member-portal-wrapper .clean-kpi-card .clean-kpi-icon,
+.member-kpi-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 122, 0, 0.1);
+  color: #ff7a00;
+  flex-shrink: 0;
+}
+
+/* Reduced by half from 24px to ~13px for clean, balanced dashboard typography */
+.member-portal-wrapper .clean-kpi-card .kpi-value,
+.member-kpi-value {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  margin-bottom: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.theme-dark .member-portal-wrapper .clean-kpi-card .kpi-value,
+[data-theme="dark"] .member-portal-wrapper .clean-kpi-card .kpi-value,
+body.theme-dark .member-kpi-value,
+[data-theme="dark"] .member-kpi-value {
+  color: #f8fafc !important;
+}
+
+.member-portal-wrapper .clean-kpi-card .kpi-trend,
+.member-kpi-meta {
+  font-size: 10.5px !important;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.member-kpi-link {
+  color: #ff7a00;
+  font-weight: 700;
+  font-size: 11.5px;
+  text-decoration: none;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transition: gap 0.15s;
+}
+
+.member-kpi-link:hover {
+  gap: 6px;
+  text-decoration: underline;
+}
+
+/* ─── Main Content Two-Column Grid ───────────────────────────────────────── */
+.member-content-grid {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 20px;
+  margin-top: 12px;
+}
+
+@media (max-width: 1024px) {
+  .member-content-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.member-panel {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 22px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+body.theme-dark .member-panel,
+[data-theme="dark"] .member-panel {
+  background: #141822 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3) !important;
+}
+
+.member-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.member-panel-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.member-panel-title-wrap h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+}
+
+body.theme-dark .member-panel-title-wrap h3,
+[data-theme="dark"] .member-panel-title-wrap h3 {
+  color: #f8fafc !important;
+}
+
+.member-panel-title-wrap span {
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
+}
+
+body.theme-dark .member-panel-title-wrap span,
+[data-theme="dark"] .member-panel-title-wrap span {
+  color: #94a3b8 !important;
+}
+
+/* ─── Today's Routine Day Pills & Exercises ───────────────────────────────── */
+.member-day-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  margin-bottom: 14px;
+}
+
+.member-day-pill {
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--gym-surface-subtle, #f8fafc);
+  border: 1px solid var(--gym-border, #e2e8f0);
+  color: var(--gym-text-muted, #64748b);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+
+.member-day-pill:hover {
+  color: var(--gym-text-primary, #0f172a);
+  border-color: #cbd5e1;
+}
+
+.member-day-pill.active {
+  background: #ff7a00;
+  color: #ffffff;
+  border-color: #ff7a00;
+  box-shadow: 0 2px 8px rgba(255, 122, 0, 0.3);
+}
+
+.member-exercise-card {
+  background: var(--gym-surface-subtle, #f8fafc);
+  border: 1px solid var(--gym-border, #e2e8f0);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  transition: all 0.15s;
+}
+
+.member-exercise-card:hover {
+  border-color: rgba(255, 122, 0, 0.35);
+  background: var(--gym-surface, #ffffff);
+}
+
+.member-seq-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(255, 122, 0, 0.12);
+  color: #ff7a00;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ─── Luxury Digital ID Pass Preview ─────────────────────────────────────── */
+.member-pass-preview-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 18px 20px;
+  color: #0f172a;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  margin-bottom: 18px;
+}
+
+body.theme-dark .member-pass-preview-card,
+[data-theme="dark"] .member-pass-preview-card {
+  background: #141822 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #f8fafc !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3) !important;
+}
+
+.member-pass-preview-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ff7a00, #fbbf24, #ff7a00);
+}
+
+.member-pass-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.member-pass-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.member-pass-badge {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.member-pass-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.member-pass-qr-frame {
+  background: #ffffff;
+  padding: 6px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+  flex-shrink: 0;
+}
+
+/* ─── Coach & Class Cards ────────────────────────────────────────────────── */
+.member-coach-box {
+  background: var(--gym-surface-subtle, #f8fafc);
+  border: 1px solid var(--gym-border, #e2e8f0);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.member-coach-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ff7a00 0%, #ea580c 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 16px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.member-coach-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.member-class-card {
+  background: var(--gym-surface-subtle, #f8fafc);
+  border: 1px solid var(--gym-border, #e2e8f0);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  transition: all 0.15s;
+}
+
+.member-class-card:hover {
+  border-color: rgba(255, 122, 0, 0.35);
+  background: var(--gym-surface, #ffffff);
+}
+
+body.theme-dark .member-coach-box,
+[data-theme="dark"] .member-coach-box,
+body.theme-dark .member-class-card,
+[data-theme="dark"] .member-class-card {
+  background: #1a2232 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  color: #f8fafc !important;
+}
+
+body.theme-dark .member-class-card:hover,
+[data-theme="dark"] .member-class-card:hover {
+  background: #242f42 !important;
+}
