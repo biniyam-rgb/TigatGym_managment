@@ -769,7 +769,7 @@ export default function WorkoutManagement({ onNavigate }) {
       <div className="workout-header-row">
         <div>
           <h2 className="workout-title">
-            {isMember ? 'My Workout Training Portal' : 'Workout Routine Programs'}
+            {isMember ? 'My Workout Plans' : 'Workout Routine Programs'}
           </h2>
           <p className="workout-subtitle">
             {isMember

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import apiClient from '../services/api';
+import { useAuth } from '../context/useAuth';
 import './TrainerDashboard.css';
 
 const Icons = {
@@ -187,6 +188,13 @@ function formatWorkoutDate(dateStr) {
 }
 
 export default function MemberProgress({ initialMemberId = null, initialExerciseId = null, onNavigate }) {
+  const { user, primaryRole, hasRole } = useAuth();
+  const isMember = (primaryRole === 'member' || hasRole('member')) && !hasRole('admin') && !hasRole('owner') && !hasRole('trainer');
+
+  // Dynamic Trainer Assignment State
+  const [assignedTrainer, setAssignedTrainer] = useState(user?.assigned_trainer || null);
+  const hasAssignedTrainer = isMember ? Boolean(assignedTrainer) : false;
+
   // State: Assigned athletes list
   const [assignedAthletes, setAssignedAthletes] = useState([]);
   const [selectedAthleteId, setSelectedAthleteId] = useState(initialMemberId || '');
@@ -232,9 +240,36 @@ export default function MemberProgress({ initialMemberId = null, initialExercise
     notes: '',
   });
 
-  // 1. Load trainer's assigned athletes (strictly scoped to this trainer)
+  // 1. Load athletes (or self if member) and verify trainer assignment dynamically
   const loadAssignedAthletes = useCallback(async () => {
     setIsLoadingAthletes(true);
+    if (isMember && user) {
+      if (user?.assigned_trainer) {
+        setAssignedTrainer(user.assigned_trainer);
+      }
+      try {
+        const authRes = await apiClient.getAuthUser();
+        if (authRes?.data?.user?.assigned_trainer) {
+          setAssignedTrainer(authRes.data.user.assigned_trainer);
+        }
+      } catch (e) {
+        console.warn('Could not refresh auth user for trainer info:', e);
+      }
+
+      const selfAthlete = {
+        member_id: user.id,
+        name: user.name,
+        email: user.email,
+        member_code: user.member_code || user.member_profile?.member_code || `MEM-${String(user.id).padStart(5, '0')}`,
+        plan_name: user.subscription?.plan?.name || user.active_subscription?.plan?.name || 'Active Membership',
+        days_remaining: user.subscription?.days_remaining ?? 'Active',
+      };
+      setAssignedAthletes([selfAthlete]);
+      setSelectedAthleteId(String(user.id));
+      setIsLoadingAthletes(false);
+      return;
+    }
+
     try {
       const res = await apiClient.getTrainerDashboard();
       const athletes = Array.isArray(res?.data?.assigned_members) ? res.data.assigned_members : [];
@@ -251,7 +286,7 @@ export default function MemberProgress({ initialMemberId = null, initialExercise
     } finally {
       setIsLoadingAthletes(false);
     }
-  }, [initialMemberId]);
+  }, [initialMemberId, isMember, user]);
 
   // 2. Load exercise library for dropdown
   const loadExercises = useCallback(async () => {
@@ -490,23 +525,70 @@ export default function MemberProgress({ initialMemberId = null, initialExercise
           {/* Athlete Selector Strip */}
           <div className="coach-tab-panel" style={{ padding: '16px 20px', marginBottom: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span className="coach-athlete-selector-label" style={{ fontSize: 13, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
-                  Active Athlete:
-                </span>
-                <select
-                  className="filter-input-search"
-                  style={{ minWidth: 260, height: 38, fontSize: 13, borderRadius: 8, fontWeight: 600 }}
-                  value={selectedAthleteId}
-                  onChange={(e) => setSelectedAthleteId(e.target.value)}
-                >
-                  {assignedAthletes.map((a) => (
-                    <option key={a.member_id} value={a.member_id}>
-                      {a.name} ({a.member_code || `ID-${a.member_id}`}) · {a.plan_name || 'Standard Pass'}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {isMember ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 10,
+                    background: 'linear-gradient(135deg, rgba(255, 122, 0, 0.25), rgba(255, 122, 0, 0.08))',
+                    border: '1px solid rgba(255, 122, 0, 0.4)',
+                    color: '#ff7a00',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontWeight: 800,
+                    fontSize: 15,
+                  }}>
+                    {user?.name?.charAt(0).toUpperCase() || 'M'}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
+                      {user?.name || 'My Athlete Profile'}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#ff7a00', fontWeight: 600 }}>
+                      {user?.member_code || user?.member_profile?.member_code || `MEM-${String(user?.id || 1).padStart(5, '0')}`} · {hasAssignedTrainer ? 'Trainer-Guided Progression' : 'Self-Guided Workout Tracking'}
+                    </div>
+                  </div>
+
+                  {hasAssignedTrainer && (
+                    <div style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '4px 12px',
+                      background: 'rgba(255, 122, 0, 0.08)',
+                      border: '1px solid rgba(255, 122, 0, 0.25)',
+                      borderRadius: 20,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: '#ff7a00',
+                      marginLeft: 4,
+                    }}>
+                      <Icons.Award size={14} color="#ff7a00" />
+                      <span>Assigned Coach: <strong>Coach {assignedTrainer.name}</strong></span>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span className="coach-athlete-selector-label" style={{ fontSize: 13, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
+                    Active Athlete:
+                  </span>
+                  <select
+                    className="filter-input-search"
+                    style={{ minWidth: 260, height: 38, fontSize: 13, borderRadius: 8, fontWeight: 600 }}
+                    value={selectedAthleteId}
+                    onChange={(e) => setSelectedAthleteId(e.target.value)}
+                  >
+                    {assignedAthletes.map((a) => (
+                      <option key={a.member_id} value={a.member_id}>
+                        {a.name} ({a.member_code || `ID-${a.member_id}`}) · {a.plan_name || 'Standard Pass'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {selectedAthlete && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 12, color: 'var(--gym-text-muted, #64748b)' }}>
@@ -517,15 +599,28 @@ export default function MemberProgress({ initialMemberId = null, initialExercise
               )}
 
               {onNavigate && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => onNavigate('exercises')}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
-                >
-                  <Icons.Dumbbell size={14} />
-                  <span>Exercise Library</span>
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {isMember && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => onNavigate('workouts')}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
+                    >
+                      <Icons.Activity size={14} color="#ff7a00" />
+                      <span>My Routine</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onNavigate('exercises')}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
+                  >
+                    <Icons.Dumbbell size={14} />
+                    <span>Exercise Library</span>
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -579,223 +674,284 @@ export default function MemberProgress({ initialMemberId = null, initialExercise
 
           {/* Stacked Layout: Progression Form (Top) & Historical Progress Table (Below) */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            {/* Top Section: Record Workout Set */}
-            <div className="coach-tab-panel" style={{ padding: 20 }}>
-              <div className="coach-panel-header" style={{ marginBottom: 14, paddingBottom: 10, borderBottom: '1px solid var(--gym-card-border, #e2e8f0)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <div style={{ width: 28, height: 28, borderRadius: 6, background: 'rgba(255, 122, 0, 0.1)', color: '#ff7a00', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Icons.Plus size={15} />
+            {/* Top Section: Record Workout Set OR Coach Supervised Notice */}
+            {isMember && hasAssignedTrainer ? (
+              <div className="coach-tab-panel" style={{ padding: '22px 24px', background: 'var(--gym-card-bg, #ffffff)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                    <div style={{
+                      width: 46,
+                      height: 46,
+                      borderRadius: 12,
+                      background: 'rgba(255, 122, 0, 0.12)',
+                      border: '1px solid rgba(255, 122, 0, 0.3)',
+                      color: '#ff7a00',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}>
+                      <Icons.Award size={22} />
+                    </div>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
+                          Personal Trainer Supervised Progress
+                        </h4>
+                        <span className="coach-tag" style={{ background: 'rgba(16, 185, 129, 0.12)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.25)', fontSize: 10.5, fontWeight: 700, padding: '2px 8px' }}>
+                          Coach Assigned
+                        </span>
+                      </div>
+                      <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--gym-text-muted, #64748b)', maxWidth: 640, lineHeight: 1.5 }}>
+                        Your workout sets and progressive overload milestones are recorded directly by your personal coach, <strong style={{ color: 'var(--gym-text-primary, #0f172a)' }}>Coach {assignedTrainer.name}</strong>. Self-service recording is disabled to ensure certified performance records.
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
-                      Record Set for {selectedAthlete?.name}
-                    </h4>
-                    <span style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #64748b)' }}>Log progressive overload milestones</span>
+
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    background: 'var(--gym-surface-subtle, #f8fafc)',
+                    padding: '10px 16px',
+                    borderRadius: 10,
+                    border: '1px solid var(--gym-border, #e2e8f0)',
+                  }}>
+                    {assignedTrainer.avatar ? (
+                      <img src={assignedTrainer.avatar} alt={assignedTrainer.name} style={{ width: 36, height: 36, borderRadius: '50%', objectFit: 'cover' }} />
+                    ) : (
+                      <div style={{ width: 36, height: 36, borderRadius: '50%', background: '#ff7a00', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13 }}>
+                        {assignedTrainer.name?.charAt(0)?.toUpperCase() || 'C'}
+                      </div>
+                    )}
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>Coach {assignedTrainer.name}</div>
+                      <div style={{ fontSize: 11, color: '#ff7a00', fontWeight: 600 }}>{assignedTrainer.specialization || 'Personal Trainer'}</div>
+                      {assignedTrainer.email && (
+                        <div style={{ fontSize: 10.5, color: 'var(--gym-text-muted, #64748b)' }}>{assignedTrainer.email}</div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
+            ) : (
+              <div className="coach-tab-panel" style={{ padding: 20 }}>
+                <div className="coach-panel-header" style={{ marginBottom: 14, paddingBottom: 10, borderBottom: '1px solid var(--gym-card-border, #e2e8f0)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ width: 28, height: 28, borderRadius: 6, background: 'rgba(255, 122, 0, 0.1)', color: '#ff7a00', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Icons.Plus size={15} />
+                    </div>
+                    <div>
+                      <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
+                        Record Set for {isMember ? 'My Workout' : (selectedAthlete?.name || 'Athlete')}
+                      </h4>
+                      <span style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #64748b)' }}>Log progressive overload milestones</span>
+                    </div>
+                  </div>
+                </div>
 
-              <form onSubmit={handleLogSetSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                <form onSubmit={handleLogSetSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
+                        Select Exercise *
+                      </label>
+                      <select
+                        className="filter-input-search"
+                        style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
+                        value={logForm.exercise_id}
+                        onChange={(e) => {
+                          const newExId = e.target.value;
+                          const setsDoneToday = logs.filter(
+                            (l) => String(l.exercise_id) === String(newExId) &&
+                                   (l.logged_date ? String(l.logged_date).split('T')[0] : '') === (logForm.logged_date || new Date().toISOString().split('T')[0])
+                          ).length;
+                          setLogForm((prev) => ({
+                            ...prev,
+                            exercise_id: newExId,
+                            set_number: setsDoneToday + 1,
+                          }));
+                        }}
+                        required
+                      >
+                        <option value="">-- Choose Movement from Library --</option>
+                        {exercises.map((ex) => (
+                          <option key={ex.id} value={ex.id}>
+                            {ex.name} ({ex.muscle_group} · {ex.category})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
+                        <Icons.Calendar size={13} color="#ff7a00" />
+                        <span>Workout Date *</span>
+                      </label>
+                      <input
+                        type="date"
+                        className="filter-input-search"
+                        style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
+                        value={logForm.logged_date}
+                        onChange={(e) => setLogForm({ ...logForm, logged_date: e.target.value })}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
+                        Set #
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        className="filter-input-search"
+                        style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
+                        value={logForm.set_number}
+                        onKeyDown={(e) => {
+                          if (e.key === '-' || e.key === 'Minus' || e.key === 'e' || e.key === 'E' || e.key === '+') {
+                            e.preventDefault();
+                          }
+                        }}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '') {
+                            setLogForm({ ...logForm, set_number: '' });
+                          } else {
+                            const num = parseInt(val, 10);
+                            if (!isNaN(num) && num >= 1 && !val.includes('-')) {
+                              setLogForm({ ...logForm, set_number: num });
+                            }
+                          }
+                        }}
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
+                        Reps *
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        className="filter-input-search"
+                        style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
+                        value={logForm.reps_completed}
+                        onKeyDown={(e) => {
+                          if (e.key === '-' || e.key === 'Minus' || e.key === 'e' || e.key === 'E' || e.key === '+') {
+                            e.preventDefault();
+                          }
+                        }}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '') {
+                            setLogForm({ ...logForm, reps_completed: '' });
+                          } else {
+                            const num = parseInt(val, 10);
+                            if (!isNaN(num) && num >= 1 && !val.includes('-')) {
+                              setLogForm({ ...logForm, reps_completed: num });
+                            }
+                          }
+                        }}
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
+                        Weight (kg) *
+                      </label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        className="filter-input-search"
+                        style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
+                        value={logForm.weight_used}
+                        onKeyDown={(e) => {
+                          if (e.key === '-' || e.key === 'Minus' || e.key === 'e' || e.key === 'E' || e.key === '+') {
+                            e.preventDefault();
+                          }
+                        }}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '') {
+                            setLogForm({ ...logForm, weight_used: '' });
+                          } else {
+                            const num = parseFloat(val);
+                            if (!isNaN(num) && num >= 0 && !val.includes('-')) {
+                              setLogForm({ ...logForm, weight_used: val });
+                            }
+                          }
+                        }}
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
+                        RPE Rating (1-10)
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="10"
+                        step="0.5"
+                        className="filter-input-search"
+                        style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
+                        value={logForm.rpe}
+                        onKeyDown={(e) => {
+                          if (e.key === '-' || e.key === 'Minus' || e.key === 'e' || e.key === 'E' || e.key === '+') {
+                            e.preventDefault();
+                          }
+                        }}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '') {
+                            setLogForm({ ...logForm, rpe: '' });
+                          } else {
+                            const num = parseFloat(val);
+                            if (!isNaN(num) && num >= 0 && num <= 10 && !val.includes('-')) {
+                              setLogForm({ ...logForm, rpe: val });
+                            }
+                          }
+                        }}
+                        placeholder="e.g. 8.5"
+                      />
+                    </div>
+                  </div>
+
                   <div>
                     <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                      Select Exercise *
+                      Coach Technique & Effort Notes
                     </label>
-                    <select
+                    <textarea
+                      rows={2}
                       className="filter-input-search"
-                      style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
-                      value={logForm.exercise_id}
-                      onChange={(e) => {
-                        const newExId = e.target.value;
-                        const setsDoneToday = logs.filter(
-                          (l) => String(l.exercise_id) === String(newExId) &&
-                                 (l.logged_date ? String(l.logged_date).split('T')[0] : '') === (logForm.logged_date || new Date().toISOString().split('T')[0])
-                        ).length;
-                        setLogForm((prev) => ({
-                          ...prev,
-                          exercise_id: newExId,
-                          set_number: setsDoneToday + 1,
-                        }));
-                      }}
-                      required
+                      style={{ width: '100%', borderRadius: 8, fontSize: 13, padding: 8 }}
+                      value={logForm.notes}
+                      onChange={(e) => setLogForm({ ...logForm, notes: e.target.value })}
+                      placeholder="Tempo, bar speed, technical adjustments..."
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+                    <button
+                      type="submit"
+                      className="coach-btn-primary"
+                      disabled={isSubmittingLog || !logForm.exercise_id}
+                      style={{ height: 38, minWidth: 180, justifyContent: 'center' }}
                     >
-                      <option value="">-- Choose Movement from Library --</option>
-                      {exercises.map((ex) => (
-                        <option key={ex.id} value={ex.id}>
-                          {ex.name} ({ex.muscle_group} · {ex.category})
-                        </option>
-                      ))}
-                    </select>
+                      <Icons.CheckCircle size={15} />
+                      <span>{isSubmittingLog ? 'Recording Set...' : 'Save Workout Set'}</span>
+                    </button>
                   </div>
-
-                  <div>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                      <Icons.Calendar size={13} color="#ff7a00" />
-                      <span>Workout Date *</span>
-                    </label>
-                    <input
-                      type="date"
-                      className="filter-input-search"
-                      style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
-                      value={logForm.logged_date}
-                      onChange={(e) => setLogForm({ ...logForm, logged_date: e.target.value })}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                      Set #
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      className="filter-input-search"
-                      style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
-                      value={logForm.set_number}
-                      onKeyDown={(e) => {
-                        if (e.key === '-' || e.key === 'Minus' || e.key === 'e' || e.key === 'E' || e.key === '+') {
-                          e.preventDefault();
-                        }
-                      }}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === '') {
-                          setLogForm({ ...logForm, set_number: '' });
-                        } else {
-                          const num = parseInt(val, 10);
-                          if (!isNaN(num) && num >= 1 && !val.includes('-')) {
-                            setLogForm({ ...logForm, set_number: num });
-                          }
-                        }
-                      }}
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                      Reps *
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      className="filter-input-search"
-                      style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
-                      value={logForm.reps_completed}
-                      onKeyDown={(e) => {
-                        if (e.key === '-' || e.key === 'Minus' || e.key === 'e' || e.key === 'E' || e.key === '+') {
-                          e.preventDefault();
-                        }
-                      }}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === '') {
-                          setLogForm({ ...logForm, reps_completed: '' });
-                        } else {
-                          const num = parseInt(val, 10);
-                          if (!isNaN(num) && num >= 1 && !val.includes('-')) {
-                            setLogForm({ ...logForm, reps_completed: num });
-                          }
-                        }
-                      }}
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                      Weight (kg) *
-                    </label>
-                    <input
-                      type="number"
-                      step="0.5"
-                      min="0"
-                      className="filter-input-search"
-                      style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
-                      value={logForm.weight_used}
-                      onKeyDown={(e) => {
-                        if (e.key === '-' || e.key === 'Minus' || e.key === 'e' || e.key === 'E' || e.key === '+') {
-                          e.preventDefault();
-                        }
-                      }}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === '') {
-                          setLogForm({ ...logForm, weight_used: '' });
-                        } else {
-                          const num = parseFloat(val);
-                          if (!isNaN(num) && num >= 0 && !val.includes('-')) {
-                            setLogForm({ ...logForm, weight_used: val });
-                          }
-                        }
-                      }}
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                      RPE Rating (1-10)
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="10"
-                      step="0.5"
-                      className="filter-input-search"
-                      style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
-                      value={logForm.rpe}
-                      onKeyDown={(e) => {
-                        if (e.key === '-' || e.key === 'Minus' || e.key === 'e' || e.key === 'E' || e.key === '+') {
-                          e.preventDefault();
-                        }
-                      }}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === '') {
-                          setLogForm({ ...logForm, rpe: '' });
-                        } else {
-                          const num = parseFloat(val);
-                          if (!isNaN(num) && num >= 0 && num <= 10 && !val.includes('-')) {
-                            setLogForm({ ...logForm, rpe: val });
-                          }
-                        }
-                      }}
-                      placeholder="e.g. 8.5"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                    Coach Technique & Effort Notes
-                  </label>
-                  <textarea
-                    rows={2}
-                    className="filter-input-search"
-                    style={{ width: '100%', borderRadius: 8, fontSize: 13, padding: 8 }}
-                    value={logForm.notes}
-                    onChange={(e) => setLogForm({ ...logForm, notes: e.target.value })}
-                    placeholder="Tempo, bar speed, technical adjustments..."
-                  />
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
-                  <button
-                    type="submit"
-                    className="coach-btn-primary"
-                    disabled={isSubmittingLog || !logForm.exercise_id}
-                    style={{ height: 38, minWidth: 180, justifyContent: 'center' }}
-                  >
-                    <Icons.CheckCircle size={15} />
-                    <span>{isSubmittingLog ? 'Recording Set...' : 'Save Workout Set'}</span>
-                  </button>
-                </div>
-              </form>
-            </div>
+                </form>
+              </div>
+            )}
 
             {/* Bottom Section: Historical Progress Log Table */}
             <div className="coach-tab-panel" style={{ padding: 20 }}>
@@ -809,7 +965,9 @@ export default function MemberProgress({ initialMemberId = null, initialExercise
                       Performance History
                     </h4>
                     <span style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #64748b)' }}>
-                      {filteredLogs.length} sets logged for {selectedAthlete?.name}
+                      {isMember && hasAssignedTrainer
+                        ? `${filteredLogs.length} verified sets recorded by Coach ${assignedTrainer?.name || 'Trainer'}`
+                        : `${filteredLogs.length} sets logged for ${isMember ? 'your workouts' : (selectedAthlete?.name || 'Athlete')}`}
                       {dateFilter ? ` on ${formatWorkoutDate(dateFilter)}` : ''}
                     </span>
                   </div>
@@ -951,14 +1109,20 @@ export default function MemberProgress({ initialMemberId = null, initialExercise
                 <div className="coach-empty-box" style={{ padding: '36px 16px' }}>
                   <Icons.Activity size={24} color="#94a3b8" />
                   <strong style={{ fontSize: 13.5, color: 'var(--gym-text-primary, #0f172a)', marginTop: 6 }}>
-                    {dateFilter || exerciseSearch ? 'No Matching Sets Found' : 'No Working Sets Recorded Yet'}
+                    {dateFilter || exerciseSearch
+                      ? 'No Matching Sets Found'
+                      : isMember && hasAssignedTrainer
+                      ? 'No Coach-Recorded Sets Yet'
+                      : 'No Working Sets Recorded Yet'}
                   </strong>
                   <p style={{ margin: 0, fontSize: 12, color: 'var(--gym-text-muted, #64748b)' }}>
                     {dateFilter
-                      ? `No sets logged for ${selectedAthlete?.name} on ${formatWorkoutDate(dateFilter)}.`
+                      ? `No sets logged for ${isMember ? 'your workout' : (selectedAthlete?.name || 'Athlete')} on ${formatWorkoutDate(dateFilter)}.`
                       : exerciseSearch
                       ? `No lifts matching "${exerciseSearch}".`
-                      : `Use the form above to log your first exercise set for ${selectedAthlete?.name}.`}
+                      : isMember && hasAssignedTrainer
+                      ? `Coach ${assignedTrainer?.name || 'your personal trainer'} has not recorded any workout sets for your account yet. Progress sets recorded during your personal training sessions will appear here.`
+                      : `Use the form above to log your first exercise set for ${isMember ? 'your workout' : (selectedAthlete?.name || 'Athlete')}.`}
                   </p>
                   {(dateFilter || exerciseSearch) && (
                     <button
@@ -1005,8 +1169,15 @@ export default function MemberProgress({ initialMemberId = null, initialExercise
                             <strong style={{ color: 'var(--gym-text-primary, #0f172a)' }}>
                               {l.exercise?.name || 'Movement'}
                             </strong>
-                            <div style={{ fontSize: 10.5, color: '#ff7a00', fontWeight: 600 }}>
-                              {l.exercise?.muscle_group}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: 10.5, color: '#ff7a00', fontWeight: 600 }}>
+                                {l.exercise?.muscle_group}
+                              </span>
+                              {l.trainer?.name && (
+                                <span className="coach-tag" style={{ background: 'rgba(59, 130, 246, 0.1)', color: '#3b82f6', border: '1px solid rgba(59, 130, 246, 0.25)', fontSize: 9.5, padding: '1px 5px', fontWeight: 600 }}>
+                                  Coach {l.trainer.name}
+                                </span>
+                              )}
                             </div>
                           </td>
                           <td>
@@ -1132,7 +1303,7 @@ export default function MemberProgress({ initialMemberId = null, initialExercise
                     {selectedLog.exercise?.name || 'Workout Movement'}
                   </h3>
                   <div style={{ fontSize: 12, color: 'var(--gym-text-muted, #64748b)', marginTop: 2 }}>
-                    Set #{selectedLog.set_number} · Logged for {selectedAthlete?.name}
+                    Set #{selectedLog.set_number} · {selectedLog.trainer?.name ? `Recorded by Coach ${selectedLog.trainer.name}` : `Logged for ${selectedAthlete?.name || 'Athlete'}`}
                   </div>
                 </div>
               </div>
