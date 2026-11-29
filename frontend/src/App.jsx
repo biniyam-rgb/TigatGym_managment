@@ -16,6 +16,9 @@ const AuditLogViewer = lazy(() => import('./components/AuditLogViewer'));
 const SubscriptionManagement = lazy(() => import('./components/SubscriptionManagement'));
 const PaymentLedger = lazy(() => import('./components/PaymentLedger'));
 const AttendanceScanner = lazy(() => import('./components/AttendanceScanner'));
+const MemberAttendanceHistory = lazy(() => import('./components/MemberAttendanceHistory'));
+const MemberMembershipCardView = lazy(() => import('./components/MemberMembershipCardView'));
+const MemberGroupClassesView = lazy(() => import('./components/MemberGroupClassesView'));
 const TrainerManagement = lazy(() => import('./components/TrainerManagement'));
 const FitnessClassManagement = lazy(() => import('./components/FitnessClassManagement'));
 const WorkoutManagement = lazy(() => import('./components/WorkoutManagement'));
@@ -45,7 +48,7 @@ function ViewLoadingSkeleton() {
 }
 
 function GymCoreApp() {
-  const { isAuthenticated, isLoading, primaryRole, user } = useAuth();
+  const { isAuthenticated, isLoading, primaryRole, user, hasRole } = useAuth();
   const [activeView, setActiveView] = useState('dashboard'); // Default to Overview Dashboard matching Image 1
   const [navParams, setNavParams] = useState(null);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
@@ -150,22 +153,23 @@ function GymCoreApp() {
 
   // Titles mapping based on active view (clean SaaS header titles with no dense text)
   const firstName = user?.name ? user.name.split(' ')[0] : 'Selam';
+  const isMember = (primaryRole === 'member' || hasRole('member')) && !hasRole('admin') && !hasRole('owner') && !hasRole('trainer') && !hasRole('receptionist');
   const viewTitles = {
     dashboard: {
       title: `Welcome back, ${firstName}!`,
       subtitle: '',
     },
     members: { title: 'Members', subtitle: '' },
-    memberships: { title: 'Membership Plans', subtitle: '' },
-    payments: { title: 'Payments', subtitle: '' },
-    attendance: { title: 'Attendance', subtitle: '' },
-    classes: { title: primaryRole === 'trainer' ? 'My Classes' : 'Classes', subtitle: '' },
+    memberships: { title: isMember ? 'My Membership' : 'Membership Plans', subtitle: '' },
+    payments: { title: isMember ? 'Payments & QR Card' : 'Payments', subtitle: '' },
+    attendance: { title: isMember ? 'Attendance History' : 'Attendance', subtitle: '' },
+    classes: { title: isMember ? 'Group Classes' : (primaryRole === 'trainer' ? 'My Classes' : 'Classes'), subtitle: '' },
     notifications: { title: 'Notifications', subtitle: '' },
-    profile: { title: 'Profile', subtitle: '' },
+    profile: { title: isMember ? 'My Profile' : 'Profile', subtitle: '' },
     trainers: { title: 'Trainers', subtitle: '' },
     exercises: { title: 'Exercise Library', subtitle: '' },
-    progress: { title: 'Member Progress', subtitle: '' },
-    workouts: { title: 'Workouts', subtitle: '' },
+    progress: { title: isMember ? 'My Progress' : 'Member Progress', subtitle: '' },
+    workouts: { title: isMember ? 'My Workout Plans' : 'Workouts', subtitle: '' },
     equipment: { title: 'Equipment', subtitle: '' },
     expenses: { title: 'Expenses', subtitle: '' },
     users: { title: 'Staff & Users', subtitle: '' },
@@ -204,16 +208,27 @@ function GymCoreApp() {
                 initialSearch={navParams?.search || ''}
               />
             )}
-            {activeView === 'memberships' && <SubscriptionManagement />}
+            {activeView === 'memberships' && (
+              isMember ? (
+                <MemberMembershipCardView onNavigate={handleNavigate} />
+              ) : (
+                <SubscriptionManagement />
+              )
+            )}
             {(activeView === 'payments' || activeView === 'expenses') && (
               <PaymentLedger
-                initialTab={activeView === 'expenses' ? 'expenses' : 'payments'}
+                initialTab={activeView === 'expenses' ? 'expenses' : (navParams?.subTab || 'payments')}
+                onNavigate={handleNavigate}
               />
             )}
             {activeView === 'attendance' && (
-              <AttendanceScanner
-                onNavigateToMemberships={() => handleNavigate('memberships')}
-              />
+              isMember ? (
+                <MemberAttendanceHistory onNavigate={handleNavigate} />
+              ) : (
+                <AttendanceScanner
+                  onNavigateToMemberships={() => handleNavigate('memberships')}
+                />
+              )
             )}
             {activeView === 'dashboard' && (
               primaryRole === 'receptionist' ? (
@@ -224,9 +239,13 @@ function GymCoreApp() {
             )}
             {activeView === 'trainers' && <TrainerManagement />}
             {activeView === 'classes' && (
-              <FitnessClassManagement
-                initialOpenSchedule={Boolean(navParams?.openSchedule)}
-              />
+              isMember ? (
+                <MemberGroupClassesView onNavigate={handleNavigate} />
+              ) : (
+                <FitnessClassManagement
+                  initialOpenSchedule={Boolean(navParams?.openSchedule)}
+                />
+              )
             )}
             {activeView === 'notifications' && (
               <ReceptionNotificationsView onNavigate={handleNavigate} />

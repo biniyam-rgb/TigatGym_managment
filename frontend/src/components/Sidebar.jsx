@@ -252,11 +252,31 @@ export default function Sidebar({
     { id: 'profile', label: 'My Profile' },
   ];
 
+  // Specific Member navigation (Exactly 9 items in exact requested order):
+  // 1. Overview, 2. My Membership, 3. Group Classes, 4. My Progress,
+  // 5. My Workout Plans, 6. Payments & QR Card, 7. Attendance History,
+  // 8. Notifications, 9. My Profile
+  const memberNavItems = [
+    { id: 'dashboard', label: 'Overview' },
+    { id: 'memberships', label: 'My Membership' },
+    { id: 'classes', label: 'Group Classes' },
+    { id: 'progress', label: 'My Progress' },
+    { id: 'workouts', label: 'My Workout Plans' },
+    { id: 'payments', label: 'Payments & QR Card' },
+    { id: 'attendance', label: 'Attendance History' },
+    { id: 'notifications', label: 'Notifications' },
+    { id: 'profile', label: 'My Profile' },
+  ];
+
+  const isMember = (primaryRole === 'member' || hasRole('member')) && !hasRole('admin') && !hasRole('owner') && !hasRole('receptionist') && !hasRole('trainer');
+
   // Filter items based on active role
   const visibleNav = primaryRole === 'receptionist'
     ? receptionNavItems
     : (primaryRole === 'trainer' || (!hasRole('admin') && !hasRole('owner') && hasRole('trainer')))
     ? trainerNavItems
+    : isMember
+    ? memberNavItems
     : defaultNavItems.filter((item) => item.roles.some((r) => hasRole(r)));
 
   return (
