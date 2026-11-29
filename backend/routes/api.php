@@ -133,6 +133,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::put('/classes/{fitnessClass}', [FitnessClassController::class, 'update']);
     Route::delete('/classes/{fitnessClass}', [FitnessClassController::class, 'destroy']);
     Route::get('/classes/{fitnessClass}/roster', [FitnessClassController::class, 'roster']);
+    Route::patch('/classes/{fitnessClass}/bookings/{classBooking}/approve', [FitnessClassController::class, 'approveBooking']);
+    Route::patch('/classes/{fitnessClass}/bookings/{classBooking}/approve-cancellation', [FitnessClassController::class, 'approveCancellation']);
+    Route::patch('/classes/{fitnessClass}/bookings/{classBooking}/reject-cancellation', [FitnessClassController::class, 'rejectCancellation']);
     Route::match(['patch', 'post'], '/classes/{fitnessClass}/bookings/{classBooking}/check-in', [FitnessClassController::class, 'checkInBooking']);
     Route::delete('/classes/{fitnessClass}/bookings/{classBooking}', [FitnessClassController::class, 'removeBooking']);
     Route::post('/classes/{fitnessClass}/book', [FitnessClassController::class, 'book']);

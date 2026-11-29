@@ -503,6 +503,16 @@ class WorkoutController extends Controller
     {
         $currentUser = $request->user();
 
+        // 1. Members with an assigned trainer cannot self-log: progress is managed by their trainer
+        if ($currentUser->hasRole('member') && ! $currentUser->hasAnyRole('owner', 'admin', 'trainer')) {
+            if ($currentUser->activeTrainerAssignment()) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Your training progress is managed by your assigned personal trainer. Self-service logging is disabled.',
+                ], Response::HTTP_FORBIDDEN);
+            }
+        }
+
         $validated = $request->validate([
             'member_id' => ['nullable', 'integer', 'exists:users,id'],
             'exercise_id' => ['required_without:exercise_name', 'nullable', 'integer', 'exists:exercises,id'],
@@ -517,6 +527,11 @@ class WorkoutController extends Controller
         ]);
 
         $memberId = $validated['member_id'] ?? $currentUser->id;
+
+        $trainerId = null;
+        if ($currentUser->hasRole('trainer')) {
+            $trainerId = $currentUser->id;
+        }
 
         if ($currentUser->hasRole('trainer') && ! $currentUser->hasAnyRole('owner', 'admin')) {
             if ((int) $memberId !== (int) $currentUser->id) {
@@ -560,6 +575,8 @@ class WorkoutController extends Controller
         $log = WorkoutLog::create([
             'member_id' => $memberId,
             'exercise_id' => $exerciseId,
+            'trainer_id' => $trainerId,
+            'recorded_by' => $currentUser->id,
             'logged_date' => $validated['logged_date'] ?? now()->toDateString(),
             'set_number' => $validated['set_number'] ?? 1,
             'reps_completed' => $validated['reps_completed'] ?? 10,
@@ -569,7 +586,7 @@ class WorkoutController extends Controller
             'notes' => $validated['notes'] ?? null,
         ]);
 
-        $log->load(['exercise', 'member:id,name,email']);
+        $log->load(['exercise', 'member:id,name,email', 'trainer:id,name,email', 'recorder:id,name,email']);
 
         return response()->json([
             'status' => 'success',
@@ -591,7 +608,7 @@ class WorkoutController extends Controller
                 ->where('status', 'active')
                 ->pluck('member_id');
 
-            $query = WorkoutLog::with(['exercise', 'member:id,name,email'])
+            $query = WorkoutLog::with(['exercise', 'member:id,name,email', 'trainer:id,name,email', 'recorder:id,name,email'])
                 ->whereIn('member_id', $assignedMemberIds);
 
             if ($request->filled('date')) {
@@ -601,6 +618,46 @@ class WorkoutController extends Controller
             $logs = $query->orderByDesc('logged_date')
                 ->orderByDesc('id')
                 ->limit(50)
+                ->get();
+
+            return response()->json([
+                'status' => 'success',
+                'data' => $logs,
+            ]);
+        }
+
+        // If member is viewing their progress:
+        if ($currentUser->hasRole('member') && ! $currentUser->hasAnyRole('owner', 'admin', 'trainer')) {
+            $memberId = $currentUser->id;
+            $activeAssignment = $currentUser->activeTrainerAssignment();
+
+            $query = WorkoutLog::with(['exercise', 'member:id,name,email', 'trainer:id,name,email', 'recorder:id,name,email'])
+                ->where('member_id', $memberId);
+
+            if ($activeAssignment) {
+                // 1. Members with assigned trainer: display only records submitted by their trainer
+                $query->where(function ($q) use ($activeAssignment) {
+                    $q->where('trainer_id', $activeAssignment->trainer_id)
+                        ->orWhere('recorded_by', $activeAssignment->trainer_id)
+                        ->orWhereHas('workoutAssignment', function ($w) use ($activeAssignment) {
+                            $w->where('trainer_id', $activeAssignment->trainer_id);
+                        });
+                });
+            } else {
+                // 2. Members without assigned trainer: display their self-recorded progress history
+                $query->where(function ($q) use ($currentUser) {
+                    $q->whereNull('trainer_id')
+                        ->orWhere('recorded_by', $currentUser->id);
+                });
+            }
+
+            if ($request->filled('date')) {
+                $query->whereDate('logged_date', $request->date);
+            }
+
+            $logs = $query->orderByDesc('logged_date')
+                ->orderByDesc('id')
+                ->limit(100)
                 ->get();
 
             return response()->json([
@@ -626,7 +683,7 @@ class WorkoutController extends Controller
             }
         }
 
-        $query = WorkoutLog::with(['exercise', 'member:id,name,email'])
+        $query = WorkoutLog::with(['exercise', 'member:id,name,email', 'trainer:id,name,email', 'recorder:id,name,email'])
             ->where('member_id', $memberId);
 
         if ($request->filled('date')) {

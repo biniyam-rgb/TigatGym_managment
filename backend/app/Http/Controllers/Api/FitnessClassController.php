@@ -193,7 +193,7 @@ class FitnessClassController extends Controller
         // Batch load current user's bookings to avoid N+1 queries
         $myBookings = ($currentUser && $rawClasses->isNotEmpty())
             ? ClassBooking::where('member_id', $currentUser->id)
-                ->whereIn('status', ['reserved', 'attended'])
+                ->whereIn('status', ['reserved', 'attended', 'pending'])
                 ->whereIn('fitness_class_id', $rawClasses->pluck('id'))
                 ->get()
                 ->keyBy('fitness_class_id')
@@ -228,6 +228,7 @@ class FitnessClassController extends Controller
                 ] : null,
                 'is_booked_by_current_user' => $isBookedByMe,
                 'my_booking_status' => $myBooking?->status,
+                'my_booking_id' => $myBooking?->id,
             ];
         });
 
@@ -532,18 +533,30 @@ class FitnessClassController extends Controller
 
         $fitnessClass->load('trainer');
 
+        $classStartTime = Carbon::parse($fitnessClass->start_time);
+
         $bookings = ClassBooking::with(['member.memberProfile', 'member.subscriptions.plan', 'payment'])
             ->where('fitness_class_id', $fitnessClass->id)
             ->orderBy('booking_time', 'desc')
             ->get()
-            ->map(function ($b) {
+            ->map(function ($b) use ($classStartTime) {
                 $sub = $b->member?->activeSubscription();
+                $cancelReqTime = $b->cancelled_at ?: $b->updated_at;
+                $hoursBeforeStart = $cancelReqTime ? $cancelReqTime->diffInHours($classStartTime, false) : 0;
+                $eligibleFor75Refund = $hoursBeforeStart >= 48;
+                $refund75Amount = ($b->payment && (float) $b->payment->amount > 0 && $eligibleFor75Refund)
+                    ? round((float) $b->payment->amount * 0.75, 2)
+                    : 0;
+
                 return [
                     'id' => $b->id,
                     'status' => $b->status,
                     'booking_time' => $b->booking_time?->toIso8601String(),
                     'cancelled_at' => $b->cancelled_at?->toIso8601String(),
                     'cancellation_reason' => $b->cancellation_reason,
+                    'hours_before_start' => $hoursBeforeStart,
+                    'eligible_for_75_refund' => $eligibleFor75Refund,
+                    'refund_75_amount' => $refund75Amount,
                     'payment' => $b->payment ? [
                         'id' => $b->payment->id,
                         'amount' => (float) $b->payment->amount,
@@ -566,6 +579,8 @@ class FitnessClassController extends Controller
 
         $reservedCount = $bookings->where('status', 'reserved')->count();
         $attendedCount = $bookings->where('status', 'attended')->count();
+        $pendingCount = $bookings->where('status', 'pending')->count();
+        $cancelRequestedCount = $bookings->where('status', 'cancel_requested')->count();
 
         return response()->json([
             'status' => 'success',
@@ -585,13 +600,15 @@ class FitnessClassController extends Controller
                 'bookings' => $bookings,
                 'reserved_count' => $reservedCount,
                 'attended_count' => $attendedCount,
+                'pending_count' => $pendingCount,
+                'cancel_requested_count' => $cancelRequestedCount,
                 'total_booked' => $reservedCount + $attendedCount,
             ],
         ]);
     }
 
     /**
-     * Mark an attendee's status (attended, reserved, no_show).
+     * Mark an attendee's status (attended, reserved, no_show, pending).
      */
     public function checkInBooking(Request $request, FitnessClass $fitnessClass, ClassBooking $classBooking): JsonResponse
     {
@@ -614,7 +631,7 @@ class FitnessClassController extends Controller
         }
 
         $validated = $request->validate([
-            'status' => ['required', 'string', 'in:attended,reserved,no_show,cancelled'],
+            'status' => ['required', 'string', 'in:attended,reserved,no_show,cancelled,pending,cancel_requested'],
         ]);
 
         $classBooking->update([
@@ -630,6 +647,155 @@ class FitnessClassController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => "Attendee status marked as {$validated['status']}.",
+            'data' => $classBooking,
+        ]);
+    }
+
+    /**
+     * Approve a pending class booking (Owner, Admin, Receptionist).
+     * Secures a spot in the class once approved.
+     */
+    public function approveBooking(Request $request, FitnessClass $fitnessClass, ClassBooking $classBooking): JsonResponse
+    {
+        $currentUser = $request->user();
+        if (! $currentUser->hasAnyRole('owner', 'admin', 'receptionist')) {
+            return response()->json(['message' => 'Unauthorized to approve bookings.'], Response::HTTP_FORBIDDEN);
+        }
+
+        if ((int) $classBooking->fitness_class_id !== (int) $fitnessClass->id) {
+            return response()->json(['message' => 'Booking does not belong to this class.'], Response::HTTP_BAD_REQUEST);
+        }
+
+        // Capacity check before approving
+        $reservedCount = ClassBooking::where('fitness_class_id', $fitnessClass->id)
+            ->whereIn('status', ['reserved', 'attended'])
+            ->where('id', '!=', $classBooking->id)
+            ->count();
+
+        if ($reservedCount >= $fitnessClass->capacity) {
+            return response()->json([
+                'status' => 'error',
+                'message' => "Cannot approve booking: Class {$fitnessClass->name} is already full ({$fitnessClass->capacity}/{$fitnessClass->capacity} spots).",
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $classBooking->update([
+            'status' => 'reserved',
+        ]);
+
+        $classBooking->load('member');
+        $memberName = $classBooking->member?->name ?? "Member #{$classBooking->member_id}";
+
+        AuditLogger::log(
+            action: 'class.booking_approved',
+            auditable: $fitnessClass,
+            notes: "Approved booking for {$memberName} in {$fitnessClass->name}"
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => "Booking for {$memberName} in {$fitnessClass->name} approved and spot reserved!",
+            'data' => $classBooking,
+        ]);
+    }
+
+    /**
+     * Approve a member's cancellation request (Owner, Admin, Receptionist).
+     * If request was submitted >= 2 days (48 hours) before class start, returns 75% payment refund.
+     */
+    public function approveCancellation(Request $request, FitnessClass $fitnessClass, ClassBooking $classBooking): JsonResponse
+    {
+        $currentUser = $request->user();
+        if (! $currentUser->hasAnyRole('owner', 'admin', 'receptionist')) {
+            return response()->json(['message' => 'Unauthorized to approve cancellations.'], Response::HTTP_FORBIDDEN);
+        }
+
+        if ((int) $classBooking->fitness_class_id !== (int) $fitnessClass->id) {
+            return response()->json(['message' => 'Booking does not belong to this class.'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $classBooking->load(['member', 'payment']);
+        $memberName = $classBooking->member?->name ?? "Member #{$classBooking->member_id}";
+
+        // Calculate hours before start: use updated_at/requested time or now
+        $classStartTime = Carbon::parse($fitnessClass->start_time);
+        $requestTime = $classBooking->cancelled_at ?: $classBooking->updated_at ?: now();
+        $hoursBefore = $requestTime->diffInHours($classStartTime, false);
+        $eligibleFor75Refund = $hoursBefore >= 48;
+
+        $refundAmount = 0;
+        $payment = $classBooking->payment;
+
+        if ($payment && (float) $payment->amount > 0 && $eligibleFor75Refund) {
+            $refundAmount = round((float) $payment->amount * 0.75, 2);
+            $payment->update([
+                'status' => 'refunded',
+                'notes' => trim(($payment->notes ? $payment->notes . "\n" : "") .
+                    "[75% REFUND: {$refundAmount} {$payment->currency} approved on " . now()->toDateTimeString() .
+                    " by {$currentUser->name}. Requested {$hoursBefore}h before class. Reason: {$classBooking->cancellation_reason}]"),
+            ]);
+            $payment->transactions()->update(['status' => 'refunded']);
+        }
+
+        $classBooking->update([
+            'status' => 'cancelled',
+            'cancelled_at' => now(),
+        ]);
+
+        AuditLogger::log(
+            action: 'class.cancellation_approved',
+            auditable: $fitnessClass,
+            notes: "Approved cancellation for {$memberName} in {$fitnessClass->name}. " .
+                ($refundAmount > 0 ? "75% refund of {$refundAmount} ETB processed (Requested {$hoursBefore}h prior)." : "No refund (Pass or <48h).") .
+                " Member reason: {$classBooking->cancellation_reason}"
+        );
+
+        $message = "Cancellation approved for {$memberName} in {$fitnessClass->name}.";
+        if ($refundAmount > 0) {
+            $message .= " 75% refund of {$refundAmount} {$payment->currency} has been recorded and processed.";
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $message,
+            'data' => [
+                'booking' => $classBooking,
+                'refund_amount' => $refundAmount,
+                'eligible_for_75_refund' => $eligibleFor75Refund,
+            ],
+        ]);
+    }
+
+    /**
+     * Reject a member's cancellation request and restore reservation.
+     */
+    public function rejectCancellation(Request $request, FitnessClass $fitnessClass, ClassBooking $classBooking): JsonResponse
+    {
+        $currentUser = $request->user();
+        if (! $currentUser->hasAnyRole('owner', 'admin', 'receptionist')) {
+            return response()->json(['message' => 'Unauthorized to reject cancellations.'], Response::HTTP_FORBIDDEN);
+        }
+
+        if ((int) $classBooking->fitness_class_id !== (int) $fitnessClass->id) {
+            return response()->json(['message' => 'Booking does not belong to this class.'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $classBooking->update([
+            'status' => 'reserved',
+        ]);
+
+        $classBooking->load('member');
+        $memberName = $classBooking->member?->name ?? "Member #{$classBooking->member_id}";
+
+        AuditLogger::log(
+            action: 'class.cancellation_rejected',
+            auditable: $fitnessClass,
+            notes: "Rejected cancellation request for {$memberName} in {$fitnessClass->name}. Reservation preserved."
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => "Cancellation request rejected. {$memberName}'s spot in {$fitnessClass->name} remains reserved.",
             'data' => $classBooking,
         ]);
     }
@@ -666,6 +832,7 @@ class FitnessClassController extends Controller
 
     /**
      * Reserve a spot in a class with anti-duplicate, capacity, start-time & payment processing.
+     * Member bookings start as 'pending' awaiting admin approval.
      */
     public function book(Request $request, FitnessClass $fitnessClass): JsonResponse
     {
@@ -690,13 +857,18 @@ class FitnessClassController extends Controller
         // 2. Anti-duplicate booking check
         $alreadyBooked = ClassBooking::where('fitness_class_id', $fitnessClass->id)
             ->where('member_id', $member->id)
-            ->whereIn('status', ['reserved', 'attended'])
-            ->exists();
+            ->whereIn('status', ['reserved', 'attended', 'pending', 'cancel_requested'])
+            ->first();
 
         if ($alreadyBooked) {
+            $statusLabel = match ($alreadyBooked->status) {
+                'pending' => 'pending booking request awaiting admin approval',
+                'cancel_requested' => 'pending cancellation request',
+                default => 'active reservation',
+            };
             return response()->json([
                 'status' => 'error',
-                'message' => "{$member->name} already has an active reservation in {$fitnessClass->name}.",
+                'message' => "{$member->name} already has a {$statusLabel} in {$fitnessClass->name}.",
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
@@ -732,11 +904,15 @@ class FitnessClassController extends Controller
             $paymentMethod = $price > 0 ? 'cash' : 'membership_pass';
         }
 
+        // When a regular member self-books, initial status is 'pending' (requires admin approval to secure spot)
+        // Staff booking a member can specify status or default to 'reserved'
+        $initialStatus = $isStaff ? ($request->input('status', 'reserved')) : 'pending';
+
         // 5. Create booking and payment inside a database transaction
-        return DB::transaction(function () use ($fitnessClass, $member, $price, $paymentMethod, $request, $currentUser) {
+        return DB::transaction(function () use ($fitnessClass, $member, $price, $paymentMethod, $request, $currentUser, $initialStatus) {
             $booking = ClassBooking::updateOrCreate(
                 ['fitness_class_id' => $fitnessClass->id, 'member_id' => $member->id],
-                ['status' => 'reserved', 'booking_time' => now(), 'cancelled_at' => null, 'cancellation_reason' => null]
+                ['status' => $initialStatus, 'booking_time' => now(), 'cancelled_at' => null, 'cancellation_reason' => null]
             );
 
             $payment = null;
@@ -781,12 +957,15 @@ class FitnessClassController extends Controller
             }
 
             AuditLogger::log(
-                action: 'class.booked',
+                action: $initialStatus === 'pending' ? 'class.booking_requested' : 'class.booked',
                 auditable: $fitnessClass,
-                notes: "Reserved spot for {$member->name} in {$fitnessClass->name}" . ($payment ? " with {$paymentMethod} payment ({$price} ETB, Receipt: {$payment->receipt_number})" : "")
+                notes: ($initialStatus === 'pending' ? "Booking requested (pending approval) for " : "Reserved spot for ") .
+                    "{$member->name} in {$fitnessClass->name}" . ($payment ? " with {$paymentMethod} payment ({$price} ETB, Receipt: {$payment->receipt_number})" : "")
             );
 
-            $message = "Reservation in {$fitnessClass->name} confirmed for {$member->name}!";
+            $message = $initialStatus === 'pending'
+                ? "Booking request for {$fitnessClass->name} submitted! Awaiting manager/admin approval."
+                : "Reservation in {$fitnessClass->name} confirmed for {$member->name}!";
             if ($payment) {
                 $message .= " Payment of {$price} ETB received via " . strtoupper($paymentMethod) . " (Receipt: {$payment->receipt_number}).";
             }
@@ -811,35 +990,121 @@ class FitnessClassController extends Controller
     }
 
     /**
-     * Cancel a class booking.
+     * Cancel a class booking or request cancellation with reason & 75% refund policy.
+     * Regular members cannot directly cancel: they submit a reason which admin reviews.
+     * Cancellations requested >= 2 days (48h) before start return a 75% refund.
      */
     public function cancelBooking(Request $request, FitnessClass $fitnessClass): JsonResponse
     {
         $currentUser = $request->user();
+        $isStaff = $currentUser && $currentUser->hasAnyRole('owner', 'admin', 'receptionist');
         $memberId = $request->input('member_id', $currentUser->id);
 
-        $booking = ClassBooking::where('fitness_class_id', $fitnessClass->id)
+        if ($memberId !== $currentUser->id && ! $isStaff) {
+            return response()->json(['message' => 'Unauthorized to cancel bookings for other members.'], Response::HTTP_FORBIDDEN);
+        }
+
+        $booking = ClassBooking::with('payment')
+            ->where('fitness_class_id', $fitnessClass->id)
             ->where('member_id', $memberId)
-            ->firstOrFail();
+            ->whereIn('status', ['reserved', 'attended', 'pending', 'cancel_requested'])
+            ->first();
+
+        if (! $booking) {
+            return response()->json([
+                'status' => 'error',
+                'message' => "No active booking found for {$fitnessClass->name}.",
+            ], Response::HTTP_NOT_FOUND);
+        }
+
+        // Reason is strictly required
+        $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:255'],
+        ], [
+            'reason.required' => 'Please provide a reason for the cancellation.',
+            'reason.min' => 'The cancellation reason must be at least 3 characters.',
+        ]);
+
+        $reason = trim($request->input('reason'));
+        $bookingMember = User::find($memberId);
+        $memberName = $bookingMember?->name ?? "Member #{$memberId}";
+
+        $classStartTime = Carbon::parse($fitnessClass->start_time);
+        $hoursUntilStart = now()->diffInHours($classStartTime, false);
+        $isEligible75Refund = $hoursUntilStart >= 48;
+        $payment = $booking->payment;
+        $refund75Amount = ($payment && (float) $payment->amount > 0 && $isEligible75Refund)
+            ? round((float) $payment->amount * 0.75, 2)
+            : 0;
+
+        // MEMBER CANCELLATION FLOW:
+        // Regular members CANNOT cancel directly. They must submit the reason,
+        // and admin reviews it. If requested >= 2 days (48 hrs) before start,
+        // admin approves and returns the 75% payment refund.
+        if (! $isStaff) {
+            $booking->update([
+                'status' => 'cancel_requested',
+                'cancellation_reason' => $reason,
+            ]);
+
+            AuditLogger::log(
+                action: 'class.cancellation_requested',
+                auditable: $fitnessClass,
+                notes: "Member {$memberName} submitted cancellation request for {$fitnessClass->name}. Reason: {$reason}. Hours before class: {$hoursUntilStart}h. Eligible for 75% refund: " . ($isEligible75Refund ? 'YES' : 'NO')
+            );
+
+            $message = $isEligible75Refund
+                ? "Cancellation request submitted with reason. Because you requested cancellation more than 2 days before class start, a 75% refund (" . ($refund75Amount > 0 ? "{$refund75Amount} ETB" : "pass refund") . ") will be returned upon admin approval."
+                : "Cancellation request submitted with reason. Note: Requests within 48 hours are subject to gym policy review by admin.";
+
+            return response()->json([
+                'status' => 'success',
+                'message' => $message,
+                'data' => [
+                    'booking' => $booking,
+                    'status' => 'cancel_requested',
+                    'eligible_for_75_refund' => $isEligible75Refund,
+                    'refund_75_amount' => $refund75Amount,
+                ],
+            ]);
+        }
+
+        // STAFF DIRECT CANCELLATION FLOW:
+        if ($payment && $refund75Amount > 0) {
+            $payment->update([
+                'status' => 'refunded',
+                'notes' => trim(($payment->notes ? $payment->notes . "\n" : "") .
+                    "[75% REFUND: {$refund75Amount} {$payment->currency} processed on " . now()->toDateTimeString() .
+                    " by {$currentUser->name}. Requested {$hoursUntilStart}h before class. Reason: {$reason}]"),
+            ]);
+            $payment->transactions()->update(['status' => 'refunded']);
+        }
 
         $booking->update([
             'status' => 'cancelled',
             'cancelled_at' => now(),
-            'cancellation_reason' => $request->input('reason', 'Cancelled by member/staff'),
+            'cancellation_reason' => $reason,
         ]);
-
-        $bookingMember = User::find($memberId);
-        $memberName = $bookingMember?->name ?? "Member #{$memberId}";
 
         AuditLogger::log(
             action: 'class.booking_cancelled',
             auditable: $fitnessClass,
-            notes: "Cancelled reservation for {$memberName} in {$fitnessClass->name}. Reason: " . $request->input('reason', 'Cancelled by member/staff')
+            notes: "Staff {$currentUser->name} cancelled reservation for {$memberName} in {$fitnessClass->name}. Reason: {$reason}" .
+                ($refund75Amount > 0 ? " (75% refund of {$refund75Amount} ETB issued)." : "")
         );
+
+        $message = "Reservation for {$fitnessClass->name} has been cancelled.";
+        if ($refund75Amount > 0) {
+            $message .= " 75% refund of {$refund75Amount} ETB recorded.";
+        }
 
         return response()->json([
             'status' => 'success',
-            'message' => "Reservation for {$fitnessClass->name} has been cancelled.",
+            'message' => $message,
+            'data' => [
+                'booking' => $booking,
+                'refund_amount' => $refund75Amount,
+            ],
         ]);
     }
 }
