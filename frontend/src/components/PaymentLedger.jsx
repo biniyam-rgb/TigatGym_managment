@@ -4,6 +4,7 @@ import { useAuth } from '../context/useAuth';
 import useDebounce from '../hooks/useDebounce';
 import BrandLogo from './BrandLogo';
 import QRCodeDisplay from './QRCodeDisplay';
+import PermanentMemberCard from './PermanentMemberCard';
 
 const Icons = {
   Search: ({ size = 15 }) => (
@@ -63,7 +64,11 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
   const isOwnerOrAdmin = hasRole('owner') || hasRole('admin') || user?.primary_role === 'owner' || user?.primary_role === 'admin' || user?.role === 'owner' || user?.role === 'admin';
   const isOwner = hasRole('owner');
 
-  // Main active tab: 'payments' | 'expenses'
+  // Member identifiers for QR and digital pass
+  const memberCode = user?.member_profile?.member_code || user?.member_code || `MEM-${String(user?.id || 1).padStart(5, '0')}`;
+  const qrToken = user?.member_profile?.qr_code_token || user?.qr_code_token || `TIGAT-GYM-PASS:${memberCode}:${user?.id}`;
+
+  // Main active tab: 'payments' | 'expenses' | 'card' | 'qr'
   const [activeTab, setActiveTab] = useState(initialTab);
 
   useEffect(() => {
@@ -600,11 +605,104 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
             {paymentSummary?.completed_count || 0}
           </div>
           <span className="kpi-trend" style={{ color: '#64748b' }}>
-            Audited desk transactions
+            {isStaff ? 'Audited desk transactions' : 'Official gym receipts'}
           </span>
         </div>
       </div>
 
+      {/* ==================== MEMBER PORTAL SUB-TABS ==================== */}
+      {!isStaff && (
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 20 }}>
+          <button
+            type="button"
+            onClick={() => setActiveTab('payments')}
+            style={{
+              padding: '10px 18px',
+              borderRadius: 10,
+              fontWeight: 700,
+              fontSize: 13,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              cursor: 'pointer',
+              background: activeTab === 'payments' ? 'rgba(255, 138, 0, 0.16)' : 'rgba(255, 255, 255, 0.04)',
+              color: activeTab === 'payments' ? '#ff8a00' : 'var(--gym-text-muted, #94a3b8)',
+              border: activeTab === 'payments' ? '1px solid rgba(255, 138, 0, 0.45)' : '1px solid rgba(255, 255, 255, 0.08)',
+              transition: 'all 0.2s',
+            }}
+          >
+            <Icons.Receipt size={16} />
+            <span>Payment History & Receipts</span>
+            <span style={{
+              background: activeTab === 'payments' ? '#ff8a00' : 'rgba(255,255,255,0.1)',
+              color: activeTab === 'payments' ? '#fff' : 'inherit',
+              padding: '1px 6px',
+              borderRadius: 10,
+              fontSize: 11,
+              fontWeight: 800,
+            }}>
+              {paymentsMeta.total || payments.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('card')}
+            style={{
+              padding: '10px 18px',
+              borderRadius: 10,
+              fontWeight: 700,
+              fontSize: 13,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              cursor: 'pointer',
+              background: activeTab === 'card' ? 'rgba(255, 138, 0, 0.16)' : 'rgba(255, 255, 255, 0.04)',
+              color: activeTab === 'card' ? '#ff8a00' : 'var(--gym-text-muted, #94a3b8)',
+              border: activeTab === 'card' ? '1px solid rgba(255, 138, 0, 0.45)' : '1px solid rgba(255, 255, 255, 0.08)',
+              transition: 'all 0.2s',
+            }}
+          >
+            <Icons.CreditCard size={16} />
+            <span>Digital Membership Card</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('qr')}
+            style={{
+              padding: '10px 18px',
+              borderRadius: 10,
+              fontWeight: 700,
+              fontSize: 13,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              cursor: 'pointer',
+              background: activeTab === 'qr' ? 'rgba(255, 138, 0, 0.16)' : 'rgba(255, 255, 255, 0.04)',
+              color: activeTab === 'qr' ? '#ff8a00' : 'var(--gym-text-muted, #94a3b8)',
+              border: activeTab === 'qr' ? '1px solid rgba(255, 138, 0, 0.45)' : '1px solid rgba(255, 255, 255, 0.08)',
+              transition: 'all 0.2s',
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <rect width="5" height="5" x="3" y="3" rx="1" />
+              <rect width="5" height="5" x="16" y="3" rx="1" />
+              <rect width="5" height="5" x="3" y="16" rx="1" />
+              <path d="M21 16h-3a2 2 0 0 0-2 2v3" />
+              <path d="M21 21v.01" />
+              <path d="M12 7v3a2 2 0 0 1-2 2H7" />
+              <path d="M3 12h.01" />
+              <path d="M12 3h.01" />
+              <path d="M12 16v.01" />
+              <path d="M16 12h1" />
+              <path d="M21 12v.01" />
+              <path d="M12 21v-1" />
+            </svg>
+            <span>Personal QR Code</span>
+          </button>
+        </div>
+      )}
 
       {/* ==================== TAB 1: PAYMENTS LEDGER ==================== */}
       {activeTab === 'payments' && (
@@ -620,10 +718,12 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
           }}>
             <div>
               <h3 className="pay-section-heading" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
-                Financial Transactions & Receipts
+                {isStaff ? 'Financial Transactions & Receipts' : 'My Payment History & Receipts'}
               </h3>
               <p style={{ margin: '4px 0 0 0', color: '#64748b', fontSize: 13 }}>
-                Audited ledger of all front-desk cash, mobile bank slip, POS, and online transactions.
+                {isStaff
+                  ? 'Audited ledger of all front-desk cash, mobile bank slip, POS, and online transactions.'
+                  : 'View and download official gym receipts for your membership passes and fitness bookings.'}
               </p>
             </div>
           </div>
@@ -958,10 +1058,22 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
                               className="btn btn-secondary btn-sm"
                               onClick={() => handleOpenReceipt(p)}
                               title="View & Print Official Gym Receipt"
-                              style={{ padding: '4px 8px', fontSize: 12 }}
+                              style={{ padding: '4px 9px', fontSize: 12, fontWeight: 700 }}
                             >
                               Receipt
                             </button>
+                            {/* Direct PDF download if delivery record exists */}
+                            {p.document_delivery?.id && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => handleDownloadReceipt(p)}
+                                title="Download Official Receipt PDF"
+                                style={{ padding: '4px 8px', fontSize: 11.5, fontWeight: 700, color: '#ff8a00', borderColor: 'rgba(255, 138, 0, 0.3)' }}
+                              >
+                                PDF
+                              </button>
+                            )}
                             {isOwnerOrAdmin && String(p.status).toLowerCase() === 'completed' && (
                               <button
                                 type="button"
@@ -1320,6 +1432,104 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
           )}
         </div>
       )}
+
+      {/* ==================== TAB 3: DIGITAL MEMBERSHIP CARD (MEMBER VIEW) ==================== */}
+      {activeTab === 'card' && !isStaff && (
+        <div className="dashboard-card" style={{ padding: '32px 24px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <div style={{ textAlign: 'center', marginBottom: 24, maxWidth: 520 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '4px 12px', borderRadius: 20, background: 'rgba(255, 138, 0, 0.1)', color: '#ff8a00', fontSize: 12, fontWeight: 700, marginBottom: 8, border: '1px solid rgba(255, 138, 0, 0.25)' }}>
+              <span>🪪</span>
+              <span>Official Digital Access Pass</span>
+            </div>
+            <h3 className="pay-section-heading" style={{ margin: 0, fontSize: 20, fontWeight: 800, color: '#f8fafc' }}>
+              Digital Membership Card
+            </h3>
+            <p style={{ margin: '6px 0 0', color: '#94a3b8', fontSize: 13, lineHeight: 1.5 }}>
+              Your verified TigatGym athlete ID pass with photo, QR optical token, and active membership dates. Tap or click "Flip Card" to view both sides, or download/print for physical backup.
+            </p>
+          </div>
+
+          <div style={{ width: '100%', maxWidth: 540, display: 'flex', justifyContent: 'center' }}>
+            <PermanentMemberCard
+              member={user}
+              membershipTitle={user?.subscription?.plan?.name || user?.active_subscription?.plan?.name || 'PREMIUM GYM MEMBER'}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 4: PERSONAL QR CODE (MEMBER VIEW) ==================== */}
+      {activeTab === 'qr' && !isStaff && (
+        <div className="dashboard-card" style={{ padding: '36px 24px', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+          <div style={{ maxWidth: 480, marginBottom: 24 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '4px 12px', borderRadius: 20, background: 'rgba(34, 197, 94, 0.12)', color: '#22c55e', fontSize: 12, fontWeight: 700, marginBottom: 8, border: '1px solid rgba(34, 197, 94, 0.25)' }}>
+              <span className="pulse-dot" style={{ width: 6, height: 6, display: 'inline-block', borderRadius: '50%', background: '#22c55e' }} />
+              <span>Turnstile Optical Pass Active</span>
+            </div>
+            <h3 className="pay-section-heading" style={{ margin: 0, fontSize: 20, fontWeight: 800, color: '#f8fafc' }}>
+              Personal Turnstile QR Code
+            </h3>
+            <p style={{ margin: '6px 0 0', color: '#94a3b8', fontSize: 13, lineHeight: 1.5 }}>
+              Present this high-contrast ISO/IEC QR pass at the entrance turnstile optical reader gun or front desk scanner for immediate admission.
+            </p>
+          </div>
+
+          <div style={{
+            background: '#ffffff',
+            padding: '22px',
+            borderRadius: '16px',
+            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+            marginBottom: '20px',
+            display: 'inline-block',
+          }}>
+            <QRCodeDisplay
+              value={qrToken}
+              memberCode={memberCode}
+              memberName={user?.name}
+              size={230}
+              bare
+            />
+          </div>
+
+          <div style={{ fontSize: 18, fontWeight: 800, color: '#f8fafc', marginBottom: 4 }}>
+            {user?.name}
+          </div>
+          <div style={{
+            fontFamily: 'monospace',
+            fontSize: 14,
+            fontWeight: 800,
+            color: '#ff8a00',
+            background: 'rgba(255, 138, 0, 0.1)',
+            padding: '4px 16px',
+            borderRadius: 8,
+            marginBottom: 20,
+            letterSpacing: '0.05em',
+            border: '1px solid rgba(255, 138, 0, 0.25)',
+          }}>
+            {memberCode}
+          </div>
+
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => window.print()}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
+            >
+              <span>🖨️ Print Pass</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setActiveTab('card')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
+            >
+              <span>View Full Card</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ==================== MODAL 2: BRANDED PRINTABLE RECEIPT ==================== */}
       {isReceiptModalOpen && selectedPayment && (
         <div className="modal-backdrop" onClick={() => setIsReceiptModalOpen(false)}>

@@ -841,6 +841,66 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
     }
   };
 
+  // Staff Approve Booking (Secures reserved spot)
+  const handleApproveBooking = async (bookingId) => {
+    if (!rosterClass || actionLoadingBookingId) return;
+    setActionLoadingBookingId(bookingId);
+    setError(null);
+    try {
+      const res = await apiClient.approveClassBooking(rosterClass.id, bookingId);
+      setRosterBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, status: 'reserved' } : b))
+      );
+      setSuccessMessage(res?.message || 'Member booking approved and spot reserved!');
+      window.dispatchEvent(new Event('gymcore:refresh'));
+      loadData();
+    } catch (err) {
+      setError(err.message || 'Failed to approve booking.');
+    } finally {
+      setActionLoadingBookingId(null);
+    }
+  };
+
+  // Staff Approve Cancellation (processes 75% refund if >= 2 days prior)
+  const handleApproveCancellation = async (bookingId) => {
+    if (!rosterClass || actionLoadingBookingId) return;
+    setActionLoadingBookingId(bookingId);
+    setError(null);
+    try {
+      const res = await apiClient.approveClassCancellation(rosterClass.id, bookingId);
+      setRosterBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, status: 'cancelled' } : b))
+      );
+      setSuccessMessage(res?.message || 'Cancellation approved and refund recorded.');
+      window.dispatchEvent(new Event('gymcore:refresh'));
+      loadData();
+    } catch (err) {
+      setError(err.message || 'Failed to approve cancellation.');
+    } finally {
+      setActionLoadingBookingId(null);
+    }
+  };
+
+  // Staff Reject Cancellation (restores reservation)
+  const handleRejectCancellation = async (bookingId) => {
+    if (!rosterClass || actionLoadingBookingId) return;
+    setActionLoadingBookingId(bookingId);
+    setError(null);
+    try {
+      const res = await apiClient.rejectClassCancellation(rosterClass.id, bookingId);
+      setRosterBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, status: 'reserved' } : b))
+      );
+      setSuccessMessage(res?.message || 'Cancellation rejected. Member reservation restored.');
+      window.dispatchEvent(new Event('gymcore:refresh'));
+      loadData();
+    } catch (err) {
+      setError(err.message || 'Failed to reject cancellation.');
+    } finally {
+      setActionLoadingBookingId(null);
+    }
+  };
+
   // Trigger Inline Delete Confirmation (Zero Popups)
   const handlePromptRemoveBooking = (bookingId) => {
     setConfirmDeleteBookingId(bookingId);
@@ -1460,6 +1520,22 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
               </button>
               <button
                 type="button"
+                className={`roster-filter-pill ${rosterFilter === 'pending' ? 'active' : ''}`}
+                onClick={() => setRosterFilter('pending')}
+                style={{ color: '#d97706', borderColor: rosterFilter === 'pending' ? '#d97706' : undefined }}
+              >
+                Pending ({rosterBookings.filter((b) => b.status === 'pending').length})
+              </button>
+              <button
+                type="button"
+                className={`roster-filter-pill ${rosterFilter === 'cancel_requested' ? 'active' : ''}`}
+                onClick={() => setRosterFilter('cancel_requested')}
+                style={{ color: '#dc2626', borderColor: rosterFilter === 'cancel_requested' ? '#dc2626' : undefined }}
+              >
+                Cancel Requests ({rosterBookings.filter((b) => b.status === 'cancel_requested').length})
+              </button>
+              <button
+                type="button"
                 className={`roster-filter-pill ${rosterFilter === 'attended' ? 'active' : ''}`}
                 onClick={() => setRosterFilter('attended')}
               >
@@ -1573,9 +1649,31 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
                           </span>
                         </td>
                         <td>
-                          <span className={`roster-status-badge roster-status-${b.status}`}>
-                            {b.status}
-                          </span>
+                          {b.status === 'pending' ? (
+                            <span className="roster-status-badge roster-status-pending" style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', fontWeight: 800, padding: '3px 8px', borderRadius: 6, fontSize: 11 }}>
+                              ● Pending Approval
+                            </span>
+                          ) : b.status === 'cancel_requested' ? (
+                            <div>
+                              <span className="roster-status-badge roster-status-cancel" style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', fontWeight: 800, padding: '3px 8px', borderRadius: 6, fontSize: 11, display: 'inline-block' }}>
+                                ● Cancel Requested
+                              </span>
+                              {b.cancellation_reason && (
+                                <div style={{ fontSize: 11, color: '#475569', marginTop: 4, maxWidth: 220, whiteSpace: 'normal', fontStyle: 'italic', background: '#f8fafc', padding: '4px 6px', borderRadius: 4, border: '1px dashed #cbd5e1' }}>
+                                  <strong>Reason:</strong> "{b.cancellation_reason}"
+                                </div>
+                              )}
+                              <div style={{ marginTop: 4, fontSize: 10.5, fontWeight: 700, color: b.eligible_for_75_refund ? '#15803d' : '#94a3b8' }}>
+                                {b.eligible_for_75_refund
+                                  ? (b.refund_75_amount > 0 ? `✓ 75% Refund: ${b.refund_75_amount} ETB (>48h)` : '✓ 75% Pass Refund (>48h)')
+                                  : '< 48h (Manager Review)'}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className={`roster-status-badge roster-status-${b.status}`}>
+                              {b.status}
+                            </span>
+                          )}
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           {confirmDeleteBookingId === b.id ? (
@@ -1596,6 +1694,55 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
                                 disabled={actionLoadingBookingId === b.id}
                               >
                                 Cancel
+                              </button>
+                            </div>
+                          ) : b.status === 'pending' ? (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-primary"
+                                onClick={() => handleApproveBooking(b.id)}
+                                disabled={actionLoadingBookingId === b.id}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', fontSize: 11.5, fontWeight: 700, background: '#10b981', borderColor: '#10b981' }}
+                                title="Approve booking and reserve spot"
+                              >
+                                {actionLoadingBookingId === b.id ? <span className="btn-spinner-tiny" /> : <Icons.Check size={12} />}
+                                <span>Approve Spot</span>
+                              </button>
+                              {canBookForOthers && (
+                                <button
+                                  type="button"
+                                  className="btn-roster-action-remove"
+                                  onClick={() => handlePromptRemoveBooking(b.id)}
+                                  disabled={actionLoadingBookingId === b.id}
+                                  title="Reject booking request"
+                                >
+                                  <Icons.Trash2 size={13} />
+                                </button>
+                              )}
+                            </div>
+                          ) : b.status === 'cancel_requested' ? (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => handleApproveCancellation(b.id)}
+                                disabled={actionLoadingBookingId === b.id}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', fontSize: 11.5, fontWeight: 700, background: '#ef4444', color: '#ffffff', border: 'none', borderRadius: 6 }}
+                                title="Approve cancellation and process refund"
+                              >
+                                {actionLoadingBookingId === b.id ? <span className="btn-spinner-tiny" /> : <Icons.Check size={12} />}
+                                <span>{b.refund_75_amount > 0 ? `Approve & 75% Refund (${b.refund_75_amount} ETB)` : 'Approve Cancel'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-secondary"
+                                onClick={() => handleRejectCancellation(b.id)}
+                                disabled={actionLoadingBookingId === b.id}
+                                style={{ padding: '4px 8px', fontSize: 11, fontWeight: 700 }}
+                                title="Reject cancellation request and restore spot"
+                              >
+                                <span>Reject Cancel</span>
                               </button>
                             </div>
                           ) : (

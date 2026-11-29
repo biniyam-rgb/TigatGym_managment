@@ -701,7 +701,7 @@ export default function SubscriptionManagement() {
             className={`subs-tab-btn ${activeTab === 'subscriptions' ? 'active' : ''}`}
           >
             <Icons.PassCard size={15} />
-            <span>Member Passes & Subscriptions</span>
+            <span>{isStaff ? 'Member Passes & Subscriptions' : 'My Membership Passes'}</span>
             <span className="subs-tab-count">
               {subsMeta.total || subscriptions.length}
             </span>
@@ -713,7 +713,7 @@ export default function SubscriptionManagement() {
             className={`subs-tab-btn ${activeTab === 'plans' ? 'active' : ''}`}
           >
             <Icons.Package size={15} />
-            <span>Membership Packages Catalog</span>
+            <span>{isStaff ? 'Membership Packages Catalog' : 'Available Gym Packages'}</span>
             <span className="subs-tab-count">
               {plans.length}
             </span>

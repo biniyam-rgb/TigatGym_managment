@@ -4,6 +4,7 @@ import apiClient from '../services/api';
 import AuditLogViewer from './AuditLogViewer';
 import ReceptionDashboard from './ReceptionDashboard';
 import TrainerDashboard from './TrainerDashboard';
+import MemberDashboard from './MemberDashboard';
 import './TrainerManagement.css';
 
 // ─── SVG Icon Library ────────────────────────────────────────────────────────
@@ -646,6 +647,11 @@ export default function RoleDashboard({ onNavigate }) {
   // Trainer / Fitness Coach view
   if (primaryRole === 'trainer' || hasRole('trainer')) {
     return <TrainerDashboard onNavigate={onNavigate} />;
+  }
+
+  // Member / Athlete Portal view
+  if (primaryRole === 'member' || (!hasRole('admin') && !hasRole('owner') && !hasRole('receptionist') && !hasRole('trainer') && hasRole('member'))) {
+    return <MemberDashboard onNavigate={onNavigate} />;
   }
 
   return (
