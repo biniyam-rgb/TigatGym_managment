@@ -26,6 +26,11 @@ class UserResource extends JsonResource
             }
         }
 
+        $activeAssignment = null;
+        if ($this->hasRole('member')) {
+            $activeAssignment = $this->activeTrainerAssignment();
+        }
+
         return [
             'id' => $this->id,
             'name' => $this->name,
@@ -49,6 +54,18 @@ class UserResource extends JsonResource
             'updated_at' => $this->updated_at?->toIso8601String(),
             'member_profile' => $this->whenLoaded('memberProfile'),
             'trainer_profile' => $this->whenLoaded('trainerProfile'),
+            'assigned_trainer' => $activeAssignment ? [
+                'assignment_id' => $activeAssignment->id,
+                'trainer_id' => $activeAssignment->trainer_id,
+                'name' => $activeAssignment->trainer?->name,
+                'email' => $activeAssignment->trainer?->email,
+                'phone' => $activeAssignment->trainer?->phone,
+                'avatar' => $activeAssignment->trainer?->avatar ? (str_starts_with($activeAssignment->trainer->avatar, 'http') || str_starts_with($activeAssignment->trainer->avatar, 'data:') ? $activeAssignment->trainer->avatar : url($activeAssignment->trainer->avatar)) : null,
+                'specialization' => $activeAssignment->trainer?->trainerProfile?->specialization,
+                'monthly_fee' => (float) ($activeAssignment->trainer?->trainerProfile?->monthly_fee ?: 0),
+                'start_date' => $activeAssignment->start_date?->format('Y-m-d'),
+                'end_date' => $activeAssignment->end_date?->format('Y-m-d'),
+            ] : null,
         ];
     }
 }

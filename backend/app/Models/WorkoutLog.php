@@ -13,6 +13,8 @@ class WorkoutLog extends Model
     protected $fillable = [
         'member_id',
         'workout_assignment_id',
+        'trainer_id',
+        'recorded_by',
         'exercise_id',
         'logged_date',
         'set_number',
@@ -23,6 +25,8 @@ class WorkoutLog extends Model
         'notes',
     ];
 
+    protected $appends = ['is_trainer_recorded'];
+
     protected function casts(): array
     {
         return [
@@ -31,12 +35,29 @@ class WorkoutLog extends Model
             'reps_completed' => 'integer',
             'weight_used' => 'decimal:2',
             'rpe' => 'decimal:1',
+            'trainer_id' => 'integer',
+            'recorded_by' => 'integer',
         ];
+    }
+
+    public function getIsTrainerRecordedAttribute(): bool
+    {
+        return ! empty($this->trainer_id);
     }
 
     public function member(): BelongsTo
     {
         return $this->belongsTo(User::class, 'member_id');
+    }
+
+    public function trainer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'trainer_id');
+    }
+
+    public function recorder(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recorded_by');
     }
 
     public function workoutAssignment(): BelongsTo
