@@ -667,6 +667,18 @@ export const apiClient = {
     return this.patch(`/classes/${classId}/bookings/${bookingId}/check-in`, { status });
   },
 
+  approveClassBooking(classId, bookingId) {
+    return this.patch(`/classes/${classId}/bookings/${bookingId}/approve`);
+  },
+
+  approveClassCancellation(classId, bookingId) {
+    return this.patch(`/classes/${classId}/bookings/${bookingId}/approve-cancellation`);
+  },
+
+  rejectClassCancellation(classId, bookingId) {
+    return this.patch(`/classes/${classId}/bookings/${bookingId}/reject-cancellation`);
+  },
+
   removeClassBooking(classId, bookingId) {
     return this.delete(`/classes/${classId}/bookings/${bookingId}`);
   },
