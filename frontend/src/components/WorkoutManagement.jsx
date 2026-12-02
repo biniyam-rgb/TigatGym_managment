@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/useAuth';
 import apiClient from '../services/api';
+import { validateWorkoutSetMetrics, FieldError } from '../utils/validation';
 import './WorkoutManagement.css';
 
 const Icons = {
@@ -134,6 +135,9 @@ export default function WorkoutManagement({ onNavigate }) {
   const isTrainerOrAdmin = hasRole('owner') || hasRole('admin') || hasRole('trainer') || primaryRole === 'trainer';
   const isMember = (primaryRole === 'member' || hasRole('member')) && !isTrainerOrAdmin;
 
+  // Trainer Assignment State for Members
+  const [assignedTrainer, setAssignedTrainer] = useState(user?.assigned_trainer || null);
+
   // Data State
   const [plans, setPlans] = useState([]);
   const [assignments, setAssignments] = useState([]);
@@ -249,6 +253,22 @@ export default function WorkoutManagement({ onNavigate }) {
     }
   }, []);
 
+  // Dynamically refresh assigned trainer info for members
+  useEffect(() => {
+    if (!isMember) return;
+    let active = true;
+    apiClient.getAuthUser().then((res) => {
+      if (active && res?.data?.user?.assigned_trainer) {
+        setAssignedTrainer(res.data.user.assigned_trainer);
+      }
+    }).catch((e) => {
+      console.warn('Could not refresh auth user for trainer info:', e);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isMember]);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       loadPlans();
@@ -259,19 +279,38 @@ export default function WorkoutManagement({ onNavigate }) {
     return () => clearTimeout(timer);
   }, [loadPlans, loadAssignments, loadAthletes, loadExercises]);
 
+  // Self-guided member adopts a featured gym split
+  const handleAdoptTemplate = async (templatePlan) => {
+    try {
+      setIsLoading(true);
+      const res = await apiClient.storeAssignment({
+        workout_plan_id: templatePlan.id,
+        start_date: new Date().toISOString().split('T')[0],
+        custom_notes: 'Self-guided routine selected by athlete',
+      });
+      setSuccessMessage(res.message || `Activated "${templatePlan.title}" as your workout routine!`);
+      loadPlans();
+      loadAssignments();
+    } catch (err) {
+      setError(err.message || 'Failed to activate workout routine.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   // Open Create Plan Modal
   const handleOpenCreateModal = () => {
     setEditingPlanId(null);
     setSelectedDayInBuilder(1);
     setExerciseToAdd('');
     setPlanForm({
-      title: '',
+      title: isMember ? 'My Custom Training Routine' : '',
       goal: 'Hypertrophy & Muscle Gain',
       difficulty_level: 'intermediate',
       duration_weeks: 8,
       days_per_week: 4,
-      description: '',
-      target_member_id: '',
+      description: isMember ? 'Personal self-guided workout split' : '',
+      target_member_id: isMember && user?.id ? String(user.id) : '',
       status: 'published',
       exercises: [],
     });
@@ -540,8 +579,8 @@ export default function WorkoutManagement({ onNavigate }) {
       duration_weeks: Number(planForm.duration_weeks),
       days_per_week: Number(planForm.days_per_week),
       description: planForm.description || '',
-      status: intendedStatus,
-      target_member_id: planForm.target_member_id ? Number(planForm.target_member_id) : null,
+      status: isMember ? 'published' : intendedStatus,
+      target_member_id: isMember && user?.id ? Number(user.id) : (planForm.target_member_id ? Number(planForm.target_member_id) : null),
       exercises: planForm.exercises.map((ex, idx) => ({
         exercise_id: Number(ex.exercise_id),
         day_number: Number(ex.day_number) || 1,
@@ -598,11 +637,23 @@ export default function WorkoutManagement({ onNavigate }) {
     }
   };
 
+  // Lookup map of active workout program assignments by member_id (single active program rule)
+  const activeAssignmentByMemberId = useMemo(() => {
+    const map = {};
+    assignments.forEach((a) => {
+      if (a.status === 'active' && a.member_id) {
+        map[String(a.member_id)] = a;
+      }
+    });
+    return map;
+  }, [assignments]);
+
   // Open Assign Modal
   const handleOpenAssignModal = (plan) => {
     setPlanToAssign(plan);
+    const firstAvailable = assignedAthletes.find((a) => !activeAssignmentByMemberId[String(a.member_id)]);
     setAssignForm({
-      member_id: assignedAthletes.length > 0 ? String(assignedAthletes[0].member_id) : '',
+      member_id: firstAvailable ? String(firstAvailable.member_id) : '',
       start_date: new Date().toISOString().split('T')[0],
       custom_notes: plan.description || '',
     });
@@ -612,7 +663,14 @@ export default function WorkoutManagement({ onNavigate }) {
   const handleSubmitAssign = async (e) => {
     e.preventDefault();
     if (!planToAssign || !assignForm.member_id) {
-      setError('Please choose an athlete to assign this routine to.');
+      setError('Please choose an available athlete without an active workout program.');
+      return;
+    }
+
+    const existingActive = activeAssignmentByMemberId[String(assignForm.member_id)];
+    if (existingActive) {
+      const athleteName = assignedAthletes.find((a) => String(a.member_id) === String(assignForm.member_id))?.name || 'This member';
+      setError(`${athleteName} is already assigned to "${existingActive.plan?.title || 'an active program'}". A member cannot be assigned another workout program while one is active.`);
       return;
     }
 
@@ -637,6 +695,18 @@ export default function WorkoutManagement({ onNavigate }) {
     }
   };
 
+  // Mark an active workout assignment as completed so another program can be assigned later
+  const handleCompleteAssignment = async (assignment) => {
+    if (!assignment?.id) return;
+    try {
+      const res = await apiClient.completeWorkoutAssignment(assignment.id);
+      setSuccessMessage(res.message || 'Workout program marked as completed.');
+      loadAssignments();
+    } catch (err) {
+      setError(err.message || 'Failed to complete workout assignment.');
+    }
+  };
+
   // Open Log Completed Set Modal (reused from Member Progress)
   const handleOpenLogModal = (exercise, dayNum = 1) => {
     setLoggingExercise({
@@ -648,15 +718,52 @@ export default function WorkoutManagement({ onNavigate }) {
       reps_completed: exercise.reps_min || 10,
       weight_used: exercise.target_weight || 50,
       weight_unit: 'kg',
+      body_weight: user?.current_weight || user?.member_profile?.current_weight || '',
+      body_height: user?.current_height || user?.member_profile?.current_height || '',
       rpe: 8,
       notes: '',
     });
   };
 
+  const logModalErrors = useMemo(
+    () => validateWorkoutSetMetrics(logForm),
+    [logForm]
+  );
+
   // Submit Log Set directly connecting to Member Progress
   const handleSubmitLogSet = async (e) => {
     e.preventDefault();
     if (!loggingExercise) return;
+
+    const firstError = Object.values(logModalErrors)[0];
+    if (firstError) {
+      setError(firstError);
+      return;
+    }
+
+    if (logForm.body_weight !== '' && logForm.body_weight !== null && logForm.body_weight !== undefined) {
+      const bw = Number(logForm.body_weight);
+      if (isNaN(bw) || bw < 0) {
+        setError('Body weight must not be less than 0.');
+        return;
+      }
+      if (bw < 20 || bw > 400) {
+        setError('Body weight must be between 20 kg and 400 kg.');
+        return;
+      }
+    }
+
+    if (logForm.body_height !== '' && logForm.body_height !== null && logForm.body_height !== undefined) {
+      const bh = Number(logForm.body_height);
+      if (isNaN(bh) || bh < 0) {
+        setError('Body height must not be less than 0.');
+        return;
+      }
+      if (bh < 50 || bh > 280) {
+        setError('Body height must be between 50 cm and 280 cm.');
+        return;
+      }
+    }
 
     setIsSubmittingLog(true);
     setError(null);
@@ -666,11 +773,13 @@ export default function WorkoutManagement({ onNavigate }) {
       exercise_id: loggingExercise.exercise_id || loggingExercise.id,
       exercise_name: loggingExercise.exercise_name || loggingExercise.name,
       logged_date: new Date().toISOString().split('T')[0],
-      set_number: Number(logForm.set_number) || 1,
-      reps_completed: Number(logForm.reps_completed) || 10,
-      weight_used: Number(logForm.weight_used) || 0,
+      set_number: Number(logForm.set_number),
+      reps_completed: Number(logForm.reps_completed),
+      weight_used: Number(logForm.weight_used),
       weight_unit: logForm.weight_unit || 'kg',
-      rpe: Number(logForm.rpe) || null,
+      body_weight: logForm.body_weight !== '' && logForm.body_weight !== null && logForm.body_weight !== undefined ? Number(logForm.body_weight) : undefined,
+      body_height: logForm.body_height !== '' && logForm.body_height !== null && logForm.body_height !== undefined ? Number(logForm.body_height) : undefined,
+      rpe: logForm.rpe !== '' && logForm.rpe !== null && logForm.rpe !== undefined ? Number(logForm.rpe) : null,
       notes: logForm.notes || null,
     };
 
@@ -712,14 +821,31 @@ export default function WorkoutManagement({ onNavigate }) {
   // Active workout assigned to the logged-in member
   const memberActiveAssignment = useMemo(() => {
     if (!isMember) return null;
-    return assignments.find((a) => String(a.member_id) === String(user?.id) && a.status === 'active') || assignments[0] || null;
+    return assignments.find((a) => String(a.member_id) === String(user?.id) && a.status === 'active') || null;
   }, [assignments, isMember, user?.id]);
 
-  // Detailed plan for the member's active assignment
+  // Dynamic check: whether member has an assigned trainer
+  const hasAssignedTrainer = useMemo(() => {
+    return Boolean(
+      assignedTrainer?.id ||
+      assignedTrainer?.name ||
+      memberActiveAssignment?.trainer?.id ||
+      memberActiveAssignment?.trainer?.name
+    );
+  }, [assignedTrainer, memberActiveAssignment]);
+
+  // Detailed plan for the member's active assignment or self-planned routine
   const memberActivePlan = useMemo(() => {
-    if (!memberActiveAssignment) return null;
-    return plans.find((p) => p.id === memberActiveAssignment.workout_plan_id) || memberActiveAssignment.plan || null;
-  }, [memberActiveAssignment, plans]);
+    if (memberActiveAssignment) {
+      const found = plans.find((p) => p.id === memberActiveAssignment.workout_plan_id) || memberActiveAssignment.plan || null;
+      if (found) return found;
+    }
+    // If self-guided member without an active assignment record yet, look for their own created plan
+    if (!hasAssignedTrainer) {
+      return plans.find((p) => String(p.target_member_id) === String(user?.id) || String(p.created_by) === String(user?.id)) || null;
+    }
+    return null;
+  }, [memberActiveAssignment, plans, hasAssignedTrainer, user?.id]);
 
   // Exercises organized by day for member view
   const memberExercisesForSelectedDay = useMemo(() => {
@@ -769,11 +895,13 @@ export default function WorkoutManagement({ onNavigate }) {
       <div className="workout-header-row">
         <div>
           <h2 className="workout-title">
-            {isMember ? 'My Workout Plans' : 'Workout Routine Programs'}
+            {isMember ? (hasAssignedTrainer ? 'My Workout Routine' : 'My Workout Plan') : 'Workout Routine Programs'}
           </h2>
           <p className="workout-subtitle">
             {isMember
-              ? 'View your personalized workout routine, structured day-by-day training splits, and log your progress'
+              ? (hasAssignedTrainer
+                  ? `Personalized workout program assigned and maintained by Coach ${assignedTrainer?.name || memberActiveAssignment?.trainer?.name || 'your trainer'}.`
+                  : 'Design and customize your own workout routine, periodize your training splits, and log your progress.')
               : 'Design structured training splits, periodization programs, and assign routines to members'}
           </p>
         </div>
@@ -804,15 +932,16 @@ export default function WorkoutManagement({ onNavigate }) {
             </div>
           )}
 
-          {isTrainerOrAdmin && (
+          {(!isMember || !hasAssignedTrainer) && (
             <button
               type="button"
               className="coach-btn-primary"
               onClick={handleOpenCreateModal}
               style={{ height: 38, padding: '0 18px', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
+              title={isMember ? 'Plan and schedule your workout routine' : 'Design new workout routine program'}
             >
               <Icons.Plus size={15} />
-              <span>Create Workout Plan</span>
+              <span>{isMember ? 'Plan My Workout' : 'Create Workout Plan'}</span>
             </button>
           )}
 
@@ -822,6 +951,7 @@ export default function WorkoutManagement({ onNavigate }) {
               className="coach-btn-secondary"
               onClick={() => onNavigate('progress')}
               style={{ height: 38, padding: '0 16px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              title="View your workout progression records"
             >
               <Icons.Activity size={15} />
               <span>View Progress History</span>
@@ -853,7 +983,41 @@ export default function WorkoutManagement({ onNavigate }) {
       {/* ═══════════════════════════════════════════════════════════════ */}
       {isMember ? (
         <div>
-          {memberActiveAssignment && memberActivePlan ? (
+          {isLoading ? (
+            <div style={{ animation: 'trainerHubFadeIn 0.2s ease-out' }}>
+              {/* Program Hero Banner Skeleton */}
+              <div className="member-program-banner" style={{ minHeight: 180, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <div className="skeleton-pulse" style={{ width: 120, height: 24, borderRadius: 6 }} />
+                  <div className="skeleton-pulse" style={{ width: 90, height: 24, borderRadius: 6 }} />
+                  <div className="skeleton-pulse" style={{ width: 110, height: 24, borderRadius: 6 }} />
+                </div>
+                <div className="skeleton-pulse" style={{ width: 260, height: 28, borderRadius: 6, margin: '4px 0' }} />
+                <div className="skeleton-pulse" style={{ width: '65%', height: 16, borderRadius: 4 }} />
+                <div className="skeleton-pulse" style={{ width: 320, height: 16, borderRadius: 4, marginTop: 6 }} />
+              </div>
+
+              {/* Day Selector Skeleton */}
+              <div style={{ display: 'flex', gap: 10, margin: '20px 0' }}>
+                {[1, 2, 3, 4].map((d) => (
+                  <div key={d} className="skeleton-pulse" style={{ width: 95, height: 34, borderRadius: 20 }} />
+                ))}
+              </div>
+
+              {/* Exercise Movements Skeleton */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="member-day-schedule-card" style={{ padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '50%' }}>
+                      <div className="skeleton-pulse" style={{ width: '60%', height: 18, borderRadius: 4 }} />
+                      <div className="skeleton-pulse" style={{ width: '40%', height: 13, borderRadius: 4 }} />
+                    </div>
+                    <div className="skeleton-pulse" style={{ width: 130, height: 32, borderRadius: 8 }} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : memberActivePlan ? (
             <div>
               {/* Program Hero Banner */}
               <div className="member-program-banner">
@@ -865,32 +1029,71 @@ export default function WorkoutManagement({ onNavigate }) {
                         {memberActivePlan.difficulty_level}
                       </span>
                       <span className="status-badge status-published">
-                        <Icons.CheckCircle size={12} color="#10b981" /> Active Program
+                        <Icons.CheckCircle size={12} color="#10b981" />
+                        {hasAssignedTrainer ? 'Coach-Assigned Program' : 'Self-Guided Program'}
                       </span>
                     </div>
                     <h3 style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 800, color: 'var(--gym-text-primary, #0f172a)' }}>
                       {memberActivePlan.title}
                     </h3>
                     <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--gym-text-muted, #64748b)', maxWidth: 680, lineHeight: 1.5 }}>
-                      {memberActivePlan.description || 'Custom tailored workout program designed for strength, conditioning, and progressive overload.'}
+                      {memberActivePlan.description || (hasAssignedTrainer
+                        ? 'Custom tailored workout program designed by your coach for strength and progressive overload.'
+                        : 'Your self-planned workout routine designed for your personal fitness goals.')}
                     </p>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 16, fontSize: 12.5, color: 'var(--gym-text-secondary, #475569)', flexWrap: 'wrap' }}>
-                      <span><strong>Coach:</strong> {memberActiveAssignment.trainer?.name || 'Head Coach'}</span>
+                      {hasAssignedTrainer ? (
+                        <span><strong>Coach:</strong> Coach {memberActiveAssignment?.trainer?.name || assignedTrainer?.name || 'Assigned Coach'}</span>
+                      ) : (
+                        <span style={{ color: '#ff7a00', fontWeight: 600 }}>★ Self-Guided Athlete</span>
+                      )}
                       <span>•</span>
                       <span><strong>Duration:</strong> {memberActivePlan.duration_weeks} Weeks ({memberActivePlan.days_per_week} Days/Week)</span>
-                      <span>•</span>
-                      <span><strong>Timeline:</strong> {formatWorkoutDate(memberActiveAssignment.start_date)} → {formatWorkoutDate(memberActiveAssignment.end_date)}</span>
+                      {memberActiveAssignment?.start_date && (
+                        <>
+                          <span>•</span>
+                          <span><strong>Timeline:</strong> {formatWorkoutDate(memberActiveAssignment.start_date)} → {formatWorkoutDate(memberActiveAssignment.end_date)}</span>
+                        </>
+                      )}
                     </div>
                   </div>
 
-                  {memberActiveAssignment.custom_notes && (
-                    <div style={{ background: 'var(--gym-surface, #ffffff)', padding: '12px 16px', borderRadius: 10, border: '1px solid var(--gym-border, #e2e8f0)', maxWidth: 360, fontSize: 12 }}>
-                      <div style={{ fontWeight: 700, color: '#ff7a00', marginBottom: 4 }}>Coach Instructions:</div>
-                      <div style={{ color: 'var(--gym-text-secondary, #475569)', fontStyle: 'italic' }}>
-                        "{memberActiveAssignment.custom_notes}"
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-end' }}>
+                    {/* Self-guided members have Edit and Create buttons */}
+                    {!hasAssignedTrainer && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <button
+                          type="button"
+                          className="coach-btn-secondary"
+                          onClick={() => handleOpenEditModal(memberActivePlan)}
+                          style={{ height: 34, padding: '0 14px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}
+                          title="Edit your custom workout routine"
+                        >
+                          <Icons.Edit size={13} />
+                          <span>Edit Plan</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="coach-btn-primary"
+                          onClick={handleOpenCreateModal}
+                          style={{ height: 34, padding: '0 14px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}
+                          title="Plan a new workout split"
+                        >
+                          <Icons.Plus size={13} />
+                          <span>Plan New Routine</span>
+                        </button>
                       </div>
-                    </div>
-                  )}
+                    )}
+
+                    {hasAssignedTrainer && memberActiveAssignment?.custom_notes && (
+                      <div style={{ background: 'var(--gym-surface, #ffffff)', padding: '12px 16px', borderRadius: 10, border: '1px solid var(--gym-border, #e2e8f0)', maxWidth: 360, fontSize: 12 }}>
+                        <div style={{ fontWeight: 700, color: '#ff7a00', marginBottom: 4 }}>Coach Instructions:</div>
+                        <div style={{ color: 'var(--gym-text-secondary, #475569)', fontStyle: 'italic' }}>
+                          "{memberActiveAssignment.custom_notes}"
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -928,6 +1131,17 @@ export default function WorkoutManagement({ onNavigate }) {
                     <p style={{ margin: 0, fontSize: 12.5, color: 'var(--gym-text-muted, #64748b)' }}>
                       No structured resistance movements scheduled for Day {memberSelectedDay}. Focus on hydration, mobility, and recovery.
                     </p>
+                    {!hasAssignedTrainer && (
+                      <button
+                        type="button"
+                        className="coach-btn-primary"
+                        onClick={() => handleOpenBatchPicker(memberSelectedDay)}
+                        style={{ marginTop: 14, height: 32, padding: '0 16px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                      >
+                        <Icons.Plus size={13} />
+                        <span>Add Exercises to Day {memberSelectedDay}</span>
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div>
@@ -990,51 +1204,91 @@ export default function WorkoutManagement({ onNavigate }) {
               </div>
             </div>
           ) : (
+            /* Empty State when no active plan */
             <div className="empty-state-box" style={{ padding: '48px 24px', textAlign: 'center', background: 'var(--gym-surface, #ffffff)', borderRadius: 16, border: '1px solid var(--gym-border, #e2e8f0)', marginBottom: 28 }}>
-              <div style={{ fontSize: 44, marginBottom: 12 }}>📋</div>
+              <div style={{ fontSize: 44, marginBottom: 12 }}>
+                {hasAssignedTrainer ? '📋' : '🏋️‍♂️'}
+              </div>
               <h3 style={{ margin: '0 0 8px', fontSize: 18, color: 'var(--gym-text-primary, #0f172a)' }}>
-                No Active Routine Assigned Yet
+                {hasAssignedTrainer ? 'Workout Routine In Preparation' : 'No Active Workout Plan Yet'}
               </h3>
               <p style={{ margin: '0 auto 18px', maxWidth: 520, fontSize: 13, color: 'var(--gym-text-muted, #64748b)', lineHeight: 1.5 }}>
-                Your personal trainer will craft and publish a personalized workout routine tailored specifically for your fitness goals. In the meantime, you can explore the featured gym routine templates below!
+                {hasAssignedTrainer
+                  ? `Your assigned personal coach (Coach ${assignedTrainer?.name || 'your trainer'}) is designing your personalized workout program. Once published by your coach, your daily routines, target sets, and periodized training will appear here.`
+                  : 'You do not have an assigned trainer, so you have full autonomy to plan and schedule your own workout routine! Click below to create your custom workout routine or activate one of our gym splits.'}
               </p>
+              {!hasAssignedTrainer && (
+                <button
+                  type="button"
+                  className="coach-btn-primary"
+                  onClick={handleOpenCreateModal}
+                  style={{ height: 38, padding: '0 22px', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
+                >
+                  <Icons.Plus size={16} />
+                  <span>Plan My Workout Routine</span>
+                </button>
+              )}
             </div>
           )}
 
-          {/* Featured Gym Routine Templates */}
-          <div style={{ marginTop: 24 }}>
-            <h4 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
-              Explore Featured Gym Workout Splits
-            </h4>
-            <div className="plans-grid">
-              {plans.filter((p) => p.is_template && p.status === 'published').map((p) => (
-                <div key={p.id} className="workout-plan-card">
-                  <div className="workout-plan-top-badges">
-                    <span className="goal-badge">🎯 {p.goal}</span>
-                    <span className={`difficulty-badge difficulty-${p.difficulty_level}`}>
-                      {p.difficulty_level}
-                    </span>
-                  </div>
-                  <h3 className="plan-title" style={{ fontSize: 16, fontWeight: 700, margin: '0 0 6px' }}>
-                    {p.title}
-                  </h3>
-                  <p className="plan-desc" style={{ fontSize: 12.5, flex: 1, margin: '0 0 14px' }}>
-                    {p.description || 'Structured gym split designed for progressive overload and training volume.'}
-                  </p>
-                  <div className="plan-meta-grid" style={{ marginBottom: 14 }}>
-                    <div className="plan-meta-item">
-                      <span className="meta-k">Length</span>
-                      <strong className="meta-v">{p.duration_weeks} Weeks</strong>
+          {/* Featured Gym Routine Templates (Available to self-guided members or for exploration) */}
+          {(!hasAssignedTrainer || !memberActivePlan) && (
+            <div style={{ marginTop: 28 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+                <h4 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
+                  Explore Featured Gym Workout Splits
+                </h4>
+                {!hasAssignedTrainer && (
+                  <span style={{ fontSize: 12, color: 'var(--gym-text-muted, #64748b)' }}>
+                    Choose any split to activate as your training routine
+                  </span>
+                )}
+              </div>
+              <div className="plans-grid">
+                {plans.filter((p) => p.is_template && p.status === 'published').map((p) => (
+                  <div key={p.id} className="workout-plan-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                    <div>
+                      <div className="workout-plan-top-badges">
+                        <span className="goal-badge">🎯 {p.goal}</span>
+                        <span className={`difficulty-badge difficulty-${p.difficulty_level}`}>
+                          {p.difficulty_level}
+                        </span>
+                      </div>
+                      <h3 className="plan-title" style={{ fontSize: 16, fontWeight: 700, margin: '0 0 6px' }}>
+                        {p.title}
+                      </h3>
+                      <p className="plan-desc" style={{ fontSize: 12.5, flex: 1, margin: '0 0 14px' }}>
+                        {p.description || 'Structured gym split designed for progressive overload and training volume.'}
+                      </p>
+                      <div className="plan-meta-grid" style={{ marginBottom: 14 }}>
+                        <div className="plan-meta-item">
+                          <span className="meta-k">Length</span>
+                          <strong className="meta-v">{p.duration_weeks} Weeks</strong>
+                        </div>
+                        <div className="plan-meta-item">
+                          <span className="meta-k">Frequency</span>
+                          <strong className="meta-v">{p.days_per_week} Days / Wk</strong>
+                        </div>
+                      </div>
                     </div>
-                    <div className="plan-meta-item">
-                      <span className="meta-k">Frequency</span>
-                      <strong className="meta-v">{p.days_per_week} Days / Wk</strong>
-                    </div>
+
+                    {!hasAssignedTrainer && (
+                      <button
+                        type="button"
+                        className="coach-btn-primary"
+                        onClick={() => handleAdoptTemplate(p)}
+                        style={{ width: '100%', height: 34, fontSize: 12.5, fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                        title={`Activate ${p.title} as your current training routine`}
+                      >
+                        <Icons.CheckCircle size={14} />
+                        <span>Activate This Plan</span>
+                      </button>
+                    )}
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       ) : (
         /* ═════════════════════════════════════════════════════════════ */
@@ -1281,10 +1535,13 @@ export default function WorkoutManagement({ onNavigate }) {
                       <th>Duration</th>
                       <th>Status</th>
                       <th>Coach Instructions</th>
+                      <th style={{ textAlign: 'right' }}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {assignments.map((a) => (
+                    {assignments.map((a) => {
+                      const isActiveAssign = a.status === 'active';
+                      return (
                       <tr key={a.id}>
                         <td>
                           <strong style={{ color: 'var(--gym-text-primary, #0f172a)' }}>
@@ -1303,21 +1560,46 @@ export default function WorkoutManagement({ onNavigate }) {
                           </div>
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>
-                          <div>{formatWorkoutDate(a.start_date)} → {formatWorkoutDate(a.end_date)}</div>
+                          <div style={{ color: 'var(--gym-text-primary, #0f172a)', fontWeight: 600 }}>{formatWorkoutDate(a.start_date)} → {formatWorkoutDate(a.end_date)}</div>
                           <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)' }}>
                             {a.plan?.duration_weeks || 4} Weeks · {a.plan?.days_per_week || 4} Days/Wk
                           </div>
                         </td>
                         <td>
-                          <span className="coach-tag" style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.25)', fontSize: 11 }}>
+                          <span
+                            className="coach-tag"
+                            style={{
+                              background: isActiveAssign ? 'rgba(16, 185, 129, 0.1)' : 'rgba(100, 116, 139, 0.12)',
+                              color: isActiveAssign ? '#10b981' : '#64748b',
+                              border: isActiveAssign ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(100, 116, 139, 0.25)',
+                              fontSize: 11,
+                              textTransform: 'capitalize',
+                            }}
+                          >
                             {a.status || 'Active'}
                           </span>
                         </td>
-                        <td style={{ maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={a.custom_notes}>
+                        <td style={{ maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--gym-text-secondary, #475569)' }} title={a.custom_notes}>
                           {a.custom_notes || 'Standard protocol'}
                         </td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          {isActiveAssign ? (
+                            <button
+                              type="button"
+                              className="coach-btn-secondary"
+                              onClick={() => handleCompleteAssignment(a)}
+                              style={{ height: 28, padding: '0 10px', fontSize: 11.5, fontWeight: 600 }}
+                              title="Mark program completed so athlete can receive a new program"
+                            >
+                              Finish Program
+                            </button>
+                          ) : (
+                            <span style={{ fontSize: 11, color: 'var(--gym-text-muted, #94a3b8)' }}>Completed</span>
+                          )}
+                        </td>
                       </tr>
-                    ))}
+                    );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1379,10 +1661,14 @@ export default function WorkoutManagement({ onNavigate }) {
                 </div>
                 <div>
                   <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
-                    {editingPlanId ? 'Edit Workout Routine & Day Schedule' : 'Create Workout Routine & Training Split'}
+                    {isMember
+                      ? (editingPlanId ? 'Edit My Workout Plan' : 'Plan My Workout Routine')
+                      : (editingPlanId ? 'Edit Workout Routine & Day Schedule' : 'Create Workout Routine & Training Split')}
                   </h3>
                   <div style={{ fontSize: 12, color: 'var(--gym-text-muted, #64748b)', marginTop: 2 }}>
-                    Build multi-exercise training splits by day with sets, reps, rest periods, and coaching cues
+                    {isMember
+                      ? 'Customize your training split by day, pick exercises, and set target sets, reps, and weights'
+                      : 'Build multi-exercise training splits by day with sets, reps, rest periods, and coaching cues'}
                   </div>
                 </div>
               </div>
@@ -1508,24 +1794,30 @@ export default function WorkoutManagement({ onNavigate }) {
                       />
                     </div>
 
-                    <div>
-                      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                        Target Athlete (Optional)
-                      </label>
-                      <select
-                        className="filter-input-search"
-                        style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
-                        value={planForm.target_member_id}
-                        onChange={(e) => setPlanForm({ ...planForm, target_member_id: e.target.value })}
-                      >
-                        <option value="">General Routine (All Athletes)</option>
-                        {assignedAthletes.map((a) => (
-                          <option key={a.member_id} value={a.member_id}>
-                            {a.name} ({a.email})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    {!isMember && (
+                      <div>
+                        <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
+                          Target Athlete (Optional)
+                        </label>
+                        <select
+                          className="filter-input-search"
+                          style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
+                          value={planForm.target_member_id}
+                          onChange={(e) => setPlanForm({ ...planForm, target_member_id: e.target.value })}
+                        >
+                          <option value="">General Routine (All Athletes)</option>
+                          {assignedAthletes.map((a) => {
+                            const activeAssign = activeAssignmentByMemberId[String(a.member_id)];
+                            const isLocked = Boolean(activeAssign) && Number(activeAssign.workout_plan_id) !== Number(editingPlanId);
+                            return (
+                              <option key={a.member_id} value={a.member_id} disabled={isLocked}>
+                                {a.name} ({a.email || a.member_code || 'Athlete'}){isLocked ? ` — Assigned: ${activeAssign.plan?.title || 'Active Program'}` : ''}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -1887,17 +2179,19 @@ export default function WorkoutManagement({ onNavigate }) {
               </button>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <button
-                  type="button"
-                  className="coach-btn-secondary"
-                  disabled={isSubmitting}
-                  onClick={() => handleSavePlan('draft')}
-                  style={{ height: 36, padding: '0 18px', display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: '#f59e0b', color: '#f59e0b', fontWeight: 600 }}
-                  title="Save as Draft (not visible to athletes yet)"
-                >
-                  <Icons.Edit size={14} />
-                  <span>{isSubmitting ? 'Saving...' : 'Save as Draft'}</span>
-                </button>
+                {!isMember && (
+                  <button
+                    type="button"
+                    className="coach-btn-secondary"
+                    disabled={isSubmitting}
+                    onClick={() => handleSavePlan('draft')}
+                    style={{ height: 36, padding: '0 18px', display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: '#f59e0b', color: '#f59e0b', fontWeight: 600 }}
+                    title="Save as Draft (not visible to athletes yet)"
+                  >
+                    <Icons.Edit size={14} />
+                    <span>{isSubmitting ? 'Saving...' : 'Save as Draft'}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -1905,10 +2199,16 @@ export default function WorkoutManagement({ onNavigate }) {
                   disabled={isSubmitting}
                   onClick={() => handleSavePlan('published')}
                   style={{ height: 36, padding: '0 20px', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
-                  title="Publish Routine (immediately accessible and assigned)"
+                  title={isMember ? 'Save and activate this workout plan for your profile' : 'Publish Routine (immediately accessible and assigned)'}
                 >
                   <Icons.CheckCircle size={15} />
-                  <span>{isSubmitting ? 'Publishing...' : 'Publish Routine'}</span>
+                  <span>
+                    {isSubmitting
+                      ? 'Saving...'
+                      : isMember
+                      ? (editingPlanId ? 'Update & Activate Plan' : 'Save & Activate Plan')
+                      : 'Publish Routine'}
+                  </span>
                 </button>
               </div>
             </div>
@@ -2173,16 +2473,27 @@ export default function WorkoutManagement({ onNavigate }) {
                   onChange={(e) => setAssignForm({ ...assignForm, member_id: e.target.value })}
                   required
                 >
-                  <option value="">-- Choose Athlete --</option>
-                  {assignedAthletes.map((a) => (
-                    <option key={a.member_id} value={a.member_id}>
-                      {a.name} ({a.email})
-                    </option>
-                  ))}
+                  <option value="">-- Choose Available Athlete --</option>
+                  {assignedAthletes.map((a) => {
+                    const activeAssign = activeAssignmentByMemberId[String(a.member_id)];
+                    return (
+                      <option key={a.member_id} value={a.member_id} disabled={Boolean(activeAssign)}>
+                        {a.name} ({a.email || a.member_code || 'Athlete'}){activeAssign ? ` — Already assigned: ${activeAssign.plan?.title || 'Active Program'}` : ''}
+                      </option>
+                    );
+                  })}
                 </select>
-                {assignedAthletes.length === 0 && (
+                {assignedAthletes.length === 0 ? (
                   <span style={{ fontSize: 11, color: '#ef4444', marginTop: 4, display: 'block' }}>
                     No mentored athletes assigned to you yet. Reception or Admin assigns athletes in Trainer Management.
+                  </span>
+                ) : assignedAthletes.every((a) => Boolean(activeAssignmentByMemberId[String(a.member_id)])) ? (
+                  <span style={{ fontSize: 11.5, color: '#f59e0b', marginTop: 6, display: 'block', fontWeight: 600 }}>
+                    All your mentored athletes currently have an active workout program. End an athlete&apos;s current program in &quot;Active Routine Assignments&quot; before assigning another one.
+                  </span>
+                ) : (
+                  <span style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 4, display: 'block' }}>
+                    Athletes with an active workout program cannot be assigned a second program until their current one finishes.
                   </span>
                 )}
               </div>
@@ -2305,7 +2616,7 @@ export default function WorkoutManagement({ onNavigate }) {
               </button>
             </div>
 
-            <form onSubmit={handleSubmitLogSet} style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <form noValidate onSubmit={handleSubmitLogSet} style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
@@ -2313,17 +2624,19 @@ export default function WorkoutManagement({ onNavigate }) {
                   </label>
                   <input
                     type="number"
-                    min="1"
-                    required
+                    step="1"
                     className="filter-input-search"
-                    style={{ width: '100%', height: 36, borderRadius: 8, fontSize: 13 }}
-                    value={logForm.set_number}
-                    onKeyDown={preventNegativeKey}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value, 10);
-                      setLogForm({ ...logForm, set_number: isNaN(val) || val < 1 ? 1 : val });
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      borderRadius: 8,
+                      fontSize: 13,
+                      ...(logModalErrors.set_number ? { borderColor: '#ef4444' } : {}),
                     }}
+                    value={logForm.set_number}
+                    onChange={(e) => setLogForm({ ...logForm, set_number: e.target.value })}
                   />
+                  <FieldError error={logModalErrors.set_number} />
                 </div>
 
                 <div>
@@ -2332,17 +2645,19 @@ export default function WorkoutManagement({ onNavigate }) {
                   </label>
                   <input
                     type="number"
-                    min="1"
-                    required
+                    step="1"
                     className="filter-input-search"
-                    style={{ width: '100%', height: 36, borderRadius: 8, fontSize: 13 }}
-                    value={logForm.reps_completed}
-                    onKeyDown={preventNegativeKey}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value, 10);
-                      setLogForm({ ...logForm, reps_completed: isNaN(val) || val < 1 ? 1 : val });
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      borderRadius: 8,
+                      fontSize: 13,
+                      ...(logModalErrors.reps_completed ? { borderColor: '#ef4444' } : {}),
                     }}
+                    value={logForm.reps_completed}
+                    onChange={(e) => setLogForm({ ...logForm, reps_completed: e.target.value })}
                   />
+                  <FieldError error={logModalErrors.reps_completed} />
                 </div>
               </div>
 
@@ -2353,18 +2668,19 @@ export default function WorkoutManagement({ onNavigate }) {
                   </label>
                   <input
                     type="number"
-                    min="0"
-                    step="0.5"
-                    required
+                    step="any"
                     className="filter-input-search"
-                    style={{ width: '100%', height: 36, borderRadius: 8, fontSize: 13 }}
-                    value={logForm.weight_used}
-                    onKeyDown={preventNegativeKey}
-                    onChange={(e) => {
-                      const val = parseFloat(e.target.value);
-                      setLogForm({ ...logForm, weight_used: isNaN(val) || val < 0 ? 0 : val });
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      borderRadius: 8,
+                      fontSize: 13,
+                      ...(logModalErrors.weight_used ? { borderColor: '#ef4444' } : {}),
                     }}
+                    value={logForm.weight_used}
+                    onChange={(e) => setLogForm({ ...logForm, weight_used: e.target.value })}
                   />
+                  <FieldError error={logModalErrors.weight_used} />
                 </div>
 
                 <div>
@@ -2380,6 +2696,56 @@ export default function WorkoutManagement({ onNavigate }) {
                     <option value="kg">kg</option>
                     <option value="lbs">lbs</option>
                   </select>
+                </div>
+              </div>
+
+              {/* Body Measurements */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 5 }}>
+                    Current Body Weight (kg)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    className="filter-input-search"
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      borderRadius: 8,
+                      fontSize: 13,
+                      ...(logForm.body_weight !== '' && logForm.body_weight !== undefined && Number(logForm.body_weight) < 0 ? { borderColor: '#ef4444' } : {}),
+                    }}
+                    placeholder="e.g. 72.5"
+                    value={logForm.body_weight || ''}
+                    onChange={(e) => setLogForm({ ...logForm, body_weight: e.target.value })}
+                  />
+                  {logForm.body_weight !== '' && logForm.body_weight !== undefined && Number(logForm.body_weight) < 0 && (
+                    <FieldError error="Body weight must not be less than 0." />
+                  )}
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 5 }}>
+                    Current Body Height (cm)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    className="filter-input-search"
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      borderRadius: 8,
+                      fontSize: 13,
+                      ...(logForm.body_height !== '' && logForm.body_height !== undefined && Number(logForm.body_height) < 0 ? { borderColor: '#ef4444' } : {}),
+                    }}
+                    placeholder="e.g. 178"
+                    value={logForm.body_height || ''}
+                    onChange={(e) => setLogForm({ ...logForm, body_height: e.target.value })}
+                  />
+                  {logForm.body_height !== '' && logForm.body_height !== undefined && Number(logForm.body_height) < 0 && (
+                    <FieldError error="Body height must not be less than 0." />
+                  )}
                 </div>
               </div>
 

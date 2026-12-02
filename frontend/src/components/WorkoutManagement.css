@@ -264,7 +264,72 @@
   border-radius: 6px;
 }
 
+.workout-plan-card .goal-badge {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+}
+
+.workout-plan-card .plan-title {
+  color: #0f172a;
+}
+
+.workout-plan-card .plan-desc {
+  color: #475569;
+}
+
+.workout-plan-card .plan-meta-grid {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 10px 14px;
+  border-radius: 10px;
+}
+
+.workout-plan-card .meta-k {
+  color: #475569;
+  font-weight: 600;
+}
+
+.workout-plan-card .meta-v {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+body.theme-dark .workout-plan-card .goal-badge,
+[data-theme="dark"] .workout-plan-card .goal-badge {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+body.theme-dark .workout-plan-card .plan-title,
+[data-theme="dark"] .workout-plan-card .plan-title {
+  color: #f8fafc;
+}
+
+body.theme-dark .workout-plan-card .plan-desc,
+[data-theme="dark"] .workout-plan-card .plan-desc {
+  color: #94a3b8;
+}
+
+body.theme-dark .workout-plan-card .plan-meta-grid,
+[data-theme="dark"] .workout-plan-card .plan-meta-grid {
+  background: rgba(15, 23, 42, 0.75);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+body.theme-dark .workout-plan-card .meta-k,
+[data-theme="dark"] .workout-plan-card .meta-k {
+  color: #94a3b8;
+}
+
+body.theme-dark .workout-plan-card .meta-v,
+[data-theme="dark"] .workout-plan-card .meta-v {
+  color: #f8fafc;
+}
+
 /* Light / Dark Mode Overrides */
+body.theme-dark .workout-plan-card,
 [data-theme="dark"] .workout-plan-card {
   background: rgba(18, 24, 38, 0.95);
   border-color: rgba(255, 255, 255, 0.08);
