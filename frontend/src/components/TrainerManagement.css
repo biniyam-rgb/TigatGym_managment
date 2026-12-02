@@ -1188,151 +1188,186 @@ body.theme-dark .roster-btn-action:hover,
 
 /* ========================================================================= */
 /* COACH CARD PERFECT CONSISTENCY & ALIGNMENT STYLES                         */
-/* Ensures 100% identical dimensions, heights, and padding across all cards   */
+/* Compact 3-Column Coach Directory Grid with Crisp Proportional Density     */
 /* ========================================================================= */
 
-.classes-grid.trainers-cards-grid,
-.classes-grid {
+.classes-grid.trainers-cards-grid {
   display: grid !important;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)) !important;
-  gap: 22px !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 16px !important;
 }
 
-.classes-grid .class-card {
+@media (max-width: 1100px) {
+  .classes-grid.trainers-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 680px) {
+  .classes-grid.trainers-cards-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.classes-grid.trainers-cards-grid .class-card {
   display: flex !important;
   flex-direction: column !important;
   justify-content: space-between !important;
   height: 100% !important;
-  min-height: 390px !important;
+  min-height: 0 !important;
   cursor: pointer !important;
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease !important;
   border: 1px solid var(--gym-card-border, #e2e8f0) !important;
   background: var(--gym-card-bg, #ffffff) !important;
-  border-radius: 14px !important;
+  border-radius: 12px !important;
   overflow: hidden !important;
   position: relative !important;
 }
 
-.classes-grid .class-card:hover {
-  transform: translateY(-3px) !important;
-  box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.12), 0 0 0 1.5px rgba(255, 122, 0, 0.45) !important;
+.classes-grid.trainers-cards-grid .class-card:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.12), 0 0 0 1.5px rgba(255, 122, 0, 0.45) !important;
   border-color: #ff7a00 !important;
 }
 
-body.theme-dark .classes-grid .class-card,
-[data-theme="dark"] .classes-grid .class-card {
+body.theme-dark .classes-grid.trainers-cards-grid .class-card,
+[data-theme="dark"] .classes-grid.trainers-cards-grid .class-card {
   background: #111827 !important;
   border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
-body.theme-dark .classes-grid .class-card:hover,
-[data-theme="dark"] .classes-grid .class-card:hover {
-  box-shadow: 0 14px 30px -8px rgba(0, 0, 0, 0.5), 0 0 0 1.5px rgba(255, 122, 0, 0.6) !important;
+body.theme-dark .classes-grid.trainers-cards-grid .class-card:hover,
+[data-theme="dark"] .classes-grid.trainers-cards-grid .class-card:hover {
+  box-shadow: 0 12px 26px -8px rgba(0, 0, 0, 0.5), 0 0 0 1.5px rgba(255, 122, 0, 0.6) !important;
   border-color: #ff7a00 !important;
 }
 
-.classes-grid .class-card-hero {
-  height: 125px !important;
+.classes-grid.trainers-cards-grid .class-card-hero {
+  height: 92px !important;
   flex-shrink: 0 !important;
   position: relative !important;
   overflow: hidden !important;
+  border-top-left-radius: 11px !important;
+  border-top-right-radius: 11px !important;
 }
 
-.classes-grid .class-card-body {
+.classes-grid.trainers-cards-grid .class-card-hero-overlay {
+  padding: 6px 8px !important;
+}
+
+.classes-grid.trainers-cards-grid .class-category-tag,
+.classes-grid.trainers-cards-grid .class-status-tag,
+.classes-grid.trainers-cards-grid .class-room-pill,
+.classes-grid.trainers-cards-grid .class-fee-pill {
+  font-size: 9.5px !important;
+  padding: 2px 6px !important;
+  max-width: 155px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.classes-grid.trainers-cards-grid .class-card-body {
   flex: 1 1 auto !important;
   display: flex !important;
   flex-direction: column !important;
   justify-content: space-between !important;
-  padding: 14px 16px 12px !important;
-  gap: 12px !important;
+  padding: 10px 12px 10px !important;
+  gap: 8px !important;
 }
 
-.classes-grid .class-card-desc {
-  font-size: 11.5px !important;
+.classes-grid.trainers-cards-grid .class-card-title {
+  font-size: 14px !important;
+  line-height: 1.25 !important;
+  margin: 0 !important;
+}
+
+.classes-grid.trainers-cards-grid .class-card-desc {
+  font-size: 11px !important;
   color: #64748b !important;
-  line-height: 1.4 !important;
+  line-height: 1.35 !important;
   margin: 0 !important;
   display: -webkit-box !important;
   -webkit-line-clamp: 2 !important;
   -webkit-box-orient: vertical !important;
   overflow: hidden !important;
-  height: 33px !important;
-  min-height: 33px !important;
-  max-height: 33px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  max-height: 30px !important;
 }
 
-body.theme-dark .classes-grid .class-card-desc,
-[data-theme="dark"] .classes-grid .class-card-desc {
+body.theme-dark .classes-grid.trainers-cards-grid .class-card-desc,
+[data-theme="dark"] .classes-grid.trainers-cards-grid .class-card-desc {
   color: #94a3b8 !important;
 }
 
-/* Info Strip - Exact Equal Proportions and Clean Auto-Truncation */
-.classes-grid .class-info-strip {
+/* Info Strip - Compact Equal Proportions and Clean Auto-Truncation */
+.classes-grid.trainers-cards-grid .class-info-strip {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
   background: var(--gym-bg-subtle, #f8fafc) !important;
   border: 1px solid var(--gym-card-border, #e2e8f0) !important;
-  border-radius: 9px !important;
-  padding: 8px 12px !important;
-  gap: 10px !important;
-  min-height: 58px !important;
-  max-height: 58px !important;
+  border-radius: 8px !important;
+  padding: 6px 9px !important;
+  gap: 8px !important;
+  min-height: 46px !important;
+  max-height: 46px !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
 }
 
-body.theme-dark .classes-grid .class-info-strip,
-[data-theme="dark"] .classes-grid .class-info-strip {
+body.theme-dark .classes-grid.trainers-cards-grid .class-info-strip,
+[data-theme="dark"] .classes-grid.trainers-cards-grid .class-info-strip {
   background: rgba(18, 24, 38, 0.7) !important;
   border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
-.classes-grid .class-coach-info {
+.classes-grid.trainers-cards-grid .class-coach-info {
   display: flex !important;
   align-items: center !important;
-  gap: 9px !important;
+  gap: 7px !important;
   flex: 1 1 0% !important;
   min-width: 0 !important;
   overflow: hidden !important;
 }
 
-.classes-grid .class-coach-avatar {
-  width: 32px !important;
-  height: 32px !important;
-  border-radius: 8px !important;
+.classes-grid.trainers-cards-grid .class-coach-avatar {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 7px !important;
   background: linear-gradient(135deg, #ff7a00, #ea580c) !important;
   color: #ffffff !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
   font-weight: 800 !important;
-  font-size: 13px !important;
+  font-size: 11px !important;
   box-shadow: 0 1px 4px rgba(255, 122, 0, 0.3) !important;
   flex-shrink: 0 !important;
 }
 
-.classes-grid .class-coach-text-col {
+.classes-grid.trainers-cards-grid .class-coach-text-col {
   min-width: 0 !important;
   overflow: hidden !important;
   flex: 1 1 auto !important;
 }
 
-.classes-grid .class-coach-sublabel {
-  font-size: 10px !important;
+.classes-grid.trainers-cards-grid .class-coach-sublabel {
+  font-size: 9px !important;
   color: #64748b !important;
   font-weight: 700 !important;
   text-transform: uppercase !important;
   letter-spacing: 0.04em !important;
-  line-height: 1.2 !important;
-  margin-bottom: 2px !important;
+  line-height: 1.15 !important;
+  margin-bottom: 1px !important;
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
 }
 
-.classes-grid .class-coach-contact {
-  font-size: 12px !important;
+.classes-grid.trainers-cards-grid .class-coach-contact {
+  font-size: 11px !important;
   font-weight: 700 !important;
   color: var(--gym-text-primary, #0f172a) !important;
   display: block !important;
@@ -1340,56 +1375,56 @@ body.theme-dark .classes-grid .class-info-strip,
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
   max-width: 100% !important;
-  line-height: 1.25 !important;
+  line-height: 1.2 !important;
 }
 
-body.theme-dark .classes-grid .class-coach-contact,
-[data-theme="dark"] .classes-grid .class-coach-contact {
+body.theme-dark .classes-grid.trainers-cards-grid .class-coach-contact,
+[data-theme="dark"] .classes-grid.trainers-cards-grid .class-coach-contact {
   color: #f1f5f9 !important;
 }
 
-.classes-grid .class-schedule-box {
+.classes-grid.trainers-cards-grid .class-schedule-box {
   display: flex !important;
   flex-direction: column !important;
   align-items: flex-end !important;
   justify-content: center !important;
-  gap: 3px !important;
+  gap: 2px !important;
   flex: 0 0 auto !important;
-  min-width: 110px !important;
+  min-width: 88px !important;
   text-align: right !important;
   white-space: nowrap !important;
 }
 
-.classes-grid .class-schedule-date {
-  font-size: 11px !important;
+.classes-grid.trainers-cards-grid .class-schedule-date {
+  font-size: 10px !important;
   font-weight: 700 !important;
   color: var(--gym-text-primary, #0f172a) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: flex-end !important;
-  gap: 4px !important;
+  gap: 3px !important;
   white-space: nowrap !important;
   flex-shrink: 0 !important;
   line-height: 1.2 !important;
 }
 
-.classes-grid .class-schedule-date span {
+.classes-grid.trainers-cards-grid .class-schedule-date span {
   white-space: nowrap !important;
   overflow: hidden !important;
 }
 
-body.theme-dark .classes-grid .class-schedule-date,
-[data-theme="dark"] .classes-grid .class-schedule-date {
+body.theme-dark .classes-grid.trainers-cards-grid .class-schedule-date,
+[data-theme="dark"] .classes-grid.trainers-cards-grid .class-schedule-date {
   color: #f1f5f9 !important;
 }
 
-.classes-grid .class-time-until-badge {
-  font-size: 9.5px !important;
+.classes-grid.trainers-cards-grid .class-time-until-badge {
+  font-size: 9px !important;
   font-weight: 700 !important;
   color: #ff7a00 !important;
   background: rgba(255, 122, 0, 0.12) !important;
   border-radius: 4px !important;
-  padding: 2px 7px !important;
+  padding: 1px 6px !important;
   display: inline-flex !important;
   align-items: center !important;
   white-space: nowrap !important;
@@ -1397,13 +1432,18 @@ body.theme-dark .classes-grid .class-schedule-date,
   line-height: 1.3 !important;
 }
 
-.classes-grid .class-card-footer {
-  padding: 10px 14px 12px !important;
+.classes-grid.trainers-cards-grid .class-capacity-header {
+  font-size: 11px !important;
+  margin-bottom: 4px !important;
+}
+
+.classes-grid.trainers-cards-grid .class-card-footer {
+  padding: 8px 12px 10px !important;
   border-top: 1px solid var(--gym-card-border, #f1f5f9) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 8px !important;
+  gap: 6px !important;
   flex-shrink: 0 !important;
 }
 

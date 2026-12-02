@@ -263,6 +263,7 @@ export default function TrainerManagement() {
     name: '',
     email: '',
     phone: '',
+    password: '',
     specialization: '',
     shift: 'full_day',
     monthly_fee: 1500,
@@ -561,6 +562,7 @@ export default function TrainerManagement() {
   const handleOpenEdit = (t) => {
     setFormErrors({});
     setError(null);
+    setShowPassword(false);
     const prof = t.profile || {};
     setSelectedTrainer(t);
     setEditForm({
@@ -568,6 +570,7 @@ export default function TrainerManagement() {
       name: t.name || '',
       email: t.email || '',
       phone: t.phone || '',
+      password: '',
       specialization: prof.specialization || 'Strength & Conditioning',
       shift: prof.shift || 'full_day',
       monthly_fee: prof.monthly_fee || 1500,
@@ -601,6 +604,11 @@ export default function TrainerManagement() {
       if (phoneErr) errors.phone = phoneErr;
     }
 
+    if (editForm.password && String(editForm.password).trim()) {
+      const passErr = validatePassword(editForm.password, { required: false, minLength: 8, label: 'New Password' });
+      if (passErr) errors.password = passErr;
+    }
+
     const feeErr = validateMoneyAmount(editForm.monthly_fee, { required: true, label: 'Monthly coaching fee', allowZero: true });
     if (feeErr) errors.monthly_fee = feeErr;
 
@@ -623,6 +631,7 @@ export default function TrainerManagement() {
         name: editForm.name.trim(),
         email: editForm.email.trim(),
         phone: editForm.phone && String(editForm.phone).trim() ? String(editForm.phone).trim() : undefined,
+        password: editForm.password && String(editForm.password).trim() ? String(editForm.password).trim() : undefined,
         specialization: editForm.specialization,
         shift: editForm.shift,
         monthly_fee: feeNum,
@@ -3067,6 +3076,48 @@ export default function TrainerManagement() {
                       <option value="inactive">Inactive</option>
                     </select>
                   </div>
+                </div>
+
+                {/* Reset / New Login Password (Optional) */}
+                <div className="trainer-form-group">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label className="trainer-form-label">New Login Password (Optional)</label>
+                    <span style={{ fontSize: 10.5, color: '#64748b' }}>Leave blank to keep existing password</span>
+                  </div>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={editForm.password || ''}
+                      onChange={(e) => {
+                        setEditForm({ ...editForm, password: e.target.value });
+                        if (formErrors.password) setFormErrors((prev) => ({ ...prev, password: null }));
+                      }}
+                      placeholder="Enter min 8 characters to reset coach password"
+                      className="trainer-modal-input"
+                      style={{ paddingRight: 36, ...(formErrors.password ? { borderColor: '#ef4444' } : {}) }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      style={{
+                        position: 'absolute',
+                        right: 8,
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        background: 'none',
+                        border: 'none',
+                        color: '#64748b',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        padding: 2,
+                      }}
+                      title={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <Icons.EyeOff size={14} /> : <Icons.Eye size={14} />}
+                    </button>
+                  </div>
+                  <FieldError error={formErrors.password} />
                 </div>
 
                 {/* Specialization & Work Shift Schedule */}

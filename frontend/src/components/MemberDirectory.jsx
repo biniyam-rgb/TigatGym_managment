@@ -426,7 +426,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
     try {
       const chosenCoach = availableTrainers.find((t) => String(t.id) === String(assignCoachForm.trainer_id));
       await apiClient.assignTrainerWithPayment({
-        member_id: assignCoachModalMember.id,
+        member_id: Number(assignCoachModalMember.user_id || assignCoachModalMember.id),
         trainer_id: Number(assignCoachForm.trainer_id),
         payment_method: assignCoachForm.payment_method,
         payment_reference: assignCoachForm.payment_reference?.trim() || undefined,
@@ -457,7 +457,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
     try {
       const newCoach = availableTrainers.find((t) => String(t.id) === String(changeCoachForm.new_trainer_id));
       await apiClient.changeTrainer({
-        member_id: changeCoachModalMember.id,
+        member_id: Number(changeCoachModalMember.user_id || changeCoachModalMember.id),
         new_trainer_id: Number(changeCoachForm.new_trainer_id),
         reason: changeCoachForm.reason?.trim() || 'Member requested coach change',
       });
