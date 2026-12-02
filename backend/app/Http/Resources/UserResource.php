@@ -53,6 +53,8 @@ class UserResource extends JsonResource
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
             'member_profile' => $this->whenLoaded('memberProfile'),
+            'current_weight' => $this->memberProfile?->current_weight ? (float) $this->memberProfile->current_weight : null,
+            'current_height' => $this->memberProfile?->current_height ? (float) $this->memberProfile->current_height : null,
             'trainer_profile' => $this->whenLoaded('trainerProfile'),
             'assigned_trainer' => $activeAssignment ? [
                 'assignment_id' => $activeAssignment->id,

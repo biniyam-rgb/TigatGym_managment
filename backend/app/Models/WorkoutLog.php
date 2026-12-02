@@ -21,6 +21,8 @@ class WorkoutLog extends Model
         'reps_completed',
         'weight_used',
         'weight_unit',
+        'body_weight',
+        'body_height',
         'rpe',
         'notes',
     ];
@@ -34,6 +36,8 @@ class WorkoutLog extends Model
             'set_number' => 'integer',
             'reps_completed' => 'integer',
             'weight_used' => 'decimal:2',
+            'body_weight' => 'decimal:2',
+            'body_height' => 'decimal:2',
             'rpe' => 'decimal:1',
             'trainer_id' => 'integer',
             'recorded_by' => 'integer',

@@ -25,6 +25,8 @@ class MemberProfile extends Model
         'emergency_contact_relationship',
         'health_conditions',
         'fitness_goals',
+        'current_weight',
+        'current_height',
         'joined_at',
     ];
 
@@ -33,6 +35,8 @@ class MemberProfile extends Model
         return [
             'date_of_birth' => 'date',
             'joined_at' => 'date',
+            'current_weight' => 'decimal:2',
+            'current_height' => 'decimal:2',
         ];
     }
 

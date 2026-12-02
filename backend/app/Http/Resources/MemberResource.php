@@ -76,6 +76,8 @@ class MemberResource extends JsonResource
             'emergency_contact_phone' => $this->emergency_contact_phone,
             'emergency_contact_relationship' => $this->emergency_contact_relationship,
             'fitness_goals' => $this->fitness_goals,
+            'current_weight' => $this->current_weight ? (float) $this->current_weight : null,
+            'current_height' => $this->current_height ? (float) $this->current_height : null,
             // Sensitive medical/health notes are protected by least privilege
             'health_conditions' => $canViewSensitive ? $this->health_conditions : null,
             // QR code token for scanning/display
