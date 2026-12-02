@@ -112,7 +112,7 @@ function calculateDuration(checkIn, checkOut) {
   return `${mins}m`;
 }
 
-export default function MemberAttendanceHistory({ onNavigate }) {
+export default function MemberAttendanceHistory() {
   const { user } = useAuth();
   const [records, setRecords] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -204,48 +204,17 @@ export default function MemberAttendanceHistory({ onNavigate }) {
 
   return (
     <div className="member-attendance-container">
-      {/* Header Banner */}
-      <div className="member-att-header">
-        <div className="member-att-title-group">
-          <h2>
-            <Icons.CalendarCheck size={22} color="#ff8a00" />
-            <span>Attendance & Gym Visits History</span>
-          </h2>
-          <p>
-            Audited history of your turnstile entries, check-in timestamps, and gym training sessions.
-          </p>
-        </div>
-
-        <div className="member-att-header-actions">
-          {onNavigate && (
-            <button
-              type="button"
-              className="member-att-refresh-btn"
-              onClick={() => onNavigate('dashboard')}
-              title="Return to Member Dashboard"
-              style={{ width: 'auto', padding: '0 12px', fontSize: 13, gap: 5 }}
-            >
-              <span>Dashboard</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className="member-att-qr-btn"
-            onClick={() => setIsQRModalOpen(true)}
-            title="Open Turnstile Optical Pass QR"
-          >
-            <Icons.QrCode size={16} />
-            <span>My Digital Pass</span>
-          </button>
-          <button
-            type="button"
-            className="member-att-refresh-btn"
-            onClick={loadAttendanceData}
-            title="Refresh Attendance Log"
-          >
-            <Icons.Refresh size={16} />
-          </button>
-        </div>
+      {/* Top Action: My Digital Pass */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 4 }}>
+        <button
+          type="button"
+          className="member-att-qr-btn"
+          onClick={() => setIsQRModalOpen(true)}
+          title="Open Turnstile Optical Pass QR"
+        >
+          <Icons.QrCode size={16} />
+          <span>My Digital Pass</span>
+        </button>
       </div>
 
       {/* 4 Attendance KPI Summary Cards */}
@@ -258,7 +227,9 @@ export default function MemberAttendanceHistory({ onNavigate }) {
               <Icons.Activity size={17} />
             </div>
           </div>
-          <div className="member-att-kpi-val">{totalVisits}</div>
+          <div className="member-att-kpi-val">
+            {isLoading ? <div className="skeleton-pulse" style={{ width: 45, height: 26, borderRadius: 4 }} /> : totalVisits}
+          </div>
           <span className="member-att-kpi-sub">
             <Icons.CheckCircle size={12} color="#10b981" />
             <span>All-time verified check-ins</span>
@@ -273,7 +244,9 @@ export default function MemberAttendanceHistory({ onNavigate }) {
               <Icons.TrendingUp size={17} />
             </div>
           </div>
-          <div className="member-att-kpi-val">{visitsThisMonth}</div>
+          <div className="member-att-kpi-val">
+            {isLoading ? <div className="skeleton-pulse" style={{ width: 45, height: 26, borderRadius: 4 }} /> : visitsThisMonth}
+          </div>
           <span className="member-att-kpi-sub">
             <span>Current monthly workout cadence</span>
           </span>
@@ -287,7 +260,9 @@ export default function MemberAttendanceHistory({ onNavigate }) {
               <Icons.Clock size={17} />
             </div>
           </div>
-          <div className="member-att-kpi-val">{avgDurationFormatted}</div>
+          <div className="member-att-kpi-val">
+            {isLoading ? <div className="skeleton-pulse" style={{ width: 70, height: 26, borderRadius: 4 }} /> : avgDurationFormatted}
+          </div>
           <span className="member-att-kpi-sub">
             <span>Average stay per gym session</span>
           </span>
@@ -302,7 +277,9 @@ export default function MemberAttendanceHistory({ onNavigate }) {
             </div>
           </div>
           <div style={{ marginTop: 6 }}>
-            {currentOpenVisit ? (
+            {isLoading ? (
+              <div className="skeleton-pulse" style={{ width: 95, height: 24, borderRadius: 12 }} />
+            ) : currentOpenVisit ? (
               <span className="member-att-live-pill inside">
                 <span className="pulse-dot" />
                 <span>On Floor ({calculateDuration(currentOpenVisit.check_in_time)})</span>
@@ -314,9 +291,13 @@ export default function MemberAttendanceHistory({ onNavigate }) {
             )}
           </div>
           <span className="member-att-kpi-sub" style={{ marginTop: 4 }}>
-            {currentOpenVisit
-              ? `Checked in at ${formatVisitTime(currentOpenVisit.check_in_time)}`
-              : 'Scan QR at turnstile for entry'}
+            {isLoading ? (
+              <div className="skeleton-pulse" style={{ width: 140, height: 12, borderRadius: 4, marginTop: 4 }} />
+            ) : currentOpenVisit ? (
+              `Checked in at ${formatVisitTime(currentOpenVisit.check_in_time)}`
+            ) : (
+              'Scan QR at turnstile for entry'
+            )}
           </span>
         </div>
       </div>
@@ -355,9 +336,31 @@ export default function MemberAttendanceHistory({ onNavigate }) {
       {/* Visits Table */}
       <div className="member-att-table-card">
         {isLoading ? (
-          <div style={{ padding: '40px 20px', textAlign: 'center', color: '#94a3b8' }}>
-            <Icons.Refresh size={24} color="#ff8a00" />
-            <div style={{ marginTop: 8, fontSize: 13, fontWeight: 600 }}>Loading your attendance records...</div>
+          <div style={{ overflowX: 'auto', padding: '12px 16px' }}>
+            <table className="member-att-table">
+              <thead>
+                <tr>
+                  <th>Visit Date</th>
+                  <th>Check-In Time</th>
+                  <th>Check-Out Time</th>
+                  <th>Session Duration</th>
+                  <th>Membership Pass</th>
+                  <th>Verification Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[1, 2, 3, 4, 5].map((i) => (
+                  <tr key={i}>
+                    <td><div className="skeleton-pulse" style={{ width: 110, height: 16, borderRadius: 4 }} /></td>
+                    <td><div className="skeleton-pulse" style={{ width: 90, height: 16, borderRadius: 4 }} /></td>
+                    <td><div className="skeleton-pulse" style={{ width: 80, height: 16, borderRadius: 4 }} /></td>
+                    <td><div className="skeleton-pulse" style={{ width: 75, height: 22, borderRadius: 12 }} /></td>
+                    <td><div className="skeleton-pulse" style={{ width: 130, height: 16, borderRadius: 4 }} /></td>
+                    <td><div className="skeleton-pulse" style={{ width: 85, height: 22, borderRadius: 12 }} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : filteredRecords.length === 0 ? (
           <div className="member-att-empty">
@@ -411,22 +414,22 @@ export default function MemberAttendanceHistory({ onNavigate }) {
                       </td>
                       <td>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                          <span style={{ fontWeight: 700, color: '#f8fafc' }}>{inTime}</span>
-                          <span style={{ fontSize: 10.5, color: '#94a3b8' }}>
+                          <span style={{ fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>{inTime}</span>
+                          <span style={{ fontSize: 10.5, color: 'var(--gym-text-muted, #64748b)' }}>
                             {isTurnstile ? 'Turnstile QR Entry' : 'Front Desk Check-in'}
                           </span>
                         </div>
                       </td>
                       <td>
                         {outTime ? (
-                          <span style={{ fontWeight: 600, color: '#cbd5e1' }}>{outTime}</span>
+                          <span style={{ fontWeight: 600, color: 'var(--gym-text-secondary, #334155)' }}>{outTime}</span>
                         ) : isCurrent ? (
                           <span style={{ color: '#22c55e', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
                             <span className="pulse-dot" style={{ width: 6, height: 6 }} />
                             Still Active
                           </span>
                         ) : (
-                          <span style={{ color: '#64748b' }}>—</span>
+                          <span style={{ color: 'var(--gym-text-muted, #64748b)' }}>—</span>
                         )}
                       </td>
                       <td>
@@ -436,7 +439,7 @@ export default function MemberAttendanceHistory({ onNavigate }) {
                         </span>
                       </td>
                       <td>
-                        <span style={{ fontSize: 12.5, fontWeight: 600, color: '#f8fafc' }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--gym-text-primary, #0f172a)' }}>
                           {planName}
                         </span>
                       </td>
@@ -500,7 +503,7 @@ export default function MemberAttendanceHistory({ onNavigate }) {
                 />
               </div>
 
-              <div style={{ fontSize: 16, fontWeight: 800, color: '#f8fafc', marginBottom: 4 }}>
+              <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--gym-text-primary, #0f172a)', marginBottom: 4 }}>
                 {user?.name}
               </div>
               <div style={{
@@ -516,7 +519,7 @@ export default function MemberAttendanceHistory({ onNavigate }) {
                 {memberCode}
               </div>
 
-              <p style={{ margin: 0, fontSize: 12, color: '#94a3b8', lineHeight: 1.5, maxWidth: 320 }}>
+              <p style={{ margin: 0, fontSize: 12, color: 'var(--gym-text-muted, #64748b)', lineHeight: 1.5, maxWidth: 320 }}>
                 Present this high-contrast optical QR code at the turnstile scanner gun or front desk iPad to verify your admission.
               </p>
             </div>
