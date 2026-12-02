@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/useAuth';
 import apiClient from '../services/api';
+import { validateWorkoutSetMetrics, FieldError } from '../utils/validation';
 import QRCodeDisplay from './QRCodeDisplay';
 import BrandLogo from './BrandLogo';
 import './MemberDashboard.css';
@@ -106,6 +107,144 @@ function formatDisplayDate(dateStr) {
   }
   const fallback = new Date(dateStr);
   return isNaN(fallback.getTime()) ? clean : fallback.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function MemberDashboardSkeleton() {
+  return (
+    <div className="member-portal-wrapper" style={{ animation: 'trainerHubFadeIn 0.2s ease-out' }}>
+      {/* Top Action Row Skeleton */}
+      <section className="clean-dash-header-row" style={{ justifyContent: 'flex-end', marginBottom: 12 }}>
+        <div className="clean-dash-actions" style={{ gap: 10 }}>
+          <div className="skeleton-pulse" style={{ width: 140, height: 38, borderRadius: 10 }} />
+          <div className="skeleton-pulse" style={{ width: 130, height: 38, borderRadius: 10 }} />
+        </div>
+      </section>
+
+      {/* 4 Clean Reception-Style KPI Grid Skeleton */}
+      <section className="clean-kpi-grid">
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="clean-kpi-card" style={{ gap: 8 }}>
+            <div className="clean-kpi-top">
+              <div className="skeleton-pulse" style={{ width: '55%', height: 13, borderRadius: 4 }} />
+              <div className="skeleton-pulse" style={{ width: 28, height: 28, borderRadius: 8 }} />
+            </div>
+            <div className="skeleton-pulse" style={{ width: '70%', height: 24, borderRadius: 6, margin: '4px 0' }} />
+            <div className="skeleton-pulse" style={{ width: '45%', height: 12, borderRadius: 4 }} />
+          </div>
+        ))}
+      </section>
+
+      {/* Main Two-Column Grid Skeleton */}
+      <section className="member-content-grid">
+        {/* Left Column: Routine & Sets */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div className="member-panel">
+            <div className="member-panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div className="skeleton-pulse" style={{ width: 32, height: 32, borderRadius: 8 }} />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div className="skeleton-pulse" style={{ width: 180, height: 16, borderRadius: 4 }} />
+                  <div className="skeleton-pulse" style={{ width: 120, height: 12, borderRadius: 4 }} />
+                </div>
+              </div>
+              <div className="skeleton-pulse" style={{ width: 110, height: 26, borderRadius: 6 }} />
+            </div>
+
+            {/* Day Selector Strip */}
+            <div className="member-day-strip" style={{ display: 'flex', gap: 8, margin: '12px 0' }}>
+              {[1, 2, 3, 4].map((d) => (
+                <div key={d} className="skeleton-pulse" style={{ width: 100, height: 32, borderRadius: 20 }} />
+              ))}
+            </div>
+
+            {/* Exercise Movements Skeleton */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
+              {[1, 2, 3].map((ex) => (
+                <div key={ex} className="member-exercise-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div className="skeleton-pulse" style={{ width: 28, height: 28, borderRadius: 6 }} />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div className="skeleton-pulse" style={{ width: 160, height: 14, borderRadius: 4 }} />
+                      <div className="skeleton-pulse" style={{ width: 110, height: 11, borderRadius: 4 }} />
+                    </div>
+                  </div>
+                  <div className="skeleton-pulse" style={{ width: 75, height: 28, borderRadius: 6 }} />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Recent Workout Sets Logged Skeleton */}
+          <div className="member-panel">
+            <div className="member-panel-header" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div className="skeleton-pulse" style={{ width: 32, height: 32, borderRadius: 8 }} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div className="skeleton-pulse" style={{ width: 160, height: 16, borderRadius: 4 }} />
+                <div className="skeleton-pulse" style={{ width: 100, height: 12, borderRadius: 4 }} />
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
+              <div className="skeleton-pulse" style={{ width: '100%', height: 32, borderRadius: 6 }} />
+              {[1, 2, 3].map((r) => (
+                <div key={r} className="skeleton-pulse" style={{ width: '100%', height: 28, borderRadius: 6 }} />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Pass Preview, Coach & Upcoming Classes */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          {/* Digital Access Pass Preview Card Skeleton */}
+          <div className="member-pass-preview-card" style={{ height: 200, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="skeleton-pulse" style={{ width: 100, height: 22, borderRadius: 4 }} />
+              <div className="skeleton-pulse" style={{ width: 90, height: 20, borderRadius: 12 }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div className="skeleton-pulse" style={{ width: 110, height: 12, borderRadius: 4 }} />
+                <div className="skeleton-pulse" style={{ width: 140, height: 18, borderRadius: 4 }} />
+                <div className="skeleton-pulse" style={{ width: 80, height: 12, borderRadius: 4 }} />
+              </div>
+              <div className="skeleton-pulse" style={{ width: 72, height: 72, borderRadius: 8 }} />
+            </div>
+            <div className="skeleton-pulse" style={{ width: '100%', height: 30, borderRadius: 8 }} />
+          </div>
+
+          {/* Assigned Coach Box Skeleton */}
+          <div className="member-panel">
+            <div className="member-panel-header" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div className="skeleton-pulse" style={{ width: 32, height: 32, borderRadius: 8 }} />
+              <div className="skeleton-pulse" style={{ width: 130, height: 16, borderRadius: 4 }} />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 12 }}>
+              <div className="skeleton-pulse" style={{ width: 44, height: 44, borderRadius: '50%' }} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div className="skeleton-pulse" style={{ width: 140, height: 14, borderRadius: 4 }} />
+                <div className="skeleton-pulse" style={{ width: 90, height: 12, borderRadius: 4 }} />
+              </div>
+            </div>
+          </div>
+
+          {/* Upcoming Classes Card Skeleton */}
+          <div className="member-panel">
+            <div className="member-panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div className="skeleton-pulse" style={{ width: 32, height: 32, borderRadius: 8 }} />
+                <div className="skeleton-pulse" style={{ width: 130, height: 16, borderRadius: 4 }} />
+              </div>
+              <div className="skeleton-pulse" style={{ width: 70, height: 22, borderRadius: 6 }} />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
+              {[1, 2].map((c) => (
+                <div key={c} className="skeleton-pulse" style={{ width: '100%', height: 48, borderRadius: 8 }} />
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
 }
 
 export default function MemberDashboard({ onNavigate }) {
@@ -246,10 +385,45 @@ export default function MemberDashboard({ onNavigate }) {
     return user?.assigned_trainer || activeRoutine?.creator || null;
   }, [user, activeRoutine]);
 
+  const modalFieldErrors = useMemo(
+    () => validateWorkoutSetMetrics(logForm),
+    [logForm]
+  );
+
   // Quick Set Log Submit
   const handleLogSetSubmit = async (e) => {
     e.preventDefault();
     if (!loggingExercise) return;
+
+    const firstError = Object.values(modalFieldErrors)[0];
+    if (firstError) {
+      showToast(firstError, 'error');
+      return;
+    }
+
+    if (logForm.body_weight !== '' && logForm.body_weight !== null && logForm.body_weight !== undefined) {
+      const bw = Number(logForm.body_weight);
+      if (isNaN(bw) || bw < 0) {
+        showToast('Body weight must not be less than 0.', 'error');
+        return;
+      }
+      if (bw < 20 || bw > 400) {
+        showToast('Body weight must be between 20 kg and 400 kg.', 'error');
+        return;
+      }
+    }
+
+    if (logForm.body_height !== '' && logForm.body_height !== null && logForm.body_height !== undefined) {
+      const bh = Number(logForm.body_height);
+      if (isNaN(bh) || bh < 0) {
+        showToast('Body height must not be less than 0.', 'error');
+        return;
+      }
+      if (bh < 50 || bh > 280) {
+        showToast('Body height must be between 50 cm and 280 cm.', 'error');
+        return;
+      }
+    }
 
     setIsSubmittingLog(true);
     try {
@@ -258,11 +432,13 @@ export default function MemberDashboard({ onNavigate }) {
         exercise_id: loggingExercise.exercise_id || loggingExercise.id,
         exercise_name: loggingExercise.exercise_name || loggingExercise.name,
         logged_date: new Date().toISOString().split('T')[0],
-        set_number: Number(logForm.set_number) || 1,
-        reps_completed: Number(logForm.reps_completed) || 10,
-        weight_used: Number(logForm.weight_used) || 0,
+        set_number: Number(logForm.set_number),
+        reps_completed: Number(logForm.reps_completed),
+        weight_used: Number(logForm.weight_used),
         weight_unit: logForm.weight_unit || 'kg',
-        rpe: Number(logForm.rpe) || null,
+        body_weight: logForm.body_weight !== '' && logForm.body_weight !== null && logForm.body_weight !== undefined ? Number(logForm.body_weight) : undefined,
+        body_height: logForm.body_height !== '' && logForm.body_height !== null && logForm.body_height !== undefined ? Number(logForm.body_height) : undefined,
+        rpe: logForm.rpe !== '' && logForm.rpe !== null && logForm.rpe !== undefined ? Number(logForm.rpe) : null,
         notes: logForm.notes || null,
       };
 
@@ -280,14 +456,7 @@ export default function MemberDashboard({ onNavigate }) {
   };
 
   if (isLoading) {
-    return (
-      <div className="member-portal-wrapper" style={{ padding: 60, textAlign: 'center' }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, color: 'var(--gym-text-muted, #64748b)' }}>
-          <Icons.Activity size={24} color="#ff8a00" />
-          <span style={{ fontSize: 14, fontWeight: 600 }}>Loading Member Dashboard...</span>
-        </div>
-      </div>
-    );
+    return <MemberDashboardSkeleton />;
   }
 
   return (
@@ -514,6 +683,8 @@ export default function MemberDashboard({ onNavigate }) {
                           reps_completed: ex.reps_min || 10,
                           weight_used: ex.target_weight || 50,
                           weight_unit: 'kg',
+                          body_weight: user?.current_weight || user?.member_profile?.current_weight || '',
+                          body_height: user?.current_height || user?.member_profile?.current_height || '',
                           rpe: 8,
                           notes: '',
                         });
@@ -933,7 +1104,7 @@ export default function MemberDashboard({ onNavigate }) {
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleLogSetSubmit} style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <form noValidate onSubmit={handleLogSetSubmit} style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4, color: 'var(--gym-text-muted, #64748b)' }}>
@@ -941,13 +1112,19 @@ export default function MemberDashboard({ onNavigate }) {
                   </label>
                   <input
                     type="number"
-                    min="1"
+                    step="1"
                     className="filter-input-search"
-                    style={{ width: '100%', height: 36, borderRadius: 8, fontSize: 13 }}
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      borderRadius: 8,
+                      fontSize: 13,
+                      ...(modalFieldErrors.set_number ? { borderColor: '#ef4444' } : {}),
+                    }}
                     value={logForm.set_number}
-                    onChange={(e) => setLogForm({ ...logForm, set_number: Math.max(1, parseInt(e.target.value, 10) || 1) })}
-                    required
+                    onChange={(e) => setLogForm({ ...logForm, set_number: e.target.value })}
                   />
+                  <FieldError error={modalFieldErrors.set_number} />
                 </div>
 
                 <div>
@@ -956,13 +1133,19 @@ export default function MemberDashboard({ onNavigate }) {
                   </label>
                   <input
                     type="number"
-                    min="1"
+                    step="1"
                     className="filter-input-search"
-                    style={{ width: '100%', height: 36, borderRadius: 8, fontSize: 13 }}
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      borderRadius: 8,
+                      fontSize: 13,
+                      ...(modalFieldErrors.reps_completed ? { borderColor: '#ef4444' } : {}),
+                    }}
                     value={logForm.reps_completed}
-                    onChange={(e) => setLogForm({ ...logForm, reps_completed: Math.max(1, parseInt(e.target.value, 10) || 1) })}
-                    required
+                    onChange={(e) => setLogForm({ ...logForm, reps_completed: e.target.value })}
                   />
+                  <FieldError error={modalFieldErrors.reps_completed} />
                 </div>
 
                 <div>
@@ -971,14 +1154,69 @@ export default function MemberDashboard({ onNavigate }) {
                   </label>
                   <input
                     type="number"
-                    min="0"
-                    step="0.5"
+                    step="any"
                     className="filter-input-search"
-                    style={{ width: '100%', height: 36, borderRadius: 8, fontSize: 13 }}
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      borderRadius: 8,
+                      fontSize: 13,
+                      ...(modalFieldErrors.weight_used ? { borderColor: '#ef4444' } : {}),
+                    }}
                     value={logForm.weight_used}
-                    onChange={(e) => setLogForm({ ...logForm, weight_used: Math.max(0, parseFloat(e.target.value) || 0) })}
-                    required
+                    onChange={(e) => setLogForm({ ...logForm, weight_used: e.target.value })}
                   />
+                  <FieldError error={modalFieldErrors.weight_used} />
+                </div>
+              </div>
+
+              {/* Body Measurements */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4, color: 'var(--gym-text-muted, #64748b)' }}>
+                    Body Weight (kg)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    className="filter-input-search"
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      borderRadius: 8,
+                      fontSize: 13,
+                      ...(logForm.body_weight !== '' && logForm.body_weight !== undefined && Number(logForm.body_weight) < 0 ? { borderColor: '#ef4444' } : {}),
+                    }}
+                    placeholder="e.g. 72.5"
+                    value={logForm.body_weight || ''}
+                    onChange={(e) => setLogForm({ ...logForm, body_weight: e.target.value })}
+                  />
+                  {logForm.body_weight !== '' && logForm.body_weight !== undefined && Number(logForm.body_weight) < 0 && (
+                    <FieldError error="Body weight must not be less than 0." />
+                  )}
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4, color: 'var(--gym-text-muted, #64748b)' }}>
+                    Body Height (cm)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    className="filter-input-search"
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      borderRadius: 8,
+                      fontSize: 13,
+                      ...(logForm.body_height !== '' && logForm.body_height !== undefined && Number(logForm.body_height) < 0 ? { borderColor: '#ef4444' } : {}),
+                    }}
+                    placeholder="e.g. 178"
+                    value={logForm.body_height || ''}
+                    onChange={(e) => setLogForm({ ...logForm, body_height: e.target.value })}
+                  />
+                  {logForm.body_height !== '' && logForm.body_height !== undefined && Number(logForm.body_height) < 0 && (
+                    <FieldError error="Body height must not be less than 0." />
+                  )}
                 </div>
               </div>
 
@@ -988,15 +1226,20 @@ export default function MemberDashboard({ onNavigate }) {
                 </label>
                 <input
                   type="number"
-                  min="1"
-                  max="10"
-                  step="0.5"
+                  step="any"
                   className="filter-input-search"
-                  style={{ width: '100%', height: 36, borderRadius: 8, fontSize: 13 }}
+                  style={{
+                    width: '100%',
+                    height: 36,
+                    borderRadius: 8,
+                    fontSize: 13,
+                    ...(modalFieldErrors.rpe ? { borderColor: '#ef4444' } : {}),
+                  }}
                   value={logForm.rpe}
                   onChange={(e) => setLogForm({ ...logForm, rpe: e.target.value })}
                   placeholder="8 (2 reps in reserve)"
                 />
+                <FieldError error={modalFieldErrors.rpe} />
               </div>
 
               <div>

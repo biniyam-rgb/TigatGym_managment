@@ -78,6 +78,56 @@ const Icons = {
 
 const INITIAL_DISPLAY_COUNT = 3;
 
+function MemberGroupClassesSkeleton() {
+  return (
+    <div className="group-class-dash-container" style={{ animation: 'trainerHubFadeIn 0.2s ease-out' }}>
+      {/* 4 KPI Cards Skeleton */}
+      <section className="clean-kpi-grid">
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="clean-kpi-card" style={{ gap: 8 }}>
+            <div className="clean-kpi-top">
+              <div className="skeleton-pulse" style={{ width: '55%', height: 13, borderRadius: 4 }} />
+              <div className="skeleton-pulse" style={{ width: 28, height: 28, borderRadius: 8 }} />
+            </div>
+            <div className="skeleton-pulse" style={{ width: '65%', height: 24, borderRadius: 6, margin: '4px 0' }} />
+            <div className="skeleton-pulse" style={{ width: '45%', height: 12, borderRadius: 4 }} />
+          </div>
+        ))}
+      </section>
+
+      {/* Available Classes Section Skeleton */}
+      <section className="class-panel available-panel full-width-panel" style={{ marginTop: 20 }}>
+        <div className="class-panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="skeleton-pulse" style={{ width: 28, height: 28, borderRadius: 6 }} />
+            <div className="skeleton-pulse" style={{ width: 140, height: 20, borderRadius: 6 }} />
+            <div className="skeleton-pulse" style={{ width: 60, height: 20, borderRadius: 12 }} />
+          </div>
+          <div className="skeleton-pulse" style={{ width: 120, height: 28, borderRadius: 6 }} />
+        </div>
+        <div className="available-class-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, marginTop: 16 }}>
+          {[1, 2, 3].map((c) => (
+            <div key={c} className="skeleton-pulse" style={{ height: 160, borderRadius: 12 }} />
+          ))}
+        </div>
+      </section>
+
+      {/* My Bookings Section Skeleton */}
+      <section className="class-panel full-width-panel" style={{ marginTop: 24 }}>
+        <div className="class-panel-header" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="skeleton-pulse" style={{ width: 28, height: 28, borderRadius: 6 }} />
+          <div className="skeleton-pulse" style={{ width: 130, height: 20, borderRadius: 6 }} />
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16 }}>
+          {[1, 2].map((b) => (
+            <div key={b} className="skeleton-pulse" style={{ width: '100%', height: 70, borderRadius: 10 }} />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export default function MemberGroupClassesView({ onNavigate }) {
   const { user } = useAuth();
   const [classes, setClasses] = useState([]);
@@ -148,6 +198,16 @@ export default function MemberGroupClassesView({ onNavigate }) {
     return classes.filter((c) => Boolean(myBookingsMap[c.id]));
   }, [classes, myBookingsMap]);
 
+  // Derived attendance counts from real bookings
+  const attendedCount = useMemo(() => {
+    return myBookings.filter((c) => myBookingsMap[c.id]?.status === 'attended').length;
+  }, [myBookings, myBookingsMap]);
+
+  const attendanceRate = useMemo(() => {
+    if (myBookings.length === 0) return 0;
+    return Math.round((attendedCount / myBookings.length) * 100);
+  }, [attendedCount, myBookings.length]);
+
   // "Your Next Class" is the earliest active booked class (if any)
   const nextClass = useMemo(() => {
     return myBookings[0] || null;
@@ -212,14 +272,7 @@ export default function MemberGroupClassesView({ onNavigate }) {
   };
 
   if (isLoading) {
-    return (
-      <div className="group-class-dash-container" style={{ padding: 60, textAlign: 'center' }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, color: 'var(--gym-text-muted, #64748b)' }}>
-          <Icons.Users size={24} color="#ff8a00" />
-          <span style={{ fontSize: 14, fontWeight: 600 }}>Loading Group Classes...</span>
-        </div>
-      </div>
-    );
+    return <MemberGroupClassesSkeleton />;
   }
 
   return (
@@ -265,19 +318,23 @@ export default function MemberGroupClassesView({ onNavigate }) {
           </span>
         </div>
 
-        {/* Card 3: Your Rating */}
+        {/* Card 3: Attendance Rate (Real) */}
         <div className="clean-kpi-card">
           <div className="clean-kpi-top">
-            <span className="kpi-label">Your Rating</span>
-            <div className="clean-kpi-icon" title="Your Rating">
+            <span className="kpi-label">Attendance Rate</span>
+            <div className="clean-kpi-icon" title="Attendance Rate">
               <Icons.Star size={15} color="#ff8a00" />
             </div>
           </div>
-          <div className="kpi-value">4.8 / 5.0</div>
-          <span className="kpi-trend trend-positive">Top athlete tier</span>
+          <div className="kpi-value">
+            {myBookings.length > 0 ? `${attendanceRate}%` : '—'}
+          </div>
+          <span className={`kpi-trend ${myBookings.length > 0 ? 'trend-positive' : ''}`}>
+            {myBookings.length > 0 ? `${attendedCount} of ${myBookings.length} booked` : 'No enrollments yet'}
+          </span>
         </div>
 
-        {/* Card 4: Classes Attended */}
+        {/* Card 4: Classes Attended (Real) */}
         <div className="clean-kpi-card">
           <div className="clean-kpi-top">
             <span className="kpi-label">Classes Attended</span>
@@ -285,8 +342,10 @@ export default function MemberGroupClassesView({ onNavigate }) {
               <Icons.Flame size={15} />
             </div>
           </div>
-          <div className="kpi-value">12 Completed</div>
-          <span className="kpi-trend trend-positive">Active check-ins</span>
+          <div className="kpi-value">{attendedCount} Completed</div>
+          <span className={`kpi-trend ${attendedCount > 0 ? 'trend-positive' : ''}`}>
+            {attendedCount > 0 ? 'Verified check-ins' : 'No completed classes yet'}
+          </span>
         </div>
       </section>
 
@@ -450,7 +509,11 @@ export default function MemberGroupClassesView({ onNavigate }) {
                   <div className="booking-actions-box">
                     <span className="booking-status-pill confirmed">
                       <span className="status-dot" />
-                      Confirmed
+                      {myBookingsMap[c.id]?.status === 'attended'
+                        ? 'Attended'
+                        : myBookingsMap[c.id]?.status === 'pending'
+                        ? 'Pending'
+                        : 'Confirmed'}
                     </span>
                   </div>
                 </div>

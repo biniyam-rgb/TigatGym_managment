@@ -79,6 +79,12 @@ const Icons = {
       <polyline points="12 6 12 12 15 15" />
     </svg>
   ),
+  CreditCard: ({ size = 20, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect width="20" height="14" x="2" y="5" rx="2" />
+      <line x1="2" x2="22" y1="10" y2="10" />
+    </svg>
+  ),
 };
 
 function formatDisplayDate(dateStr) {
@@ -96,6 +102,102 @@ function formatDisplayDate(dateStr) {
   }
   const fallback = new Date(dateStr);
   return isNaN(fallback.getTime()) ? clean : fallback.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function MemberMembershipCardSkeleton() {
+  return (
+    <div className="mem-view-container" style={{ animation: 'trainerHubFadeIn 0.2s ease-out' }}>
+      {/* 1. Hero Plan Card Skeleton */}
+      <section className="mem-plan-hero-card">
+        <div className="mem-plan-badge-row">
+          <div className="skeleton-pulse" style={{ width: 80, height: 26, borderRadius: 20 }} />
+        </div>
+        <div className="mem-plan-hero-main">
+          <div className="mem-plan-title-group">
+            <div className="skeleton-pulse" style={{ width: 52, height: 52, borderRadius: 14 }} />
+            <div className="mem-plan-title-meta" style={{ gap: 8 }}>
+              <div className="skeleton-pulse" style={{ width: 220, height: 26, borderRadius: 6 }} />
+              <div className="skeleton-pulse" style={{ width: 140, height: 14, borderRadius: 4 }} />
+            </div>
+          </div>
+          <div className="mem-plan-metrics-strip">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="mem-metric-item">
+                <div className="skeleton-pulse" style={{ width: 34, height: 34, borderRadius: 8 }} />
+                <div className="mem-metric-col" style={{ gap: 6 }}>
+                  <div className="skeleton-pulse" style={{ width: 70, height: 12, borderRadius: 4 }} />
+                  <div className="skeleton-pulse" style={{ width: 95, height: 16, borderRadius: 4 }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="mem-progress-wrapper" style={{ marginTop: 16 }}>
+          <div className="skeleton-pulse" style={{ width: '100%', height: 6, borderRadius: 99 }} />
+        </div>
+      </section>
+
+      {/* 2. Middle Grid: Details & Timeline Skeleton */}
+      <section className="mem-mid-grid">
+        <div className="mem-card">
+          <div className="mem-card-header" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="skeleton-pulse" style={{ width: 30, height: 30, borderRadius: 8 }} />
+            <div className="skeleton-pulse" style={{ width: 150, height: 20, borderRadius: 6 }} />
+          </div>
+          <div className="mem-details-list" style={{ gap: 16, padding: '16px 0' }}>
+            {[1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="mem-detail-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div className="skeleton-pulse" style={{ width: '30%', height: 14, borderRadius: 4 }} />
+                <div className="skeleton-pulse" style={{ width: '50%', height: 14, borderRadius: 4 }} />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="mem-card">
+          <div className="mem-card-header" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="skeleton-pulse" style={{ width: 30, height: 30, borderRadius: 8 }} />
+            <div className="skeleton-pulse" style={{ width: 160, height: 20, borderRadius: 6 }} />
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20, padding: '16px 0' }}>
+            {[1, 2, 3].map((i) => (
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <div className="skeleton-pulse" style={{ width: 34, height: 34, borderRadius: '50%', flexShrink: 0 }} />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
+                  <div className="skeleton-pulse" style={{ width: '45%', height: 14, borderRadius: 4 }} />
+                  <div className="skeleton-pulse" style={{ width: '25%', height: 12, borderRadius: 4 }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Bottom Grid: History & Motivation Banner Skeleton */}
+      <section className="mem-bottom-grid">
+        <div className="mem-card">
+          <div className="mem-card-header" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="skeleton-pulse" style={{ width: 30, height: 30, borderRadius: 8 }} />
+            <div className="skeleton-pulse" style={{ width: 150, height: 20, borderRadius: 6 }} />
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '14px 0' }}>
+            <div className="skeleton-pulse" style={{ width: '100%', height: 34, borderRadius: 6 }} />
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="skeleton-pulse" style={{ width: '100%', height: 28, borderRadius: 6 }} />
+            ))}
+          </div>
+        </div>
+
+        <div className="mem-motivation-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: 24 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="skeleton-pulse" style={{ width: '65%', height: 24, borderRadius: 6 }} />
+            <div className="skeleton-pulse" style={{ width: '45%', height: 14, borderRadius: 4 }} />
+          </div>
+          <div className="skeleton-pulse" style={{ width: 170, height: 38, borderRadius: 10, marginTop: 24 }} />
+        </div>
+      </section>
+    </div>
+  );
 }
 
 export default function MemberMembershipCardView({ onNavigate, initialSubscription, initialSubscriptions }) {
@@ -169,14 +271,7 @@ export default function MemberMembershipCardView({ onNavigate, initialSubscripti
     : 'Monthly';
 
   if (isLoading) {
-    return (
-      <div className="mem-view-container" style={{ padding: 60, textAlign: 'center' }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, color: 'var(--gym-text-muted, #64748b)' }}>
-          <Icons.CreditCard size={24} color="#ff8a00" />
-          <span style={{ fontSize: 14, fontWeight: 600 }}>Loading Membership Pass...</span>
-        </div>
-      </div>
-    );
+    return <MemberMembershipCardSkeleton />;
   }
 
   return (
