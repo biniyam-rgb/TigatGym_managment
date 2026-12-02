@@ -203,6 +203,10 @@ export const apiClient = {
     return this.get('/auth/me');
   },
 
+  getAuthUser() {
+    return this.getMe();
+  },
+
   updateProfile(data) {
     if (typeof FormData !== 'undefined' && data instanceof FormData) {
       return this.request('/auth/profile', {
@@ -738,6 +742,10 @@ export const apiClient = {
 
   assignWorkoutPlan(payload) {
     return this.post('/workouts/assignments', payload);
+  },
+
+  completeWorkoutAssignment(assignmentId) {
+    return this.patch(`/workouts/assignments/${assignmentId}/complete`, {});
   },
 
   logWorkoutSet(payload) {

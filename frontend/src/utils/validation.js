@@ -241,6 +241,72 @@ export function validateIntegerCount(value, { required = true, label = 'Capacity
 }
 
 /**
+ * Validates workout set fields (sets, reps, weight) with complete typing freedom
+ * while strictly rejecting negative numbers (< 0) and non-positive set/rep counts.
+ */
+export function validateWorkoutSetMetrics({ set_number, reps_completed, weight_used, rpe } = {}) {
+  const errors = {};
+
+  // Sets (#)
+  if (set_number === '' || set_number === null || set_number === undefined || String(set_number).trim() === '') {
+    errors.set_number = 'Sets is required.';
+  } else {
+    const setsNum = Number(set_number);
+    if (!Number.isFinite(setsNum)) {
+      errors.set_number = 'Sets must be a valid number.';
+    } else if (setsNum < 0) {
+      errors.set_number = 'Sets must not be less than 0.';
+    } else if (!Number.isInteger(setsNum)) {
+      errors.set_number = 'Sets must be a whole number.';
+    } else if (setsNum < 1) {
+      errors.set_number = 'Sets must be at least 1.';
+    }
+  }
+
+  // Reps
+  if (reps_completed === '' || reps_completed === null || reps_completed === undefined || String(reps_completed).trim() === '') {
+    errors.reps_completed = 'Reps is required.';
+  } else {
+    const repsNum = Number(reps_completed);
+    if (!Number.isFinite(repsNum)) {
+      errors.reps_completed = 'Reps must be a valid number.';
+    } else if (repsNum < 0) {
+      errors.reps_completed = 'Reps must not be less than 0.';
+    } else if (!Number.isInteger(repsNum)) {
+      errors.reps_completed = 'Reps must be a whole number.';
+    } else if (repsNum < 1) {
+      errors.reps_completed = 'Reps must be at least 1.';
+    }
+  }
+
+  // Working Weight (kg/lbs) — 0 allowed (bodyweight), < 0 strictly forbidden
+  if (weight_used === '' || weight_used === null || weight_used === undefined || String(weight_used).trim() === '') {
+    errors.weight_used = 'Weight is required.';
+  } else {
+    const weightNum = Number(weight_used);
+    if (!Number.isFinite(weightNum)) {
+      errors.weight_used = 'Weight must be a valid number.';
+    } else if (weightNum < 0) {
+      errors.weight_used = 'Weight must not be less than 0.';
+    }
+  }
+
+  // Optional RPE (1-10)
+  if (rpe !== '' && rpe !== null && rpe !== undefined && String(rpe).trim() !== '') {
+    const rpeNum = Number(rpe);
+    if (!Number.isFinite(rpeNum)) {
+      errors.rpe = 'RPE must be a valid number.';
+    } else if (rpeNum < 0) {
+      errors.rpe = 'RPE must not be less than 0.';
+    } else if (rpeNum < 1 || rpeNum > 10) {
+      errors.rpe = 'RPE must be between 1 and 10.';
+    }
+  }
+
+  return errors;
+}
+
+/**
  * Validates password length and strength.
  */
 export function validatePassword(value, { required = true, isNew = false, minLength = 8, label = 'Password' } = {}) {

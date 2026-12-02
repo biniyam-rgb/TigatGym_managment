@@ -129,7 +129,7 @@ export default function LoginForm({ onSuccess }) {
     setIsLoading(true);
 
     try {
-      await login(email, password);
+      await login(email.trim(), password);
       if (onSuccess) onSuccess();
     } catch (err) {
       setErrorMessage(err.message || 'Login failed. Please verify your credentials.');

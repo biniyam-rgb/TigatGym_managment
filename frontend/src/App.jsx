@@ -10,6 +10,8 @@ import './App.css';
 // Code-split route/view components with React.lazy for instant initial page loads
 const MemberDirectory = lazy(() => import('./components/MemberDirectory'));
 const RoleDashboard = lazy(() => import('./components/RoleDashboard'));
+const MemberDashboard = lazy(() => import('./components/MemberDashboard'));
+const TrainerDashboard = lazy(() => import('./components/TrainerDashboard'));
 const ReceptionDashboard = lazy(() => import('./components/ReceptionDashboard'));
 const UserManagement = lazy(() => import('./components/UserManagement'));
 const AuditLogViewer = lazy(() => import('./components/AuditLogViewer'));
@@ -233,6 +235,10 @@ function GymCoreApp() {
             {activeView === 'dashboard' && (
               primaryRole === 'receptionist' ? (
                 <ReceptionDashboard onNavigate={handleNavigate} />
+              ) : isMember ? (
+                <MemberDashboard onNavigate={handleNavigate} />
+              ) : primaryRole === 'trainer' ? (
+                <TrainerDashboard onNavigate={handleNavigate} />
               ) : (
                 <RoleDashboard onNavigate={handleNavigate} />
               )
