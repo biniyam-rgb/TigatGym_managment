@@ -460,7 +460,14 @@ export default function RoleDashboard({ onNavigate }) {
 
   // ── Main Data Fetch ───────────────────────────────────────────────────────
   useEffect(() => {
-    if (primaryRole === 'receptionist' || primaryRole === 'trainer' || hasRole('trainer') || hasRole('receptionist')) return;
+    if (
+      primaryRole === 'receptionist' ||
+      primaryRole === 'trainer' ||
+      primaryRole === 'member' ||
+      hasRole('trainer') ||
+      hasRole('receptionist') ||
+      (hasRole('member') && !hasRole('admin') && !hasRole('owner'))
+    ) return;
 
     let ignore = false;
 

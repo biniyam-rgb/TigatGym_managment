@@ -308,6 +308,101 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
     return `${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
   };
 
+  // Render human-readable Payment Reason badge & description
+  const renderPaymentReason = (p) => {
+    const type = (p.payment_type || '').toLowerCase();
+    const payableType = (p.payable_type || '').toLowerCase();
+    const notes = p.notes || '';
+
+    // 1. Personal Trainer Coaching
+    if (type === 'trainer_fee' || payableType.includes('trainerassignment') || notes.toLowerCase().includes('trainer') || notes.toLowerCase().includes('coach')) {
+      return (
+        <div>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: '#ff7a00' }}>
+            <span>🏋️</span>
+            <span>Personal Trainer Coaching</span>
+          </div>
+          {notes && (
+            <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>
+              {notes}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // 2. Group Fitness Class
+    if (type === 'class_fee' || payableType.includes('fitnessclass') || notes.toLowerCase().includes('class')) {
+      return (
+        <div>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: '#3b82f6' }}>
+            <span>🧘</span>
+            <span>Fitness Group Class</span>
+          </div>
+          {notes && (
+            <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>
+              {notes}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // 3. Subscription & Registration Pass
+    if (type === 'subscription' || type === 'registration' || payableType.includes('subscription') || notes.toLowerCase().includes('subscription') || notes.toLowerCase().includes('registration') || notes.toLowerCase().includes('plan')) {
+      const planName = p.payable?.plan_name || (notes.includes(':') ? notes.split(':')[1]?.trim() : null);
+      return (
+        <div>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: '#10b981' }}>
+            <span>🎫</span>
+            <span>Gym Registration & Membership Plan</span>
+          </div>
+          {planName ? (
+            <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 2 }}>
+              Plan: <strong style={{ color: 'var(--gym-text-primary, #0f172a)' }}>{planName}</strong>
+            </div>
+          ) : notes ? (
+            <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>
+              {notes}
+            </div>
+          ) : null}
+        </div>
+      );
+    }
+
+    // 4. Products / Nutrition
+    if (type === 'product' || notes.toLowerCase().includes('shake') || notes.toLowerCase().includes('gear')) {
+      return (
+        <div>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: '#8b5cf6' }}>
+            <span>🥤</span>
+            <span>Gym Fuel / Nutrition</span>
+          </div>
+          {notes && (
+            <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 2 }}>
+              {notes}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // 5. Default Fallback
+    return (
+      <div>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: 'var(--gym-text-primary, #0f172a)' }}>
+          <span>💳</span>
+          <span style={{ textTransform: 'capitalize' }}>{(type || 'General Payment').replace(/_/g, ' ')}</span>
+        </div>
+        {notes && (
+          <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>
+            {notes}
+          </div>
+        )}
+      </div>
+    );
+  };
+
 
   // Open Receipt Modal
   const handleOpenReceipt = (payment) => {
@@ -801,22 +896,24 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
               </span>
             </div>
 
-            {/* Status Filter */}
-            <div>
-              <select
-                className="form-control"
-                value={paymentStatusFilter}
-                onChange={(e) => {
-                  setPaymentStatusFilter(e.target.value);
-                  setPaymentsPage(1);
-                }}
-              >
-                <option value="">All Statuses</option>
-                <option value="completed">Completed (Paid)</option>
-                <option value="pending">Pending Verification</option>
-                <option value="refunded">Refunded</option>
-              </select>
-            </div>
+            {/* Status Filter (Staff only: Members don't need status filter, the 2 remaining filters are enough) */}
+            {isStaff && (
+              <div>
+                <select
+                  className="form-control"
+                  value={paymentStatusFilter}
+                  onChange={(e) => {
+                    setPaymentStatusFilter(e.target.value);
+                    setPaymentsPage(1);
+                  }}
+                >
+                  <option value="">All Statuses</option>
+                  <option value="completed">Completed (Paid)</option>
+                  <option value="pending">Pending Verification</option>
+                  <option value="refunded">Refunded</option>
+                </select>
+              </div>
+            )}
 
             {/* Payment Method Filter */}
             <div>
@@ -873,7 +970,8 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
                 <thead>
                   <tr>
                     <th>Receipt / Payment #</th>
-                    <th>Member</th>
+                    {isStaff && <th>Member</th>}
+                    <th>Payment Reason</th>
                     <th>Payment Method</th>
                     <th>Amount (ETB)</th>
                     <th>Status</th>
@@ -896,57 +994,64 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
                           </div>
                         </td>
 
-                        {/* Member */}
-                        <td style={{ minWidth: 220 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <div style={{
-                              width: 34,
-                              height: 34,
-                              borderRadius: '50%',
-                              background: 'rgba(255, 122, 0, 0.12)',
-                              border: '1px solid rgba(255, 122, 0, 0.3)',
-                              color: '#ff7a00',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontSize: 13,
-                              fontWeight: 800,
-                              flexShrink: 0
-                            }}>
-                              {p.member?.name ? p.member.name.charAt(0).toUpperCase() : 'M'}
-                            </div>
-                            <div style={{ minWidth: 0, overflow: 'hidden' }}>
+                        {/* Member (Staff only: omitted for member dashboard to avoid redundancy) */}
+                        {isStaff && (
+                          <td style={{ minWidth: 220 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                               <div style={{
-                                fontWeight: 700,
-                                fontSize: 13.5,
-                                color: 'var(--gym-text-main, #0f172a)',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis'
-                              }}>
-                                {p.member?.name || `Member #${p.user_id}`}
-                              </div>
-                              <div style={{
+                                width: 34,
+                                height: 34,
+                                borderRadius: '50%',
+                                background: 'rgba(255, 122, 0, 0.12)',
+                                border: '1px solid rgba(255, 122, 0, 0.3)',
+                                color: '#ff7a00',
                                 display: 'flex',
                                 alignItems: 'center',
-                                gap: 6,
-                                marginTop: 2,
-                                fontSize: 11,
-                                color: 'var(--gym-text-muted, #64748b)'
+                                justifyContent: 'center',
+                                fontSize: 13,
+                                fontWeight: 800,
+                                flexShrink: 0
                               }}>
-                                <span style={{
-                                  fontFamily: 'monospace',
+                                {p.member?.name ? p.member.name.charAt(0).toUpperCase() : 'M'}
+                              </div>
+                              <div style={{ minWidth: 0, overflow: 'hidden' }}>
+                                <div style={{
                                   fontWeight: 700,
-                                  color: '#ff8a00',
-                                  background: 'rgba(255, 122, 0, 0.08)',
-                                  padding: '1px 5px',
-                                  borderRadius: 4
+                                  fontSize: 13.5,
+                                  color: 'var(--gym-text-main, #0f172a)',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis'
                                 }}>
-                                  {p.member?.member_code || `TG-${String(p.user_id).padStart(4, '0')}`}
-                                </span>
+                                  {p.member?.name || `Member #${p.user_id}`}
+                                </div>
+                                <div style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  marginTop: 2,
+                                  fontSize: 11,
+                                  color: 'var(--gym-text-muted, #64748b)'
+                                }}>
+                                  <span style={{
+                                    fontFamily: 'monospace',
+                                    fontWeight: 700,
+                                    color: '#ff8a00',
+                                    background: 'rgba(255, 122, 0, 0.08)',
+                                    padding: '1px 5px',
+                                    borderRadius: 4
+                                  }}>
+                                    {p.member?.member_code || `TG-${String(p.user_id).padStart(4, '0')}`}
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                          </div>
+                          </td>
+                        )}
+
+                        {/* Payment Reason */}
+                        <td style={{ minWidth: 240 }}>
+                          {renderPaymentReason(p)}
                         </td>
 
                         {/* Method & Bank Slip reference */}
