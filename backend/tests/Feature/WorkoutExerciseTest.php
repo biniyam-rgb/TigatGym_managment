@@ -605,4 +605,69 @@ class WorkoutExerciseTest extends TestCase
             ->assertJsonPath('data.0.notes', 'Trainer supervised milestone set')
             ->assertJsonPath('data.0.trainer_id', $trainer->id);
     }
+
+    public function test_member_with_active_workout_program_cannot_be_assigned_another_program(): void
+    {
+        [$trainer, $token] = $this->createUserWithRole('trainer');
+        [$member] = $this->createUserWithRole('member');
+
+        $planOne = \App\Models\WorkoutPlan::create([
+            'title' => 'Strength Foundation 5x5',
+            'slug' => 'strength-foundation-5x5',
+            'goal' => 'Strength & Power',
+            'difficulty_level' => 'intermediate',
+            'duration_weeks' => 8,
+            'days_per_week' => 3,
+            'created_by' => $trainer->id,
+            'is_template' => true,
+            'is_active' => true,
+        ]);
+
+        $planTwo = \App\Models\WorkoutPlan::create([
+            'title' => 'Hypertrophy Push-Pull-Legs',
+            'slug' => 'hypertrophy-ppl',
+            'goal' => 'Muscle Hypertrophy',
+            'difficulty_level' => 'intermediate',
+            'duration_weeks' => 12,
+            'days_per_week' => 4,
+            'created_by' => $trainer->id,
+            'is_template' => true,
+            'is_active' => true,
+        ]);
+
+        // 1. First assignment succeeds
+        $firstRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/workouts/assignments', [
+                'workout_plan_id' => $planOne->id,
+                'member_id' => $member->id,
+                'start_date' => now()->toDateString(),
+            ]);
+        $firstRes->assertStatus(201);
+        $assignmentId = $firstRes->json('data.id');
+
+        // 2. Second assignment while first is active MUST fail with 422
+        $secondRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/workouts/assignments', [
+                'workout_plan_id' => $planTwo->id,
+                'member_id' => $member->id,
+                'start_date' => now()->toDateString(),
+            ]);
+        $secondRes->assertStatus(422)
+            ->assertJsonPath('status', 'error');
+
+        $this->assertEquals(1, \App\Models\WorkoutAssignment::where('member_id', $member->id)->where('status', 'active')->count());
+
+        // 3. Completing existing assignment allows assigning the new program
+        $completeRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->patchJson("/api/workouts/assignments/{$assignmentId}/complete");
+        $completeRes->assertOk();
+
+        $thirdRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/workouts/assignments', [
+                'workout_plan_id' => $planTwo->id,
+                'member_id' => $member->id,
+                'start_date' => now()->toDateString(),
+            ]);
+        $thirdRes->assertStatus(201);
+    }
 }

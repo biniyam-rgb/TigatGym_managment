@@ -152,6 +152,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::delete('/workouts/plans/{plan}', [WorkoutController::class, 'destroyPlan'])->whereNumber('plan');
     Route::get('/workouts/assignments', [WorkoutController::class, 'assignments']);
     Route::post('/workouts/assignments', [WorkoutController::class, 'storeAssignment']);
+    Route::patch('/workouts/assignments/{assignment}/complete', [WorkoutController::class, 'completeAssignment'])->whereNumber('assignment');
     Route::post('/workouts/logs', [WorkoutController::class, 'logSet']);
     Route::get('/workouts/logs', [WorkoutController::class, 'logs']);
 
