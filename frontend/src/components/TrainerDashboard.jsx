@@ -305,6 +305,8 @@ export default function TrainerDashboard({ onNavigate }) {
   const [workoutLogForm, setWorkoutLogForm] = useState({
     member_id: '',
     exercise_name: '',
+    body_weight: '',
+    body_height: '',
     weight_kg: '',
     notes: '',
   });
@@ -489,11 +491,23 @@ export default function TrainerDashboard({ onNavigate }) {
       return;
     }
 
+    if (workoutLogForm.body_weight !== '' && (Number(workoutLogForm.body_weight) < 20 || Number(workoutLogForm.body_weight) > 400)) {
+      showToast('Athlete body weight must be between 20 kg and 400 kg', 'error');
+      return;
+    }
+
+    if (workoutLogForm.body_height !== '' && (Number(workoutLogForm.body_height) < 50 || Number(workoutLogForm.body_height) > 280)) {
+      showToast('Athlete body height must be between 50 cm and 280 cm', 'error');
+      return;
+    }
+
     setIsSubmittingWorkoutLog(true);
     try {
       const payload = {
         member_id: Number(workoutLogForm.member_id),
         exercise_name: workoutLogForm.exercise_name?.trim() || 'General Workout Routine',
+        body_weight: workoutLogForm.body_weight ? Number(workoutLogForm.body_weight) : undefined,
+        body_height: workoutLogForm.body_height ? Number(workoutLogForm.body_height) : undefined,
         weight_used: workoutLogForm.weight_kg ? Number(workoutLogForm.weight_kg) : 0,
         notes: workoutLogForm.notes?.trim() || '',
         set_number: 1,
@@ -501,10 +515,11 @@ export default function TrainerDashboard({ onNavigate }) {
       };
 
       const res = await apiClient.logWorkoutSet(payload);
-      showToast('Workout milestone recorded and saved to history!', 'success');
+      showToast(res?.message || 'Workout milestone recorded and saved to history!', 'success');
 
-      if (res?.data) {
-        setRecentWorkoutLogs((prev) => [res.data, ...prev]);
+      const newLogs = res?.created_logs || (res?.data ? [res.data] : []);
+      if (newLogs.length > 0) {
+        setRecentWorkoutLogs((prev) => [...newLogs, ...prev]);
       } else {
         fetchRecentWorkoutLogs();
       }
@@ -512,6 +527,8 @@ export default function TrainerDashboard({ onNavigate }) {
       setWorkoutLogForm({
         member_id: '',
         exercise_name: '',
+        body_weight: '',
+        body_height: '',
         weight_kg: '',
         notes: '',
       });
@@ -1153,7 +1170,16 @@ export default function TrainerDashboard({ onNavigate }) {
               className="filter-input-search"
               style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
               value={workoutLogForm.member_id}
-              onChange={(e) => setWorkoutLogForm({ ...workoutLogForm, member_id: e.target.value })}
+              onChange={(e) => {
+                const mId = e.target.value;
+                const athlete = assignedMembers.find((m) => String(m.member_id) === String(mId));
+                setWorkoutLogForm((prev) => ({
+                  ...prev,
+                  member_id: mId,
+                  body_weight: athlete?.current_weight ? String(athlete.current_weight) : prev.body_weight,
+                  body_height: athlete?.current_height ? String(athlete.current_height) : prev.body_height,
+                }));
+              }}
               required
             >
               <option value="">-- Choose Athlete --</option>
@@ -1167,7 +1193,7 @@ export default function TrainerDashboard({ onNavigate }) {
 
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: 'var(--gym-text-primary, #0f172a)' }}>
-              Workout Target Focus *
+              Workout Movement(s) *
             </label>
             <input
               type="text"
@@ -1175,14 +1201,49 @@ export default function TrainerDashboard({ onNavigate }) {
               style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
               value={workoutLogForm.exercise_name}
               onChange={(e) => setWorkoutLogForm({ ...workoutLogForm, exercise_name: e.target.value })}
-              placeholder="e.g. Chest & Triceps, Leg Day, HIIT Circuit"
+              placeholder="e.g. Bench Press, Squats, Pull-ups (separate with commas for multiple exercises)"
               required
             />
           </div>
 
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 6, color: 'var(--gym-text-primary, #0f172a)' }}>
+                Athlete Body Weight (kg)
+              </label>
+              <input
+                type="number"
+                step="0.1"
+                min="20"
+                max="400"
+                className="filter-input-search"
+                style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
+                value={workoutLogForm.body_weight}
+                onChange={(e) => setWorkoutLogForm({ ...workoutLogForm, body_weight: e.target.value })}
+                placeholder="e.g. 74.5"
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 6, color: 'var(--gym-text-primary, #0f172a)' }}>
+                Athlete Body Height (cm)
+              </label>
+              <input
+                type="number"
+                step="0.5"
+                min="50"
+                max="280"
+                className="filter-input-search"
+                style={{ width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
+                value={workoutLogForm.body_height}
+                onChange={(e) => setWorkoutLogForm({ ...workoutLogForm, body_height: e.target.value })}
+                placeholder="e.g. 178"
+              />
+            </div>
+          </div>
+
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: 'var(--gym-text-primary, #0f172a)' }}>
-              Athlete Body Weight / Load (kg)
+              Working Load / Barbell Weight (kg)
             </label>
             <input
               type="number"
@@ -1207,7 +1268,7 @@ export default function TrainerDashboard({ onNavigate }) {
                   }
                 }
               }}
-              placeholder="e.g. 78.5"
+              placeholder="e.g. 80"
             />
           </div>
 
