@@ -249,4 +249,39 @@ class TrainerManagementTest extends TestCase
             'status' => 'active',
         ]);
     }
+
+    public function test_admin_can_reset_trainer_login_password_on_update(): void
+    {
+        [$admin, $token] = $this->createUserWithRole('admin');
+        [$trainer, ] = $this->createUserWithRole('trainer');
+
+        TrainerProfile::create([
+            'user_id' => $trainer->id,
+            'trainer_code' => 'TR-077',
+            'specialization' => 'Strength',
+            'shift' => 'evening',
+            'monthly_fee' => 1500,
+            'is_available' => true,
+        ]);
+
+        $res = $this->withHeader('Authorization', "Bearer {$token}")
+            ->putJson("/api/trainers/{$trainer->id}", [
+                'name' => $trainer->name,
+                'email' => $trainer->email,
+                'specialization' => 'Strength',
+                'monthly_fee' => 1500,
+                'password' => 'NewCoachPass2026!',
+            ]);
+
+        $res->assertStatus(200)
+            ->assertJsonPath('status', 'success');
+
+        $loginRes = $this->postJson('/api/auth/login', [
+            'email' => $trainer->email,
+            'password' => 'NewCoachPass2026!',
+        ]);
+
+        $loginRes->assertStatus(200)
+            ->assertJsonPath('user.email', $trainer->email);
+    }
 }

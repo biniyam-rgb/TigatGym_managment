@@ -320,6 +320,7 @@ class TrainerController extends Controller
             'name' => ['sometimes', 'required', 'string', new ValidHumanName(2, 100)],
             'email' => ['sometimes', 'required', 'email:rfc', 'unique:users,email,' . $trainer->id],
             'phone' => ['nullable', 'string', new ValidPhone(true)],
+            'password' => ['nullable', 'string', 'min:8'],
             'specialization' => ['sometimes', 'required', 'string', 'min:2', 'max:150'],
             'shift' => ['nullable', 'string', 'in:morning,afternoon,evening,full_day'],
             'monthly_fee' => ['sometimes', 'required', new ValidMoneyAmount(0, 1000000, true)],
@@ -330,6 +331,8 @@ class TrainerController extends Controller
             'is_available' => ['nullable', 'boolean'],
             'avatar' => ['nullable'],
             'remove_avatar' => ['nullable', 'boolean'],
+        ], [
+            'password.min' => 'Password must be at least 8 characters long.',
         ]);
 
         if (isset($validated['phone']) && ! empty($validated['phone'])) {
@@ -342,16 +345,24 @@ class TrainerController extends Controller
         }
 
         $avatarUrl = $this->handleAvatarUpload($request, $trainer->avatar);
+        $passwordChanged = ! empty($validated['password']);
 
-        DB::transaction(function () use ($trainer, $validated, $avatarUrl) {
+        DB::transaction(function () use ($trainer, $validated, $avatarUrl, $passwordChanged) {
             $userUpdates = [];
             if (isset($validated['name'])) $userUpdates['name'] = $validated['name'];
             if (isset($validated['email'])) $userUpdates['email'] = strtolower($validated['email']);
             if (array_key_exists('phone', $validated)) $userUpdates['phone'] = $validated['phone'];
             if (isset($validated['status'])) $userUpdates['status'] = $validated['status'];
+            if ($passwordChanged) {
+                $userUpdates['password'] = Hash::make($validated['password']);
+            }
             $userUpdates['avatar'] = $avatarUrl;
 
             $trainer->update($userUpdates);
+
+            if ($passwordChanged) {
+                $trainer->tokens()->delete();
+            }
 
             $profileUpdates = [];
             if (isset($validated['specialization'])) $profileUpdates['specialization'] = $validated['specialization'];
@@ -367,7 +378,9 @@ class TrainerController extends Controller
             AuditLogger::log(
                 action: 'trainer.updated',
                 auditable: $trainer,
-                notes: "Updated coach profile for {$trainer->name}"
+                notes: $passwordChanged
+                    ? "Updated coach profile and reset login password for {$trainer->name}"
+                    : "Updated coach profile for {$trainer->name}"
             );
         });
 
@@ -478,6 +491,10 @@ class TrainerController extends Controller
         ]);
 
         $member = User::findOrFail($validated['member_id']);
+        if (! $member->hasRole('member')) {
+            return response()->json(['message' => 'Selected user is not a gym member.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
         $trainer = User::with('trainerProfile')->findOrFail($validated['trainer_id']);
 
         if (! $trainer->hasRole('trainer')) {
@@ -614,6 +631,8 @@ class TrainerController extends Controller
                 'phone' => $member?->phone,
                 'avatar' => $member?->avatar,
                 'gender' => $member?->memberProfile?->gender,
+                'current_weight' => $member?->memberProfile?->current_weight ? (float) $member->memberProfile->current_weight : null,
+                'current_height' => $member?->memberProfile?->current_height ? (float) $member->memberProfile->current_height : null,
                 'member_status' => $member?->status ?? 'active',
                 'is_suspended' => $member?->status === 'suspended',
                 'suspension_reason' => $member?->suspension_reason,
@@ -652,6 +671,10 @@ class TrainerController extends Controller
         ]);
 
         $member = User::findOrFail($validated['member_id']);
+        if (! $member->hasRole('member')) {
+            return response()->json(['message' => 'Selected user is not a gym member.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
         $trainer = User::with('trainerProfile')->findOrFail($validated['trainer_id']);
 
         if (! $trainer->hasRole('trainer')) {
