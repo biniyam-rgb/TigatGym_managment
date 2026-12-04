@@ -781,6 +781,11 @@ export const apiClient = {
   deleteEquipment(id) {
     return this.delete(`/equipment/${id}`);
   },
+
+  // Public Landing Page Data (unauthenticated read-only showcase)
+  getPublicLanding() {
+    return this.get('/public/landing');
+  },
 };
 
 export default apiClient;
