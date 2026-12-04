@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/useAuth';
 import apiClient from '../services/api';
-import { validateWorkoutSetMetrics, FieldError } from '../utils/validation';
 import './WorkoutManagement.css';
 
 const Icons = {
@@ -153,7 +152,6 @@ export default function WorkoutManagement({ onNavigate }) {
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
   const [editingPlanId, setEditingPlanId] = useState(null);
   const [planToAssign, setPlanToAssign] = useState(null);
-  const [loggingExercise, setLoggingExercise] = useState(null);
 
   // Day builder in Create/Edit Modal
   const [selectedDayInBuilder, setSelectedDayInBuilder] = useState(1);
@@ -190,18 +188,8 @@ export default function WorkoutManagement({ onNavigate }) {
     custom_notes: '',
   });
 
-  const [logForm, setLogForm] = useState({
-    set_number: 1,
-    reps_completed: 10,
-    weight_used: 50,
-    weight_unit: 'kg',
-    rpe: 8,
-    notes: '',
-  });
-
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmittingAssign, setIsSubmittingAssign] = useState(false);
-  const [isSubmittingLog, setIsSubmittingLog] = useState(false);
 
   // Load routine plans
   const loadPlans = useCallback(async () => {
@@ -707,93 +695,6 @@ export default function WorkoutManagement({ onNavigate }) {
     }
   };
 
-  // Open Log Completed Set Modal (reused from Member Progress)
-  const handleOpenLogModal = (exercise, dayNum = 1) => {
-    setLoggingExercise({
-      ...exercise,
-      day_number: dayNum,
-    });
-    setLogForm({
-      set_number: 1,
-      reps_completed: exercise.reps_min || 10,
-      weight_used: exercise.target_weight || 50,
-      weight_unit: 'kg',
-      body_weight: user?.current_weight || user?.member_profile?.current_weight || '',
-      body_height: user?.current_height || user?.member_profile?.current_height || '',
-      rpe: 8,
-      notes: '',
-    });
-  };
-
-  const logModalErrors = useMemo(
-    () => validateWorkoutSetMetrics(logForm),
-    [logForm]
-  );
-
-  // Submit Log Set directly connecting to Member Progress
-  const handleSubmitLogSet = async (e) => {
-    e.preventDefault();
-    if (!loggingExercise) return;
-
-    const firstError = Object.values(logModalErrors)[0];
-    if (firstError) {
-      setError(firstError);
-      return;
-    }
-
-    if (logForm.body_weight !== '' && logForm.body_weight !== null && logForm.body_weight !== undefined) {
-      const bw = Number(logForm.body_weight);
-      if (isNaN(bw) || bw < 0) {
-        setError('Body weight must not be less than 0.');
-        return;
-      }
-      if (bw < 20 || bw > 400) {
-        setError('Body weight must be between 20 kg and 400 kg.');
-        return;
-      }
-    }
-
-    if (logForm.body_height !== '' && logForm.body_height !== null && logForm.body_height !== undefined) {
-      const bh = Number(logForm.body_height);
-      if (isNaN(bh) || bh < 0) {
-        setError('Body height must not be less than 0.');
-        return;
-      }
-      if (bh < 50 || bh > 280) {
-        setError('Body height must be between 50 cm and 280 cm.');
-        return;
-      }
-    }
-
-    setIsSubmittingLog(true);
-    setError(null);
-
-    const payload = {
-      member_id: user?.id,
-      exercise_id: loggingExercise.exercise_id || loggingExercise.id,
-      exercise_name: loggingExercise.exercise_name || loggingExercise.name,
-      logged_date: new Date().toISOString().split('T')[0],
-      set_number: Number(logForm.set_number),
-      reps_completed: Number(logForm.reps_completed),
-      weight_used: Number(logForm.weight_used),
-      weight_unit: logForm.weight_unit || 'kg',
-      body_weight: logForm.body_weight !== '' && logForm.body_weight !== null && logForm.body_weight !== undefined ? Number(logForm.body_weight) : undefined,
-      body_height: logForm.body_height !== '' && logForm.body_height !== null && logForm.body_height !== undefined ? Number(logForm.body_height) : undefined,
-      rpe: logForm.rpe !== '' && logForm.rpe !== null && logForm.rpe !== undefined ? Number(logForm.rpe) : null,
-      notes: logForm.notes || null,
-    };
-
-    try {
-      await apiClient.logWorkoutSet(payload);
-      setSuccessMessage(`Recorded set for "${payload.exercise_name}" (${payload.weight_used} ${payload.weight_unit} × ${payload.reps_completed} reps). Logged to Member Progress history.`);
-      setLoggingExercise(null);
-    } catch (err) {
-      setError(err.message || 'Failed to record workout set.');
-    } finally {
-      setIsSubmittingLog(false);
-    }
-  };
-
   // Filtered plans based on search & tab
   const filteredPlans = useMemo(() => {
     let list = plans;
@@ -1185,17 +1086,6 @@ export default function WorkoutManagement({ onNavigate }) {
                               <span>🎯 {pe.target_weight} kg</span>
                             </div>
                           )}
-
-                          <button
-                            type="button"
-                            className="coach-btn-primary"
-                            onClick={() => handleOpenLogModal(pe, memberSelectedDay)}
-                            style={{ height: 32, padding: '0 14px', fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                            title="Log sets and weight for this exercise"
-                          >
-                            <Icons.Plus size={13} />
-                            <span>Log Set</span>
-                          </button>
                         </div>
                       </div>
                     ))}
@@ -2544,260 +2434,6 @@ export default function WorkoutManagement({ onNavigate }) {
                 >
                   <Icons.Send size={13} />
                   <span>{isSubmittingAssign ? 'Sending Routine...' : 'Send Routine to Member'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ═══════════════════════════════════════════════════════════════ */}
-      {/* ─── MODAL: LOG WORKOUT SET (REUSING MEMBER PROGRESS) ───────── */}
-      {/* ═══════════════════════════════════════════════════════════════ */}
-      {loggingExercise && (
-        <div
-          className="gym-modal-backdrop"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 23, 42, 0.75)',
-            backdropFilter: 'blur(6px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 99999,
-            padding: 16,
-          }}
-          onClick={() => setLoggingExercise(null)}
-        >
-          <div
-            className="gym-modal-card"
-            style={{
-              width: '100%',
-              maxWidth: 480,
-              background: 'var(--gym-surface, #ffffff)',
-              borderRadius: 16,
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-              border: '1px solid var(--gym-border, #e2e8f0)',
-              overflow: 'hidden',
-              animation: 'trainerHubFadeIn 0.2s ease-out',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '16px 20px',
-                borderBottom: '1px solid var(--gym-border, #e2e8f0)',
-                background: 'var(--gym-surface-subtle, #f8fafc)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(255, 122, 0, 0.12)', color: '#ff7a00', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Icons.Activity size={16} />
-                </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
-                    Log Workout Set
-                  </h3>
-                  <div style={{ fontSize: 12, color: 'var(--gym-text-muted, #64748b)', marginTop: 2 }}>
-                    {loggingExercise.exercise?.name || loggingExercise.exercise_name || 'Movement'}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLoggingExercise(null)}
-                style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--gym-text-muted, #94a3b8)', padding: 4, display: 'flex' }}
-              >
-                <Icons.X size={18} />
-              </button>
-            </div>
-
-            <form noValidate onSubmit={handleSubmitLogSet} style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                    Set Number *
-                  </label>
-                  <input
-                    type="number"
-                    step="1"
-                    className="filter-input-search"
-                    style={{
-                      width: '100%',
-                      height: 36,
-                      borderRadius: 8,
-                      fontSize: 13,
-                      ...(logModalErrors.set_number ? { borderColor: '#ef4444' } : {}),
-                    }}
-                    value={logForm.set_number}
-                    onChange={(e) => setLogForm({ ...logForm, set_number: e.target.value })}
-                  />
-                  <FieldError error={logModalErrors.set_number} />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                    Reps Completed *
-                  </label>
-                  <input
-                    type="number"
-                    step="1"
-                    className="filter-input-search"
-                    style={{
-                      width: '100%',
-                      height: 36,
-                      borderRadius: 8,
-                      fontSize: 13,
-                      ...(logModalErrors.reps_completed ? { borderColor: '#ef4444' } : {}),
-                    }}
-                    value={logForm.reps_completed}
-                    onChange={(e) => setLogForm({ ...logForm, reps_completed: e.target.value })}
-                  />
-                  <FieldError error={logModalErrors.reps_completed} />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                    Weight Used *
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    className="filter-input-search"
-                    style={{
-                      width: '100%',
-                      height: 36,
-                      borderRadius: 8,
-                      fontSize: 13,
-                      ...(logModalErrors.weight_used ? { borderColor: '#ef4444' } : {}),
-                    }}
-                    value={logForm.weight_used}
-                    onChange={(e) => setLogForm({ ...logForm, weight_used: e.target.value })}
-                  />
-                  <FieldError error={logModalErrors.weight_used} />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                    Unit
-                  </label>
-                  <select
-                    className="filter-input-search"
-                    style={{ width: '100%', height: 36, borderRadius: 8, fontSize: 13 }}
-                    value={logForm.weight_unit}
-                    onChange={(e) => setLogForm({ ...logForm, weight_unit: e.target.value })}
-                  >
-                    <option value="kg">kg</option>
-                    <option value="lbs">lbs</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Body Measurements */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 5 }}>
-                    Current Body Weight (kg)
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    className="filter-input-search"
-                    style={{
-                      width: '100%',
-                      height: 36,
-                      borderRadius: 8,
-                      fontSize: 13,
-                      ...(logForm.body_weight !== '' && logForm.body_weight !== undefined && Number(logForm.body_weight) < 0 ? { borderColor: '#ef4444' } : {}),
-                    }}
-                    placeholder="e.g. 72.5"
-                    value={logForm.body_weight || ''}
-                    onChange={(e) => setLogForm({ ...logForm, body_weight: e.target.value })}
-                  />
-                  {logForm.body_weight !== '' && logForm.body_weight !== undefined && Number(logForm.body_weight) < 0 && (
-                    <FieldError error="Body weight must not be less than 0." />
-                  )}
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 5 }}>
-                    Current Body Height (cm)
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    className="filter-input-search"
-                    style={{
-                      width: '100%',
-                      height: 36,
-                      borderRadius: 8,
-                      fontSize: 13,
-                      ...(logForm.body_height !== '' && logForm.body_height !== undefined && Number(logForm.body_height) < 0 ? { borderColor: '#ef4444' } : {}),
-                    }}
-                    placeholder="e.g. 178"
-                    value={logForm.body_height || ''}
-                    onChange={(e) => setLogForm({ ...logForm, body_height: e.target.value })}
-                  />
-                  {logForm.body_height !== '' && logForm.body_height !== undefined && Number(logForm.body_height) < 0 && (
-                    <FieldError error="Body height must not be less than 0." />
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                  Perceived Effort (RPE 1 – 10)
-                </label>
-                <select
-                  className="filter-input-search"
-                  style={{ width: '100%', height: 36, borderRadius: 8, fontSize: 13 }}
-                  value={logForm.rpe}
-                  onChange={(e) => setLogForm({ ...logForm, rpe: Number(e.target.value) })}
-                >
-                  <option value="6">RPE 6 - Very Light (4+ reps in tank)</option>
-                  <option value="7">RPE 7 - Moderate (3 reps in tank)</option>
-                  <option value="8">RPE 8 - Challenging (2 reps in tank)</option>
-                  <option value="9">RPE 9 - Heavy (1 rep in tank)</option>
-                  <option value="10">RPE 10 - Max Effort (0 reps in tank)</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
-                  Athlete Performance Notes
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Form felt crisp, ready for weight jump next session..."
-                  className="filter-input-search"
-                  style={{ width: '100%', height: 36, borderRadius: 8, fontSize: 13 }}
-                  value={logForm.notes}
-                  onChange={(e) => setLogForm({ ...logForm, notes: e.target.value })}
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8, borderTop: '1px solid var(--gym-border, #e2e8f0)', paddingTop: 14 }}>
-                <button
-                  type="button"
-                  className="coach-btn-secondary"
-                  onClick={() => setLoggingExercise(null)}
-                  style={{ height: 36, padding: '0 16px' }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="coach-btn-primary"
-                  disabled={isSubmittingLog}
-                  style={{ height: 36, padding: '0 20px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                >
-                  <Icons.CheckCircle size={14} />
-                  <span>{isSubmittingLog ? 'Recording Set...' : 'Save to Progress'}</span>
                 </button>
               </div>
             </form>
