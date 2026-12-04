@@ -1,0 +1,1579 @@
+/* ==========================================================================
+   TIGAT GYM — Dark Luxury Public Landing Page
+   Theme: Obsidian Black (#07080B) & Charcoal (#111319) with #FF8A00 Accents
+   Isolated under #tigat-landing-root to guarantee readable typography
+   ========================================================================== */
+
+#tigat-landing-root {
+  --tl-bg: #07080b;
+  --tl-surface: #0e1015;
+  --tl-surface-elevated: #151821;
+  --tl-border: rgba(255, 255, 255, 0.1);
+  --tl-border-strong: rgba(255, 255, 255, 0.18);
+  --tl-accent: #ff8a00;
+  --tl-accent-deep: #ea580c;
+  --tl-text: #ffffff;
+  --tl-text-secondary: #e2e8f0;
+  --tl-text-muted: #cbd5e1;
+  --tl-heading-font: 'Oswald', 'Inter', sans-serif;
+  --tl-body-font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  background-color: var(--tl-bg);
+  color: var(--tl-text);
+  font-family: var(--tl-body-font);
+  min-height: 100vh;
+  width: 100%;
+  overflow-x: hidden;
+  position: relative;
+  scroll-behavior: smooth;
+}
+
+#tigat-landing-root *,
+#tigat-landing-root *::before,
+#tigat-landing-root *::after {
+  box-sizing: border-box;
+}
+
+/* Guarantee high-contrast white headings & readable copy against App.css globals */
+#tigat-landing-root h1,
+#tigat-landing-root h2,
+#tigat-landing-root h3,
+#tigat-landing-root h4 {
+  color: #ffffff !important;
+}
+
+#tigat-landing-root p,
+#tigat-landing-root li {
+  color: #e2e8f0;
+}
+
+#tigat-landing-root .tigat-hero-title .accent,
+#tigat-landing-root .tigat-h2 span {
+  color: var(--tl-accent) !important;
+}
+
+.tigat-landing-container {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* Generous Commercial Gym Section Rhythm */
+.tigat-section {
+  padding: 96px 0;
+  scroll-margin-top: 76px;
+  position: relative;
+}
+
+.tigat-section-charcoal {
+  background: linear-gradient(180deg, #0b0d12 0%, #10131b 50%, #0b0d12 100%);
+  border-top: 1px solid var(--tl-border);
+  border-bottom: 1px solid var(--tl-border);
+}
+
+/* Section Headers */
+.tigat-section-head {
+  max-width: 680px;
+  margin-bottom: 52px;
+}
+
+.tigat-section-head.centered {
+  margin-left: auto;
+  margin-right: auto;
+  text-align: center;
+}
+
+.tigat-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--tl-accent);
+  margin-bottom: 10px;
+}
+
+.tigat-eyebrow::before {
+  content: '';
+  display: inline-block;
+  width: 20px;
+  height: 2px;
+  background: var(--tl-accent);
+  border-radius: 2px;
+}
+
+.tigat-section-head.centered .tigat-eyebrow::after {
+  content: '';
+  display: inline-block;
+  width: 20px;
+  height: 2px;
+  background: var(--tl-accent);
+  border-radius: 2px;
+}
+
+.tigat-h2 {
+  font-family: var(--tl-heading-font);
+  font-size: clamp(1.45rem, 2.5vw, 2.1rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #ffffff;
+  margin: 0 0 12px;
+}
+
+.tigat-lead {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--tl-text-secondary);
+  margin: 0;
+}
+
+/* Buttons */
+#tigat-landing-root .tl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 22px;
+  border-radius: 9px;
+  font-family: var(--tl-body-font);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  border: 1.5px solid transparent;
+  text-decoration: none;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 0.2s ease,
+              box-shadow 0.2s ease,
+              border-color 0.2s ease;
+}
+
+#tigat-landing-root .tl-btn-primary {
+  background: linear-gradient(135deg, #ff8a00 0%, #f97316 100%) !important;
+  color: #07080b !important;
+  box-shadow: 0 10px 26px rgba(255, 138, 0, 0.3);
+}
+
+#tigat-landing-root .tl-btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(255, 138, 0, 0.45);
+  background: linear-gradient(135deg, #ff991f 0%, #ff7a00 100%) !important;
+}
+
+#tigat-landing-root .tl-btn-outline {
+  background: rgba(10, 12, 18, 0.78) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.36) !important;
+  backdrop-filter: blur(10px);
+}
+
+#tigat-landing-root .tl-btn-outline:hover {
+  transform: translateY(-2px);
+  background: rgba(20, 24, 34, 0.92) !important;
+  border-color: var(--tl-accent) !important;
+  color: #ffffff !important;
+}
+
+#tigat-landing-root .tl-btn-sm {
+  padding: 9px 16px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+
+/* ==========================================================================
+   BRAND LOGO LOCKUP (TIGAT GYM VISIBLE & CRISP)
+   ========================================================================== */
+.tl-logo-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tl-logo-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #ff8a00 0%, #ea580c 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(255, 138, 0, 0.34);
+}
+
+.tl-logo-text-wrap {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  line-height: 1.05;
+}
+
+.tl-logo-wordmark {
+  font-family: var(--tl-heading-font);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tl-logo-tigat {
+  color: #ffffff !important;
+}
+
+.tl-logo-gym {
+  color: #ff8a00 !important;
+}
+
+.tl-logo-subtext {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #f8fafc;
+  opacity: 0.88;
+  margin-top: 2px;
+}
+
+/* ==========================================================================
+   A. NAVIGATION BAR
+   ========================================================================== */
+.tigat-nav-wrap {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 900;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  background: rgba(7, 8, 11, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.tigat-nav-wrap.scrolled {
+  background: rgba(7, 8, 11, 0.95);
+  border-bottom-color: rgba(255, 138, 0, 0.26);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
+}
+
+.tigat-nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.tigat-nav-brand {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.tigat-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tigat-nav-link {
+  background: none;
+  border: none;
+  color: #f1f5f9 !important;
+  font-family: var(--tl-body-font);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 0.18s ease, background-color 0.18s ease;
+  white-space: nowrap;
+}
+
+.tigat-nav-link:hover {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.tigat-nav-link.active {
+  color: var(--tl-accent) !important;
+  background: rgba(255, 138, 0, 0.14);
+}
+
+.tigat-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.tigat-mobile-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  border: 1px solid var(--tl-border-strong);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+/* Mobile Drawer */
+.tigat-mobile-drawer {
+  position: fixed;
+  top: 76px;
+  left: 0;
+  right: 0;
+  background: #0b0d12;
+  border-bottom: 1px solid var(--tl-border-strong);
+  padding: 16px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 890;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.78);
+  animation: tlFadeSlideDown 0.2s ease-out;
+}
+
+.tigat-mobile-drawer .tigat-nav-link {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  font-size: 15px;
+}
+
+/* ==========================================================================
+   B. HERO SECTION (FULL COMMANDING PROPORTIONS + VISIBLE BACKGROUND PHOTO)
+   ========================================================================== */
+.tigat-hero {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  padding: 120px 0 64px;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.tigat-hero-media {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+.tigat-hero-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
+  filter: brightness(0.95) contrast(1.08) saturate(1.12);
+  transform: scale(1.02);
+}
+
+/* Clear directional scrim keeping gym equipment & floor brightly visible */
+.tigat-hero-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 76% 35%, rgba(255, 138, 0, 0.14) 0%, transparent 58%),
+    linear-gradient(95deg, rgba(7, 8, 11, 0.76) 0%, rgba(7, 8, 11, 0.44) 48%, rgba(7, 8, 11, 0.14) 100%),
+    linear-gradient(180deg, rgba(7, 8, 11, 0.35) 0%, transparent 25%, rgba(7, 8, 11, 0.74) 100%);
+}
+
+.tigat-hero-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+}
+
+.tigat-hero-content {
+  max-width: 740px;
+  animation: tlHeroFadeIn 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tigat-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 9999px;
+  background: rgba(7, 8, 11, 0.72);
+  border: 1px solid rgba(255, 138, 0, 0.48);
+  color: #ffb866 !important;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 18px;
+  backdrop-filter: blur(8px);
+}
+
+.tigat-hero-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tl-accent);
+  box-shadow: 0 0 10px var(--tl-accent);
+}
+
+.tigat-hero-title {
+  font-family: var(--tl-heading-font);
+  font-size: clamp(2.1rem, 3.8vw, 3.25rem);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: 0.015em;
+  text-transform: uppercase;
+  color: #ffffff;
+  margin: 0 0 16px;
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.88);
+}
+
+.tigat-hero-title .accent {
+  color: var(--tl-accent) !important;
+  display: block;
+  margin-top: 4px;
+}
+
+.tigat-hero-subtitle {
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: #f8fafc !important;
+  max-width: 540px;
+  margin: 0 0 26px;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
+}
+
+.tigat-hero-ctas {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+/* Hero Live Snapshot Bar */
+.tigat-hero-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding: 20px 24px;
+  border-radius: 16px;
+  background: rgba(11, 13, 18, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+}
+
+.tigat-metric-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 12px;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tigat-metric-cell:last-child {
+  border-right: none;
+  padding-right: 0;
+}
+
+.tigat-metric-val {
+  font-family: var(--tl-heading-font);
+  font-size: 24px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.05;
+}
+
+.tigat-metric-val span {
+  color: var(--tl-accent);
+}
+
+.tigat-metric-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #e2e8f0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ==========================================================================
+   C. ABOUT TIGAT GYM
+   ========================================================================== */
+.tigat-about-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 56px;
+  align-items: center;
+}
+
+.tigat-about-visual {
+  position: relative;
+  padding: 16px 16px 36px 0;
+}
+
+.tigat-about-main-photo {
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--tl-border-strong);
+  aspect-ratio: 4 / 3;
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.55);
+  position: relative;
+}
+
+.tigat-about-main-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tigat-about-inset-photo {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 44%;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 3px solid #07080b;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.75);
+}
+
+.tigat-about-inset-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tigat-about-crest-badge {
+  position: absolute;
+  top: 28px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(7, 8, 11, 0.88);
+  border: 1px solid rgba(255, 138, 0, 0.42);
+  backdrop-filter: blur(10px);
+}
+
+.tigat-about-crest-badge img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.tigat-about-crest-badge span {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.tigat-about-pillars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 28px;
+  padding-top: 26px;
+  border-top: 1px solid var(--tl-border);
+}
+
+.tigat-about-pillar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tigat-about-pillar strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.tigat-about-pillar span {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+/* ==========================================================================
+   D. WHY CHOOSE US
+   ========================================================================== */
+.tigat-why-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.tigat-why-card {
+  background: var(--tl-surface-elevated);
+  border: 1px solid var(--tl-border);
+  border-radius: 16px;
+  padding: 28px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.tigat-why-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(255, 138, 0, 0.5);
+  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.45);
+}
+
+.tigat-why-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 138, 0, 0.14);
+  border: 1px solid rgba(255, 138, 0, 0.32);
+  color: var(--tl-accent);
+}
+
+.tigat-why-card h3 {
+  margin: 0;
+  font-family: var(--tl-heading-font);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.tigat-why-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #cbd5e1 !important;
+}
+
+/* ==========================================================================
+   E. FACILITIES & TRAINING ZONES (BRIGHT GYM PHOTOGRAPHY)
+   ========================================================================== */
+.tigat-facilities-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.tigat-facility-card {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--tl-border);
+  min-height: 320px;
+  display: flex;
+  align-items: flex-end;
+  background: #0d0f14;
+  transition: border-color 0.25s ease, transform 0.25s ease;
+}
+
+.tigat-facility-card:hover {
+  border-color: rgba(255, 138, 0, 0.55);
+  transform: translateY(-3px);
+}
+
+.tigat-facility-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.92) contrast(1.06);
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tigat-facility-card:hover .tigat-facility-img {
+  transform: scale(1.06);
+}
+
+.tigat-facility-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(7, 8, 11, 0.06) 0%, rgba(7, 8, 11, 0.38) 45%, rgba(7, 8, 11, 0.9) 100%);
+}
+
+.tigat-facility-body {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tigat-facility-tag {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 9999px;
+  background: rgba(7, 8, 11, 0.78);
+  border: 1px solid rgba(255, 138, 0, 0.48);
+  color: #ffb866;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tigat-facility-body h3 {
+  margin: 0;
+  font-family: var(--tl-heading-font);
+  font-size: 20px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+
+.tigat-facility-body p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #f1f5f9 !important;
+  max-width: 480px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+}
+
+/* ==========================================================================
+   F. GROUP CLASSES (LIVE DATABASE DATA)
+   ========================================================================== */
+.tigat-classes-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 36px;
+}
+
+.tigat-classes-toolbar .tigat-section-head {
+  margin-bottom: 0;
+}
+
+.tigat-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tigat-filter-pill {
+  padding: 8px 15px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--tl-border-strong);
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.tigat-filter-pill:hover {
+  border-color: var(--tl-accent);
+  color: #ffffff;
+}
+
+.tigat-filter-pill.active {
+  background: var(--tl-accent);
+  border-color: var(--tl-accent);
+  color: #07080b;
+  font-weight: 700;
+}
+
+.tigat-classes-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.tigat-class-card {
+  background: var(--tl-surface-elevated);
+  border: 1px solid var(--tl-border);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.tigat-class-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(255, 138, 0, 0.5);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45);
+}
+
+.tigat-class-thumb {
+  position: relative;
+  height: 190px;
+  overflow: hidden;
+}
+
+.tigat-class-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.95);
+  transition: transform 0.45s ease;
+}
+
+.tigat-class-card:hover .tigat-class-thumb img {
+  transform: scale(1.05);
+}
+
+.tigat-class-thumb-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(7, 8, 11, 0.06) 0%, rgba(14, 16, 21, 0.68) 100%);
+}
+
+.tigat-class-badges {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.tigat-class-cat-pill {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(7, 8, 11, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.tigat-class-price-pill {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(255, 138, 0, 0.95);
+  color: #07080b;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.tigat-class-body {
+  padding: 20px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 12px;
+}
+
+.tigat-class-title {
+  margin: 0;
+  font-family: var(--tl-heading-font);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #ffffff;
+}
+
+.tigat-class-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #cbd5e1 !important;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tigat-class-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 0;
+  margin-top: auto;
+  border-top: 1px solid var(--tl-border);
+  border-bottom: 1px solid var(--tl-border);
+  font-size: 12px;
+  color: #f1f5f9;
+}
+
+.tigat-class-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tigat-class-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #f1f5f9;
+}
+
+.tigat-class-meta-item svg {
+  color: var(--tl-accent);
+  flex-shrink: 0;
+}
+
+.tigat-spots-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.16);
+  color: #4ade80;
+}
+
+.tigat-spots-badge.full {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+
+/* ==========================================================================
+   G. MEMBERSHIP PLANS (LIVE DATABASE DATA)
+   ========================================================================== */
+.tigat-plans-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 22px;
+  align-items: stretch;
+}
+
+.tigat-plan-card {
+  position: relative;
+  background: var(--tl-surface-elevated);
+  border: 1px solid var(--tl-border);
+  border-radius: 18px;
+  padding: 30px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  transition: transform 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
+}
+
+.tigat-plan-card:hover {
+  transform: translateY(-5px);
+  border-color: rgba(255, 138, 0, 0.5);
+  box-shadow: 0 22px 44px rgba(0, 0, 0, 0.48);
+}
+
+.tigat-plan-card.featured {
+  background: linear-gradient(180deg, rgba(255, 138, 0, 0.12) 0%, #151821 38%);
+  border-color: var(--tl-accent);
+  box-shadow: 0 20px 44px rgba(255, 138, 0, 0.14);
+}
+
+.tigat-plan-badge {
+  position: absolute;
+  top: -12px;
+  right: 22px;
+  background: linear-gradient(135deg, #ff8a00 0%, #ea580c 100%);
+  color: #07080b;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 5px 12px;
+  border-radius: 9999px;
+}
+
+.tigat-plan-duration {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(255, 138, 0, 0.14);
+  color: #ffb866;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tigat-plan-name {
+  margin: 0;
+  font-family: var(--tl-heading-font);
+  font-size: 19px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.tigat-plan-price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--tl-border);
+}
+
+.tigat-plan-price {
+  font-family: var(--tl-heading-font);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+}
+
+.tigat-plan-currency {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--tl-accent);
+}
+
+.tigat-plan-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #cbd5e1 !important;
+}
+
+.tigat-plan-features {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.tigat-plan-feature {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: #f8fafc !important;
+}
+
+.tigat-plan-feature.muted {
+  color: #cbd5e1 !important;
+}
+
+.tigat-plan-feature-icon {
+  color: var(--tl-accent);
+  flex-shrink: 0;
+}
+
+.tigat-plan-feature.muted .tigat-plan-feature-icon {
+  color: #94a3b8;
+}
+
+/* ==========================================================================
+   H. MEET OUR TRAINERS (CONDITIONAL)
+   ========================================================================== */
+.tigat-trainer-spotlight {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 36px;
+  align-items: center;
+  background: var(--tl-surface-elevated);
+  border: 1px solid var(--tl-border-strong);
+  border-radius: 20px;
+  padding: 28px;
+}
+
+.tigat-trainers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 22px;
+}
+
+.tigat-trainer-card {
+  background: var(--tl-surface-elevated);
+  border: 1px solid var(--tl-border);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.22s ease, border-color 0.22s ease;
+}
+
+.tigat-trainer-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(255, 138, 0, 0.5);
+}
+
+.tigat-trainer-media {
+  height: 240px;
+  background: linear-gradient(135deg, #161922 0%, #0b0d12 100%);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.tigat-trainer-card .tigat-trainer-media {
+  border-radius: 0;
+  height: 220px;
+}
+
+.tigat-trainer-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.tigat-trainer-monogram {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: rgba(255, 138, 0, 0.16);
+  border: 2px solid rgba(255, 138, 0, 0.5);
+  color: var(--tl-accent);
+  font-family: var(--tl-heading-font);
+  font-size: 36px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tigat-trainer-info {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tigat-trainer-spotlight .tigat-trainer-info {
+  padding: 6px 8px;
+}
+
+.tigat-trainer-spec {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 4px 11px;
+  border-radius: 6px;
+  background: rgba(255, 138, 0, 0.14);
+  border: 1px solid rgba(255, 138, 0, 0.35);
+  color: #ffb866;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tigat-trainer-name {
+  margin: 0;
+  font-family: var(--tl-heading-font);
+  font-size: 21px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.tigat-trainer-bio {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #e2e8f0 !important;
+}
+
+.tigat-trainer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+/* ==========================================================================
+   I. CONTACT & FOOTER
+   ========================================================================== */
+.tigat-contact-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 32px;
+  align-items: stretch;
+}
+
+.tigat-contact-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.tigat-contact-item {
+  background: var(--tl-surface-elevated);
+  border: 1px solid var(--tl-border);
+  border-radius: 16px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 0.2s ease;
+}
+
+.tigat-contact-item:hover {
+  border-color: rgba(255, 138, 0, 0.45);
+}
+
+.tigat-contact-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: rgba(255, 138, 0, 0.14);
+  border: 1px solid rgba(255, 138, 0, 0.3);
+  color: var(--tl-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tigat-contact-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #cbd5e1;
+}
+
+.tigat-contact-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff !important;
+  text-decoration: none;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.tigat-contact-value:hover {
+  color: var(--tl-accent) !important;
+}
+
+.tigat-contact-sub {
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.tigat-visit-panel {
+  background: linear-gradient(155deg, #171b24 0%, #0d0f14 100%);
+  border: 1px solid rgba(255, 138, 0, 0.35);
+  border-radius: 18px;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  position: relative;
+  overflow: hidden;
+}
+
+.tigat-visit-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ff8a00, #ea580c);
+}
+
+.tigat-visit-panel h3 {
+  margin: 0 0 12px;
+  font-family: var(--tl-heading-font);
+  font-size: 21px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.tigat-visit-panel p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #e2e8f0 !important;
+}
+
+.tigat-social-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.tigat-social-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--tl-border-strong);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.tigat-social-link:hover {
+  border-color: var(--tl-accent);
+  color: var(--tl-accent);
+}
+
+/* Footer */
+.tigat-footer {
+  border-top: 1px solid var(--tl-border);
+  background: #050608;
+  padding: 40px 0 32px;
+}
+
+.tigat-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.tigat-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.tigat-footer-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #e2e8f0 !important;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+
+.tigat-footer-link:hover {
+  color: var(--tl-accent) !important;
+}
+
+.tigat-footer-copy {
+  font-size: 12.5px;
+  color: #cbd5e1;
+}
+
+/* Empty & Skeleton States */
+.tigat-skeleton {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+}
+
+.tigat-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.1) 50%, transparent 100%);
+  animation: tlShimmer 1.5s infinite;
+}
+
+.tigat-empty-panel {
+  padding: 40px 28px;
+  border-radius: 16px;
+  border: 1px dashed var(--tl-border-strong);
+  background: rgba(255, 255, 255, 0.03);
+  text-align: center;
+  color: #e2e8f0;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+/* Animations */
+@keyframes tlHeroFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tlFadeSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tlShimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS (TABLET & MOBILE)
+   ========================================================================== */
+@media (max-width: 1080px) {
+  .tigat-why-grid,
+  .tigat-classes-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tigat-about-grid {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+
+  .tigat-contact-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tigat-trainer-spotlight {
+    grid-template-columns: 280px 1fr;
+  }
+}
+
+@media (max-width: 920px) {
+  .tigat-nav-links {
+    display: none;
+  }
+
+  .tigat-mobile-toggle {
+    display: inline-flex;
+  }
+
+  .tigat-hero-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .tigat-metric-cell:nth-child(2) {
+    border-right: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .tigat-landing-container {
+    padding: 0 16px;
+  }
+
+  .tigat-nav-wrap {
+    height: 64px;
+  }
+
+  .tigat-mobile-drawer {
+    top: 64px;
+  }
+
+  .tigat-nav-wrap .tl-logo-subtext {
+    display: none;
+  }
+
+  .tigat-nav-wrap .tl-logo-badge {
+    width: 30px;
+    height: 30px;
+  }
+
+  .tigat-nav-wrap .tl-logo-wordmark {
+    font-size: 16px;
+    gap: 4px;
+  }
+
+  .tigat-nav-actions {
+    gap: 8px;
+  }
+
+  #tigat-landing-root .tl-nav-login-btn {
+    padding: 7px 11px !important;
+    font-size: 12px !important;
+    gap: 5px;
+  }
+
+  .tl-login-prefix {
+    display: none;
+  }
+
+  .tigat-mobile-toggle {
+    width: 36px;
+    height: 36px;
+  }
+
+  .tigat-section {
+    padding: 68px 0;
+  }
+
+  .tigat-hero {
+    padding: 108px 0 48px;
+    min-height: auto;
+  }
+
+  .tigat-why-grid,
+  .tigat-facilities-grid,
+  .tigat-classes-grid,
+  .tigat-contact-cards,
+  .tigat-about-pillars {
+    grid-template-columns: 1fr;
+  }
+
+  .tigat-trainer-spotlight {
+    grid-template-columns: 1fr;
+    padding: 20px;
+  }
+
+  .tigat-hero-metrics {
+    grid-template-columns: 1fr 1fr;
+    padding: 16px;
+  }
+
+  .tigat-about-inset-photo {
+    width: 48%;
+  }
+
+  .tigat-hero-ctas .tl-btn {
+    width: 100%;
+  }
+}
