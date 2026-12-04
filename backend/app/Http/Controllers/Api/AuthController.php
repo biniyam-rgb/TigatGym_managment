@@ -194,35 +194,53 @@ class AuthController extends Controller
 
         $oldValues = $user->only(['name', 'email', 'phone', 'avatar']);
 
-        // Handle Avatar removal or upload
+        // Handle Avatar removal, upload, or preset selection
         if ($request->boolean('remove_avatar')) {
-            if ($user->avatar && str_starts_with($user->avatar, '/storage/avatars/')) {
-                $filePath = str_replace('/storage/', '', $user->avatar);
-                Storage::disk('public')->delete($filePath);
-            }
+            $this->deleteStoredAvatarIfLocal($user->avatar);
             $user->avatar = null;
         } elseif ($request->hasFile('avatar')) {
             $request->validate([
                 'avatar' => ['image', 'mimes:jpeg,png,jpg,webp,gif', 'max:5120'],
             ]);
+            $this->deleteStoredAvatarIfLocal($user->avatar);
             $file = $request->file('avatar');
             $filename = 'avatar_' . $user->id . '_' . time() . '.' . $file->getClientOriginalExtension();
             $path = $file->storeAs('avatars', $filename, 'public');
             $user->avatar = '/storage/' . $path;
         } elseif ($request->filled('avatar') && is_string($request->input('avatar'))) {
-            $avatarStr = $request->input('avatar');
+            $avatarStr = trim($request->input('avatar'));
             if (str_starts_with($avatarStr, 'data:image')) {
                 $parts = explode(',', $avatarStr, 2);
                 if (count($parts) === 2) {
                     $decoded = base64_decode($parts[1]);
                     $ext = 'jpg';
-                    if (str_contains($parts[0], 'png')) $ext = 'png';
+                    if (str_contains($parts[0], 'svg')) $ext = 'svg';
+                    elseif (str_contains($parts[0], 'png')) $ext = 'png';
                     elseif (str_contains($parts[0], 'webp')) $ext = 'webp';
+                    $this->deleteStoredAvatarIfLocal($user->avatar);
                     $filename = 'avatar_' . $user->id . '_' . time() . '.' . $ext;
                     Storage::disk('public')->put('avatars/' . $filename, $decoded);
                     $user->avatar = '/storage/avatars/' . $filename;
                 }
             } else {
+                if (mb_strlen($avatarStr) > 255) {
+                    throw ValidationException::withMessages([
+                        'avatar' => ['The avatar path may not be greater than 255 characters.'],
+                    ]);
+                }
+                if (
+                    ! str_starts_with($avatarStr, '/avatars/') &&
+                    ! str_starts_with($avatarStr, '/storage/') &&
+                    ! str_starts_with($avatarStr, 'http://') &&
+                    ! str_starts_with($avatarStr, 'https://')
+                ) {
+                    throw ValidationException::withMessages([
+                        'avatar' => ['Please select a valid avatar image or preset.'],
+                    ]);
+                }
+                if ($user->avatar !== $avatarStr) {
+                    $this->deleteStoredAvatarIfLocal($user->avatar);
+                }
                 $user->avatar = $avatarStr;
             }
         }
@@ -424,5 +442,15 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Your password has been reset successfully. You may now log in.',
         ], Response::HTTP_OK);
+    }
+
+    /**
+     * Delete previously uploaded local avatar file if stored on the public disk.
+     */
+    private function deleteStoredAvatarIfLocal(?string $avatarPath): void
+    {
+        if ($avatarPath && str_starts_with($avatarPath, '/storage/avatars/')) {
+            Storage::disk('public')->delete(str_replace('/storage/', '', $avatarPath));
+        }
     }
 }

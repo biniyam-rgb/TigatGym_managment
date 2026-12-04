@@ -376,4 +376,37 @@ class AuthenticationTest extends TestCase
         $user->refresh();
         $this->assertNull($user->avatar);
     }
+
+    public function test_user_can_select_preset_avatar(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('avatars/old_avatar.jpg', 'old-bytes');
+
+        $user = $this->createUser([
+            'avatar' => '/storage/avatars/old_avatar.jpg',
+        ]);
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/auth/profile', [
+                'avatar' => '/avatars/tiger-pro.svg',
+            ]);
+
+        $response->assertStatus(200);
+        $user->refresh();
+        $this->assertSame('/avatars/tiger-pro.svg', $user->avatar);
+        $this->assertFalse(Storage::disk('public')->exists('avatars/old_avatar.jpg'));
+    }
+
+    public function test_user_cannot_save_invalid_avatar_string(): void
+    {
+        $user = $this->createUser();
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/auth/profile', [
+                'avatar' => 'not-a-valid-avatar-path',
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['avatar']);
+    }
 }
