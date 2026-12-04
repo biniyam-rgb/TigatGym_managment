@@ -2,6 +2,12 @@ import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/useAuth';
 import apiClient from '../services/api';
 import useDebounce from '../hooks/useDebounce';
+import {
+  fetchMemberNotifications,
+  formatNotificationDate,
+  readDismissedNotifIds,
+  persistDismissedNotifIds,
+} from '../utils/memberNotifications';
 import './Header.css';
 
 // Crisp Lucide-style SVG icons matching the clean SaaS header
@@ -204,8 +210,34 @@ export default function Header({
     let ignore = false;
 
     const loadAlerts = () => {
+      const dismissed = readDismissedNotifIds(user?.id);
+
+      if (primaryRole === 'member') {
+        fetchMemberNotifications(user)
+          .then((memberItems) => {
+            if (!ignore) {
+              const active = memberItems
+                .filter((item) => !dismissed.has(item.id))
+                .map((item) => ({
+                  id: item.id,
+                  title: item.title,
+                  message: item.message,
+                  time: item.date,
+                  type: item.headerType || 'info',
+                  view: item.actionView || 'notifications',
+                }));
+              setNotifications(active);
+            }
+          })
+          .catch(() => {
+            if (!ignore) setNotifications([]);
+          });
+        return;
+      }
+
       // Only call getReceptionDashboard for staff who have permission (owner, admin, receptionist)
       if (primaryRole !== 'owner' && primaryRole !== 'admin' && primaryRole !== 'receptionist') {
+        setNotifications([]);
         return;
       }
 
@@ -213,17 +245,16 @@ export default function Header({
       apiClient.getReceptionDashboard({ refresh: 1 })
         .then((res) => {
           if (!ignore && res?.data) {
-            const dismissed = JSON.parse(localStorage.getItem('tigat_dismissed_notifs') || '[]');
             const items = [];
 
             // 1. Role-specific Activity Notifications (Receptionist activities for Admin, Admin activities for Owner)
             safeArray(res.data.activity_notifications).forEach((act) => {
-              if (act && !dismissed.includes(act.id)) {
+              if (act && !dismissed.has(act.id)) {
                 items.push({
                   id: act.id,
                   title: act.title,
                   message: act.message,
-                  time: act.time || 'Recent',
+                  time: formatNotificationDate(act.time || 'Recent'),
                   type: act.type === 'admin_activity' ? 'primary' : 'info',
                   view: act.view || 'notifications',
                 });
@@ -232,12 +263,12 @@ export default function Header({
 
             // 2. Membership Alerts (Suspended, Expiring, Expired)
             safeArray(res.data.membership_alerts).forEach((a) => {
-              if (a && !dismissed.includes(`alert_${a.id}`)) {
+              if (a && !dismissed.has(`alert_${a.id}`)) {
                 items.push({
                   id: `alert_${a.id}`,
                   title: a.type === 'suspended' ? `Suspended: ${a.member_name}` : a.type === 'expired' ? `Expired: ${a.member_name}` : `Expiring: ${a.member_name}`,
                   message: a.type === 'suspended' ? `Reason: ${a.reason || 'Administrative hold'}` : a.type === 'expired' ? 'Membership is expired. Renewal pending.' : `Plan expires in ${a.days_remaining ?? 3} days.`,
-                  time: a.suspended_at || 'Urgent',
+                  time: a.suspended_at ? formatNotificationDate(a.suspended_at) : 'Urgent',
                   type: a.type === 'suspended' || a.type === 'expired' ? 'danger' : 'warning',
                   view: a.type === 'suspended' ? 'notifications' : 'memberships',
                 });
@@ -258,12 +289,14 @@ export default function Header({
 
     loadAlerts();
     window.addEventListener('gymcore:refresh', loadAlerts);
+    window.addEventListener('gymcore:notifications-updated', loadAlerts);
 
     return () => {
       ignore = true;
       window.removeEventListener('gymcore:refresh', loadAlerts);
+      window.removeEventListener('gymcore:notifications-updated', loadAlerts);
     };
-  }, [primaryRole]);
+  }, [primaryRole, user]);
 
   // Close notifications popover on click outside
   useEffect(() => {
@@ -593,9 +626,9 @@ export default function Header({
                     type="button"
                     className="header-notif-markread-btn"
                     onClick={() => {
-                      const ids = notifications.map(n => n.id);
-                      const dismissed = JSON.parse(localStorage.getItem('tigat_dismissed_notifs') || '[]');
-                      localStorage.setItem('tigat_dismissed_notifs', JSON.stringify([...new Set([...dismissed, ...ids])]));
+                      const ids = notifications.map((n) => n.id);
+                      const existing = readDismissedNotifIds(user?.id);
+                      persistDismissedNotifIds(user?.id, [...existing, ...ids]);
                       setNotifications([]);
                     }}
                   >
