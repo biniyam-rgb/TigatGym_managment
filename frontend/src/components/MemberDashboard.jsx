@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/useAuth';
 import apiClient from '../services/api';
-import { validateWorkoutSetMetrics, FieldError } from '../utils/validation';
 import QRCodeDisplay from './QRCodeDisplay';
 import BrandLogo from './BrandLogo';
 import './MemberDashboard.css';
@@ -71,12 +70,6 @@ const Icons = {
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <line x1="5" y1="12" x2="19" y2="12" />
       <polyline points="12 5 19 12 12 19" />
-    </svg>
-  ),
-  Plus: ({ size = 15, color = 'currentColor' }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="12" y1="5" x2="12" y2="19" />
-      <line x1="5" y1="12" x2="19" y2="12" />
     </svg>
   ),
   X: ({ size = 16, color = 'currentColor' }) => (
@@ -254,29 +247,14 @@ export default function MemberDashboard({ onNavigate }) {
   // Core Data
   const [activeSubscription, setActiveSubscription] = useState(null);
   const [activeRoutine, setActiveRoutine] = useState(null);
+  const [activeAssignment, setActiveAssignment] = useState(null);
   const [selectedDay, setSelectedDay] = useState(1);
   const [recentLogs, setRecentLogs] = useState([]);
   const [upcomingClasses, setUpcomingClasses] = useState([]);
   const [attendanceRecords, setAttendanceRecords] = useState([]);
-  const [toast, setToast] = useState(null);
 
   // Modals
   const [isQRModalOpen, setIsQRModalOpen] = useState(false);
-  const [loggingExercise, setLoggingExercise] = useState(null);
-  const [isSubmittingLog, setIsSubmittingLog] = useState(false);
-  const [logForm, setLogForm] = useState({
-    set_number: 1,
-    reps_completed: 10,
-    weight_used: 50,
-    weight_unit: 'kg',
-    rpe: 8,
-    notes: '',
-  });
-
-  const showToast = useCallback((msg, type = 'success') => {
-    setToast({ msg, type });
-    setTimeout(() => setToast(null), 3500);
-  }, []);
 
   // Fetch Member Dashboard Data
   const loadDashboardData = useCallback(async () => {
@@ -298,16 +276,50 @@ export default function MemberDashboard({ onNavigate }) {
         setActiveSubscription(active);
       }
 
-      // 2. Active Routine Assignment
-      if (assignRes.status === 'fulfilled' && assignRes.value?.data) {
-        const assignments = Array.isArray(assignRes.value.data) ? assignRes.value.data : [];
-        const myAssignment = assignments.find((a) => String(a.member_id) === String(user?.id) && a.status === 'active') || assignments[0];
-        if (myAssignment?.workout_plan) {
-          setActiveRoutine(myAssignment.workout_plan);
-        } else if (plansRes.status === 'fulfilled' && plansRes.value?.data) {
-          const plans = Array.isArray(plansRes.value.data) ? plansRes.value.data : [];
-          const assignedPlan = plans.find((p) => String(p.target_member_id) === String(user?.id) || p.id === myAssignment?.workout_plan_id);
-          setActiveRoutine(assignedPlan || plans[0] || null);
+      // 2. Active Routine Assignment & Plan
+      const assignmentsList =
+        assignRes.status === 'fulfilled' && Array.isArray(assignRes.value?.data)
+          ? assignRes.value.data
+          : [];
+      const plansList =
+        plansRes.status === 'fulfilled' && Array.isArray(plansRes.value?.data)
+          ? plansRes.value.data
+          : [];
+
+      const myAssignment =
+        assignmentsList.find(
+          (a) => String(a.member_id) === String(user?.id) && a.status === 'active'
+        ) || null;
+      setActiveAssignment(myAssignment);
+
+      let resolvedPlan = null;
+      if (myAssignment) {
+        resolvedPlan =
+          plansList.find((p) => p.id === myAssignment.workout_plan_id) ||
+          myAssignment.plan ||
+          myAssignment.workout_plan ||
+          null;
+      } else {
+        const hasCoach = Boolean(user?.assigned_trainer?.id || user?.assigned_trainer?.name);
+        if (!hasCoach) {
+          resolvedPlan =
+            plansList.find(
+              (p) =>
+                String(p.target_member_id) === String(user?.id) ||
+                String(p.created_by) === String(user?.id)
+            ) || null;
+        }
+      }
+      setActiveRoutine(resolvedPlan);
+
+      if (resolvedPlan) {
+        const exercises = resolvedPlan.plan_exercises || resolvedPlan.planExercises || [];
+        const dayNums = exercises
+          .map((ex) => Number(ex.day_number))
+          .filter((n) => !isNaN(n) && n >= 1)
+          .sort((a, b) => a - b);
+        if (dayNums.length > 0) {
+          setSelectedDay((prev) => (dayNums.includes(prev) ? prev : dayNums[0]));
         }
       }
 
@@ -333,7 +345,7 @@ export default function MemberDashboard({ onNavigate }) {
     } finally {
       setIsLoading(false);
     }
-  }, [user?.id]);
+  }, [user?.id, user?.assigned_trainer?.id, user?.assigned_trainer?.name]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -369,91 +381,36 @@ export default function MemberDashboard({ onNavigate }) {
   const activeDayExercises = useMemo(() => {
     if (!activeRoutine) return [];
     const exercises = activeRoutine.plan_exercises || activeRoutine.planExercises || [];
-    return exercises.filter((ex) => Number(ex.day_number) === Number(selectedDay));
+    return exercises.filter((ex) => Number(ex.day_number || 1) === Number(selectedDay));
   }, [activeRoutine, selectedDay]);
 
   const routineDays = useMemo(() => {
     if (!activeRoutine) return [1];
     const exercises = activeRoutine.plan_exercises || activeRoutine.planExercises || [];
-    const daysSet = new Set(exercises.map((e) => Number(e.day_number)));
+    const daysSet = new Set();
+    const plannedDays = Number(activeRoutine.days_per_week || 0);
+    for (let d = 1; d <= plannedDays; d += 1) {
+      daysSet.add(d);
+    }
+    exercises.forEach((e) => {
+      const dn = Number(e.day_number);
+      if (!isNaN(dn) && dn >= 1) daysSet.add(dn);
+    });
     if (daysSet.size === 0) return [1, 2, 3];
     return Array.from(daysSet).sort((a, b) => a - b);
   }, [activeRoutine]);
 
   // Assigned Coach
   const assignedCoach = useMemo(() => {
-    return user?.assigned_trainer || activeRoutine?.creator || null;
-  }, [user, activeRoutine]);
+    return user?.assigned_trainer || activeAssignment?.trainer || activeRoutine?.creator || null;
+  }, [user, activeAssignment, activeRoutine]);
 
-  const modalFieldErrors = useMemo(
-    () => validateWorkoutSetMetrics(logForm),
-    [logForm]
+  const hasAssignedTrainer = Boolean(
+    user?.assigned_trainer?.id ||
+      user?.assigned_trainer?.name ||
+      activeAssignment?.trainer?.id ||
+      activeAssignment?.trainer?.name
   );
-
-  // Quick Set Log Submit
-  const handleLogSetSubmit = async (e) => {
-    e.preventDefault();
-    if (!loggingExercise) return;
-
-    const firstError = Object.values(modalFieldErrors)[0];
-    if (firstError) {
-      showToast(firstError, 'error');
-      return;
-    }
-
-    if (logForm.body_weight !== '' && logForm.body_weight !== null && logForm.body_weight !== undefined) {
-      const bw = Number(logForm.body_weight);
-      if (isNaN(bw) || bw < 0) {
-        showToast('Body weight must not be less than 0.', 'error');
-        return;
-      }
-      if (bw < 20 || bw > 400) {
-        showToast('Body weight must be between 20 kg and 400 kg.', 'error');
-        return;
-      }
-    }
-
-    if (logForm.body_height !== '' && logForm.body_height !== null && logForm.body_height !== undefined) {
-      const bh = Number(logForm.body_height);
-      if (isNaN(bh) || bh < 0) {
-        showToast('Body height must not be less than 0.', 'error');
-        return;
-      }
-      if (bh < 50 || bh > 280) {
-        showToast('Body height must be between 50 cm and 280 cm.', 'error');
-        return;
-      }
-    }
-
-    setIsSubmittingLog(true);
-    try {
-      const payload = {
-        member_id: user?.id,
-        exercise_id: loggingExercise.exercise_id || loggingExercise.id,
-        exercise_name: loggingExercise.exercise_name || loggingExercise.name,
-        logged_date: new Date().toISOString().split('T')[0],
-        set_number: Number(logForm.set_number),
-        reps_completed: Number(logForm.reps_completed),
-        weight_used: Number(logForm.weight_used),
-        weight_unit: logForm.weight_unit || 'kg',
-        body_weight: logForm.body_weight !== '' && logForm.body_weight !== null && logForm.body_weight !== undefined ? Number(logForm.body_weight) : undefined,
-        body_height: logForm.body_height !== '' && logForm.body_height !== null && logForm.body_height !== undefined ? Number(logForm.body_height) : undefined,
-        rpe: logForm.rpe !== '' && logForm.rpe !== null && logForm.rpe !== undefined ? Number(logForm.rpe) : null,
-        notes: logForm.notes || null,
-      };
-
-      const res = await apiClient.logWorkoutSet(payload);
-      showToast(`Logged set for "${payload.exercise_name}" (${payload.weight_used} kg × ${payload.reps_completed} reps)!`);
-      if (res?.data) {
-        setRecentLogs((prev) => [res.data, ...prev.slice(0, 4)]);
-      }
-      setLoggingExercise(null);
-    } catch (err) {
-      showToast(err.message || 'Failed to log exercise set', 'error');
-    } finally {
-      setIsSubmittingLog(false);
-    }
-  };
 
   if (isLoading) {
     return <MemberDashboardSkeleton />;
@@ -461,32 +418,6 @@ export default function MemberDashboard({ onNavigate }) {
 
   return (
     <div className="member-portal-wrapper">
-      {/* Toast Notification */}
-      {toast && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 24,
-            right: 24,
-            zIndex: 100000,
-            background: toast.type === 'error' ? '#ef4444' : '#10b981',
-            color: '#ffffff',
-            padding: '12px 20px',
-            borderRadius: 10,
-            boxShadow: '0 10px 25px rgba(0,0,0,0.2)',
-            fontWeight: 700,
-            fontSize: 13,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            animation: 'memberFadeIn 0.2s ease-out',
-          }}
-        >
-          {toast.type === 'error' ? <Icons.X size={16} /> : <Icons.CheckCircle size={16} />}
-          <span>{toast.msg}</span>
-        </div>
-      )}
-
       {/* ─── Top Action Row: Quick Buttons ─────────────────────────────── */}
       <section className="clean-dash-header-row" style={{ justifyContent: 'flex-end', marginBottom: 12 }}>
         <div className="clean-dash-actions">
@@ -583,7 +514,7 @@ export default function MemberDashboard({ onNavigate }) {
       <section className="member-content-grid">
         {/* LEFT COLUMN: Today's Routine & Set Logging */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Today's Training Routine Panel */}
+          {/* My Workout Plan Panel */}
           <div className="member-panel">
             <div className="member-panel-header">
               <div className="member-panel-title-wrap">
@@ -591,7 +522,7 @@ export default function MemberDashboard({ onNavigate }) {
                   <Icons.Dumbbell size={16} />
                 </div>
                 <div>
-                  <h3>Today's Workout Program</h3>
+                  <h3>My Workout Plan</h3>
                   <span>{activeRoutine?.title || 'Personalized Athlete Training'}</span>
                 </div>
               </div>
@@ -609,104 +540,168 @@ export default function MemberDashboard({ onNavigate }) {
               )}
             </div>
 
-            {/* Day Selector Strip */}
-            <div className="member-day-strip">
-              {routineDays.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  className={`member-day-pill ${selectedDay === d ? 'active' : ''}`}
-                  onClick={() => setSelectedDay(d)}
-                >
-                  Day {d} Session
-                </button>
-              ))}
-            </div>
+            {activeRoutine ? (
+              <>
+                {/* Styled Program Overview Banner */}
+                <div className="member-workout-hero">
+                  <div className="member-workout-badges">
+                    <span className="member-workout-goal-pill">
+                      🎯 {activeRoutine.goal || 'Strength & Conditioning'}
+                    </span>
+                    <span className={`member-workout-diff-pill ${(activeRoutine.difficulty_level || 'intermediate').toLowerCase()}`}>
+                      {activeRoutine.difficulty_level || 'Intermediate'}
+                    </span>
+                    <span className="member-workout-origin-pill">
+                      <Icons.CheckCircle size={11} />
+                      <span>{hasAssignedTrainer ? 'Coach-Assigned' : 'Self-Guided'}</span>
+                    </span>
+                  </div>
 
-            {/* Exercise Movements in Selected Day */}
-            {activeDayExercises.length === 0 ? (
-              <div style={{ padding: '36px 16px', textAlign: 'center', color: 'var(--gym-text-muted, #64748b)', background: 'var(--gym-surface-subtle, #f8fafc)', borderRadius: 12, border: '1.5px dashed var(--gym-border, #e2e8f0)' }}>
-                <Icons.Dumbbell size={28} color="#94a3b8" />
-                <div style={{ fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)', marginTop: 8, fontSize: 14 }}>
-                  Rest Day or Routine in Preparation
+                  <h4 className="member-workout-title">{activeRoutine.title}</h4>
+                  {activeRoutine.description && (
+                    <p className="member-workout-desc">{activeRoutine.description}</p>
+                  )}
+
+                  <div className="member-workout-meta-grid">
+                    <div className="member-workout-meta-item">
+                      <span className="member-workout-meta-label">Duration</span>
+                      <span className="member-workout-meta-value">
+                        {activeRoutine.duration_weeks || 4} Weeks
+                      </span>
+                    </div>
+                    <div className="member-workout-meta-item">
+                      <span className="member-workout-meta-label">Weekly Split</span>
+                      <span className="member-workout-meta-value">
+                        {activeRoutine.days_per_week || routineDays.length} Days / Wk
+                      </span>
+                    </div>
+                    {assignedCoach?.name && (
+                      <div className="member-workout-meta-item">
+                        <span className="member-workout-meta-label">Coach</span>
+                        <span className="member-workout-meta-value">Coach {assignedCoach.name}</span>
+                      </div>
+                    )}
+                    {activeAssignment?.start_date && (
+                      <div className="member-workout-meta-item">
+                        <span className="member-workout-meta-label">Timeline</span>
+                        <span className="member-workout-meta-value">
+                          {formatDisplayDate(activeAssignment.start_date)}
+                          {activeAssignment.end_date ? ` → ${formatDisplayDate(activeAssignment.end_date)}` : ''}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {activeAssignment?.custom_notes && (
+                    <div className="member-workout-coach-note">
+                      <strong>Coach Instructions:</strong>
+                      <span>"{activeAssignment.custom_notes}"</span>
+                    </div>
+                  )}
                 </div>
-                <p style={{ margin: '4px 0 14px', fontSize: 12.5 }}>
-                  No specific exercises scheduled for Day {selectedDay}. Enjoy your recovery or consult with your coach.
+
+                {/* Day Selector Strip */}
+                <div className="member-workout-day-strip">
+                  {routineDays.map((d) => {
+                    const allEx = activeRoutine.plan_exercises || activeRoutine.planExercises || [];
+                    const dayCount = allEx.filter((ex) => Number(ex.day_number || 1) === Number(d)).length;
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        className={`member-workout-day-pill ${selectedDay === d ? 'active' : ''}`}
+                        onClick={() => setSelectedDay(d)}
+                      >
+                        <span>Day {d}</span>
+                        <span className="member-workout-day-count">{dayCount}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Exercise Movements in Selected Day */}
+                {activeDayExercises.length === 0 ? (
+                  <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--gym-text-muted, #64748b)', background: 'var(--gym-surface-subtle, #f8fafc)', borderRadius: 12, border: '1.5px dashed var(--gym-border, #e2e8f0)' }}>
+                    <Icons.Dumbbell size={26} color="#94a3b8" />
+                    <div style={{ fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)', marginTop: 8, fontSize: 14 }}>
+                      Active Rest & Recovery Day
+                    </div>
+                    <p style={{ margin: '4px 0 0', fontSize: 12.5 }}>
+                      No exercises scheduled for Day {selectedDay}. Focus on hydration, mobility, and recovery.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="member-workout-ex-list">
+                    {activeDayExercises.map((ex, idx) => (
+                      <div key={ex.id || idx} className="member-workout-ex-card">
+                        <div className="member-workout-ex-main">
+                          <span className="member-workout-seq">#{idx + 1}</span>
+                          <div>
+                            <div className="member-workout-ex-title-row">
+                              <span className="member-workout-ex-name">
+                                {ex.exercise_name || ex.exercise?.name || 'Movement'}
+                              </span>
+                              <span className="member-workout-muscle">
+                                {ex.muscle_group || ex.exercise?.muscle_group || 'General'}
+                              </span>
+                              {(ex.equipment_needed || ex.exercise?.equipment_needed) &&
+                                (ex.equipment_needed || ex.exercise?.equipment_needed) !== 'None' && (
+                                  <span className="member-workout-equipment">
+                                    ({ex.equipment_needed || ex.exercise?.equipment_needed})
+                                  </span>
+                                )}
+                            </div>
+                            {ex.notes && (
+                              <div className="member-workout-ex-cue">
+                                Coach cue: {ex.notes}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="member-workout-metrics">
+                          <span className="member-workout-metric-pill">
+                            📊 {ex.sets || 3} Sets
+                          </span>
+                          <span className="member-workout-metric-pill">
+                            🔁 {ex.reps_min || 8}
+                            {ex.reps_max && ex.reps_max !== ex.reps_min ? `–${ex.reps_max}` : ''} Reps
+                          </span>
+                          <span className="member-workout-metric-pill">
+                            ⏱️ {ex.rest_seconds || 60}s Rest
+                          </span>
+                          {ex.target_weight && (
+                            <span className="member-workout-metric-pill target">
+                              🎯 {ex.target_weight} kg
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div style={{ padding: '36px 18px', textAlign: 'center', color: 'var(--gym-text-muted, #64748b)', background: 'var(--gym-surface-subtle, #f8fafc)', borderRadius: 12, border: '1.5px dashed var(--gym-border, #e2e8f0)' }}>
+                <Icons.Dumbbell size={28} color="#94a3b8" />
+                <div style={{ fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)', marginTop: 10, fontSize: 14.5 }}>
+                  {hasAssignedTrainer ? 'Workout Program in Preparation' : 'No Active Workout Plan Yet'}
+                </div>
+                <p style={{ margin: '6px auto 14px', maxWidth: 420, fontSize: 12.5, lineHeight: 1.5 }}>
+                  {hasAssignedTrainer
+                    ? `Coach ${assignedCoach?.name || 'your personal trainer'} is preparing your personalized training split. It will appear here as soon as it is assigned.`
+                    : 'Create your own custom training split or activate a featured gym program from the Workouts tab.'}
                 </p>
                 {onNavigate && (
                   <button
                     type="button"
                     className="member-btn-primary"
                     onClick={() => onNavigate('workouts')}
-                    style={{ fontSize: 12, padding: '7px 14px' }}
+                    style={{ fontSize: 12, padding: '8px 16px' }}
                   >
-                    <span>View Weekly Program</span>
+                    <span>{hasAssignedTrainer ? 'View Workout Portal' : 'Choose a Workout Plan'}</span>
                   </button>
                 )}
-              </div>
-            ) : (
-              <div>
-                {activeDayExercises.map((ex, idx) => (
-                  <div key={ex.id || idx} className="member-exercise-card">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <span className="member-seq-badge">#{idx + 1}</span>
-                      <div>
-                        <strong style={{ fontSize: 13.5, color: 'var(--gym-text-primary, #0f172a)' }}>
-                          {ex.exercise_name || ex.exercise?.name || 'Movement'}
-                        </strong>
-                        <div style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #64748b)', display: 'flex', alignItems: 'center', gap: 6, marginTop: 3 }}>
-                          <span style={{ color: '#ff7a00', fontWeight: 600 }}>{ex.muscle_group || ex.exercise?.muscle_group || 'General'}</span>
-                          <span>•</span>
-                          <span>{ex.sets || 3} sets × {ex.reps_min || 8}–{ex.reps_max || 12} reps</span>
-                          {ex.target_weight && (
-                            <>
-                              <span>•</span>
-                              <strong style={{ color: '#10b981' }}>{ex.target_weight} kg</strong>
-                            </>
-                          )}
-                        </div>
-                        {ex.notes && (
-                          <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #94a3b8)', marginTop: 2, fontStyle: 'italic' }}>
-                            Coach cue: {ex.notes}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-xs"
-                      onClick={() => {
-                        setLoggingExercise(ex);
-                        setLogForm({
-                          set_number: 1,
-                          reps_completed: ex.reps_min || 10,
-                          weight_used: ex.target_weight || 50,
-                          weight_unit: 'kg',
-                          body_weight: user?.current_weight || user?.member_profile?.current_weight || '',
-                          body_height: user?.current_height || user?.member_profile?.current_height || '',
-                          rpe: 8,
-                          notes: '',
-                        });
-                      }}
-                      style={{
-                        borderColor: '#ff7a00',
-                        color: '#ff7a00',
-                        fontWeight: 700,
-                        fontSize: 11.5,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        padding: '6px 12px',
-                        whiteSpace: 'nowrap',
-                      }}
-                      title="Log completed set for this movement"
-                    >
-                      <Icons.Plus size={12} />
-                      <span>Log Set</span>
-                    </button>
-                  </div>
-                ))}
               </div>
             )}
           </div>
@@ -739,7 +734,9 @@ export default function MemberDashboard({ onNavigate }) {
 
             {recentLogs.length === 0 ? (
               <div style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--gym-text-muted, #94a3b8)', fontSize: 12.5 }}>
-                No working sets logged yet. Complete today's workout above and click "Log Set" to build your training history!
+                {hasAssignedTrainer
+                  ? 'No working sets recorded yet. Sets logged by your coach will appear here.'
+                  : 'No working sets logged yet. Record your sets inside My Progress to build your training history.'}
               </div>
             ) : (
               <div style={{ overflowX: 'auto' }}>
@@ -1035,246 +1032,6 @@ export default function MemberDashboard({ onNavigate }) {
                 Close Pass
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* ─── MODAL: Quick Log Exercise Set ───────────────────────────────── */}
-      {loggingExercise && (
-        <div
-          className="gym-modal-backdrop"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 23, 42, 0.75)',
-            backdropFilter: 'blur(6px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 100000,
-            padding: 16,
-          }}
-          onClick={() => setLoggingExercise(null)}
-        >
-          <div
-            className="gym-modal-card"
-            style={{
-              width: '100%',
-              maxWidth: 440,
-              background: 'var(--gym-surface, #ffffff)',
-              borderRadius: 16,
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-              border: '1px solid var(--gym-border, #e2e8f0)',
-              overflow: 'hidden',
-              animation: 'memberFadeIn 0.2s ease-out',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '16px 20px',
-                borderBottom: '1px solid var(--gym-border, #e2e8f0)',
-                background: 'var(--gym-surface-subtle, #f8fafc)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(255, 122, 0, 0.12)', color: '#ff7a00', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Icons.Dumbbell size={16} />
-                </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
-                    Log Set: {loggingExercise.exercise_name || loggingExercise.name}
-                  </h3>
-                  <div style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #64748b)', marginTop: 2 }}>
-                    Day {selectedDay} Workout Session
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLoggingExercise(null)}
-                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4 }}
-              >
-                <Icons.X size={18} />
-              </button>
-            </div>
-
-            {/* Modal Form */}
-            <form noValidate onSubmit={handleLogSetSubmit} style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4, color: 'var(--gym-text-muted, #64748b)' }}>
-                    Set Number
-                  </label>
-                  <input
-                    type="number"
-                    step="1"
-                    className="filter-input-search"
-                    style={{
-                      width: '100%',
-                      height: 36,
-                      borderRadius: 8,
-                      fontSize: 13,
-                      ...(modalFieldErrors.set_number ? { borderColor: '#ef4444' } : {}),
-                    }}
-                    value={logForm.set_number}
-                    onChange={(e) => setLogForm({ ...logForm, set_number: e.target.value })}
-                  />
-                  <FieldError error={modalFieldErrors.set_number} />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4, color: 'var(--gym-text-muted, #64748b)' }}>
-                    Reps Done
-                  </label>
-                  <input
-                    type="number"
-                    step="1"
-                    className="filter-input-search"
-                    style={{
-                      width: '100%',
-                      height: 36,
-                      borderRadius: 8,
-                      fontSize: 13,
-                      ...(modalFieldErrors.reps_completed ? { borderColor: '#ef4444' } : {}),
-                    }}
-                    value={logForm.reps_completed}
-                    onChange={(e) => setLogForm({ ...logForm, reps_completed: e.target.value })}
-                  />
-                  <FieldError error={modalFieldErrors.reps_completed} />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4, color: 'var(--gym-text-muted, #64748b)' }}>
-                    Load (kg)
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    className="filter-input-search"
-                    style={{
-                      width: '100%',
-                      height: 36,
-                      borderRadius: 8,
-                      fontSize: 13,
-                      ...(modalFieldErrors.weight_used ? { borderColor: '#ef4444' } : {}),
-                    }}
-                    value={logForm.weight_used}
-                    onChange={(e) => setLogForm({ ...logForm, weight_used: e.target.value })}
-                  />
-                  <FieldError error={modalFieldErrors.weight_used} />
-                </div>
-              </div>
-
-              {/* Body Measurements */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4, color: 'var(--gym-text-muted, #64748b)' }}>
-                    Body Weight (kg)
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    className="filter-input-search"
-                    style={{
-                      width: '100%',
-                      height: 36,
-                      borderRadius: 8,
-                      fontSize: 13,
-                      ...(logForm.body_weight !== '' && logForm.body_weight !== undefined && Number(logForm.body_weight) < 0 ? { borderColor: '#ef4444' } : {}),
-                    }}
-                    placeholder="e.g. 72.5"
-                    value={logForm.body_weight || ''}
-                    onChange={(e) => setLogForm({ ...logForm, body_weight: e.target.value })}
-                  />
-                  {logForm.body_weight !== '' && logForm.body_weight !== undefined && Number(logForm.body_weight) < 0 && (
-                    <FieldError error="Body weight must not be less than 0." />
-                  )}
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4, color: 'var(--gym-text-muted, #64748b)' }}>
-                    Body Height (cm)
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    className="filter-input-search"
-                    style={{
-                      width: '100%',
-                      height: 36,
-                      borderRadius: 8,
-                      fontSize: 13,
-                      ...(logForm.body_height !== '' && logForm.body_height !== undefined && Number(logForm.body_height) < 0 ? { borderColor: '#ef4444' } : {}),
-                    }}
-                    placeholder="e.g. 178"
-                    value={logForm.body_height || ''}
-                    onChange={(e) => setLogForm({ ...logForm, body_height: e.target.value })}
-                  />
-                  {logForm.body_height !== '' && logForm.body_height !== undefined && Number(logForm.body_height) < 0 && (
-                    <FieldError error="Body height must not be less than 0." />
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4, color: 'var(--gym-text-muted, #64748b)' }}>
-                  Effort Rating (RPE 1-10)
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  className="filter-input-search"
-                  style={{
-                    width: '100%',
-                    height: 36,
-                    borderRadius: 8,
-                    fontSize: 13,
-                    ...(modalFieldErrors.rpe ? { borderColor: '#ef4444' } : {}),
-                  }}
-                  value={logForm.rpe}
-                  onChange={(e) => setLogForm({ ...logForm, rpe: e.target.value })}
-                  placeholder="8 (2 reps in reserve)"
-                />
-                <FieldError error={modalFieldErrors.rpe} />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4, color: 'var(--gym-text-muted, #64748b)' }}>
-                  Personal Notes / Feelings
-                </label>
-                <textarea
-                  className="filter-input-search"
-                  rows="2"
-                  style={{ width: '100%', borderRadius: 8, fontSize: 12.5, padding: '8px 10px', resize: 'none' }}
-                  value={logForm.notes}
-                  onChange={(e) => setLogForm({ ...logForm, notes: e.target.value })}
-                  placeholder="Felt smooth, clean lockouts..."
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setLoggingExercise(null)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="member-btn-primary"
-                  disabled={isSubmittingLog}
-                  style={{ fontSize: 12.5, padding: '7px 16px' }}
-                >
-                  <Icons.CheckCircle size={14} />
-                  <span>{isSubmittingLog ? 'Saving...' : 'Save to Progress'}</span>
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}
