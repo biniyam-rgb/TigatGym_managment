@@ -90,7 +90,7 @@ const MailCheckIcon = () => (
   </svg>
 );
 
-export default function LoginForm({ onSuccess }) {
+export default function LoginForm({ onSuccess, onBackToHome }) {
   const { login } = useAuth();
   const [email, setEmail] = useState('receptionist@tigatgym.com');
   const [password, setPassword] = useState('Password123!');
@@ -160,15 +160,40 @@ export default function LoginForm({ onSuccess }) {
 
         
 
-        {/* Top-Left Brand Logo & Name */}
-        <div className="gymcore-split-brand-header">
-          <div className="gymcore-split-brand-badge">
-            <DumbbellBadgeIcon />
+        {/* Top-Left Brand Logo & Name + Optional Return to Landing Page */}
+        <div className="gymcore-split-brand-header" style={{ justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div className="gymcore-split-brand-badge">
+              <DumbbellBadgeIcon />
+            </div>
+            <div className="gymcore-split-brand-text">
+              <span className="brand-white">TIGAT</span>
+              <span className="brand-orange">GYM</span>
+            </div>
           </div>
-          <div className="gymcore-split-brand-text">
-            <span className="brand-white">TIGAT</span>
-            <span className="brand-orange">GYM</span>
-          </div>
+
+          {onBackToHome && (
+            <button
+              type="button"
+              onClick={onBackToHome}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '8px 14px',
+                borderRadius: 9999,
+                border: '1px solid rgba(255, 255, 255, 0.2)',
+                background: 'rgba(13, 15, 20, 0.72)',
+                backdropFilter: 'blur(8px)',
+                color: '#f8fafc',
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <span>← Back to Website</span>
+            </button>
+          )}
         </div>
 
         {/* Hero Motivational Headline & Description */}

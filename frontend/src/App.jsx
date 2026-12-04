@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
+import LandingPage from './components/LandingPage';
 import LoginForm from './components/LoginForm';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
@@ -52,6 +53,12 @@ function ViewLoadingSkeleton() {
 function GymCoreApp() {
   const { isAuthenticated, isLoading, primaryRole, user, hasRole } = useAuth();
   const [activeView, setActiveView] = useState('dashboard'); // Default to Overview Dashboard matching Image 1
+  const [publicView, setPublicView] = useState(() => {
+    if (window.location.pathname === '/login' || window.location.hash === '#login') {
+      return 'login';
+    }
+    return 'landing';
+  });
   const [navParams, setNavParams] = useState(null);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [chapaVerificationRef, setChapaVerificationRef] = useState(null);
@@ -120,10 +127,11 @@ function GymCoreApp() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    document.body.className = `theme-${theme}`;
+    const effectiveTheme = isAuthenticated ? theme : 'dark';
+    document.documentElement.setAttribute('data-theme', effectiveTheme);
+    document.body.className = `theme-${effectiveTheme}`;
     localStorage.setItem('gymcore_theme', theme);
-  }, [theme]);
+  }, [theme, isAuthenticated]);
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
@@ -133,6 +141,19 @@ function GymCoreApp() {
   const [refreshKey, setRefreshKey] = useState(0);
   const handleRefresh = useCallback(() => {
     setRefreshKey((k) => k + 1);
+  }, []);
+
+  const openMemberLogin = useCallback(() => {
+    setPublicView('login');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const openLandingHome = useCallback(() => {
+    setPublicView('landing');
+    if (window.location.hash === '#login') {
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   if (isLoading) {
@@ -150,7 +171,10 @@ function GymCoreApp() {
   }
 
   if (!isAuthenticated) {
-    return <LoginForm theme={theme} onToggleTheme={toggleTheme} />;
+    if (publicView === 'login') {
+      return <LoginForm theme={theme} onToggleTheme={toggleTheme} onBackToHome={openLandingHome} />;
+    }
+    return <LandingPage onMemberLogin={openMemberLogin} />;
   }
 
   // Titles mapping based on active view (clean SaaS header titles with no dense text)
