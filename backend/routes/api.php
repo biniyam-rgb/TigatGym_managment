@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\MemberController;
 use App\Http\Controllers\Api\MembershipDocumentDeliveryController;
 use App\Http\Controllers\Api\MembershipPlanController;
 use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\PublicLandingController;
 use App\Http\Controllers\Api\ReceptionDashboardController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SubscriptionController;
@@ -34,6 +35,9 @@ Route::get('/status', function () {
         'timestamp' => now()->toIso8601String(),
     ]);
 });
+
+// Public Landing Page Showcase Data (Read-only, non-sensitive public data only)
+Route::get('/public/landing', [PublicLandingController::class, 'index'])->middleware('throttle:120,1');
 
 // Authentication Lifecycle Routes (Rate-limited)
 Route::prefix('auth')->group(function () {
