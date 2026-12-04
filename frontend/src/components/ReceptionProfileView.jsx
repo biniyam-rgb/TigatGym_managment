@@ -135,6 +135,17 @@ const Icons = {
   ),
 };
 
+const PRESET_AVATARS = [
+  { id: 'tiger-pro', label: 'Tigat Tiger', path: '/avatars/tiger-pro.svg' },
+  { id: 'athlete-male', label: 'Strength Athlete', path: '/avatars/athlete-male.svg' },
+  { id: 'athlete-female', label: 'Fitness Athlete', path: '/avatars/athlete-female.svg' },
+  { id: 'coach-pro', label: 'Pro Coach', path: '/avatars/coach-pro.svg' },
+  { id: 'lifter-iron', label: 'Iron Lifter', path: '/avatars/lifter-iron.svg' },
+  { id: 'zen-flow', label: 'Mobility & Zen', path: '/avatars/zen-flow.svg' },
+  { id: 'sprint-flash', label: 'HIIT Sprinter', path: '/avatars/sprint-flash.svg' },
+  { id: 'champ-crown', label: 'VIP Champion', path: '/avatars/champ-crown.svg' },
+];
+
 export default function ReceptionProfileView({ onOpenPasswordModal, onNavigate }) {
   const { user, primaryRole, logout, updateProfile } = useAuth();
   const fileInputRef = useRef(null);
@@ -233,6 +244,41 @@ export default function ReceptionProfileView({ onOpenPasswordModal, onNavigate }
     : isTrainer ? (user?.trainer_profile?.trainer_code || `#TRN-${String(user?.id || 1).padStart(3, '0')}`)
     : `#USR-${String(user?.id || 1).padStart(4, '0')}`);
 
+  const isPresetAvatarSelected = (presetPath) =>
+    Boolean(previewAvatar && (previewAvatar === presetPath || previewAvatar.endsWith(presetPath)));
+
+  // Shared helper to persist uploaded photo, preset avatar, or removal
+  const saveProfileAvatarUpdate = async (applyAvatarFields, optimisticPreview, successText) => {
+    const previousAvatar = previewAvatar;
+    setPreviewAvatar(optimisticPreview);
+    setIsSavingPhoto(true);
+    setStatusMessage({ type: 'success', text: 'Saving avatar...' });
+
+    try {
+      const payload = new FormData();
+      applyAvatarFields(payload);
+      payload.append('name', user?.name || formData.name);
+      payload.append('email', user?.email || formData.email);
+      if (user?.phone) payload.append('phone', user.phone);
+
+      const res = await updateProfile(payload);
+      if (res?.user) {
+        window.dispatchEvent(new CustomEvent('gymcore:trainer-updated', {
+          detail: { trainer: res.user },
+        }));
+      }
+      setStatusMessage({ type: 'success', text: successText });
+      return true;
+    } catch (err) {
+      console.error('Avatar update failed:', err);
+      setPreviewAvatar(previousAvatar);
+      setStatusMessage({ type: 'error', text: err.message || 'Failed to save avatar.' });
+      return false;
+    } finally {
+      setIsSavingPhoto(false);
+    }
+  };
+
   // Handle Photo Picker Selection with automatic instant save
   const handlePhotoSelect = async (e) => {
     const file = e.target.files?.[0];
@@ -252,64 +298,51 @@ export default function ReceptionProfileView({ onOpenPasswordModal, onNavigate }
     setIsRemovingAvatar(false);
     setFormErrors((prev) => ({ ...prev, avatar: null }));
 
-    // 1. Show immediate preview locally
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setPreviewAvatar(event.target.result);
-    };
-    reader.readAsDataURL(file);
+    const previewDataUrl = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (event) => resolve(event.target?.result || null);
+      reader.readAsDataURL(file);
+    });
 
-    // 2. Automatically save immediately to the backend
-    setIsSavingPhoto(true);
-    setStatusMessage({ type: 'success', text: 'Saving photo...' });
-    try {
-      const payload = new FormData();
-      payload.append('avatar', file);
-      payload.append('name', user?.name || formData.name);
-      payload.append('email', user?.email || formData.email);
-      if (user?.phone) payload.append('phone', user.phone);
-
-      const res = await updateProfile(payload);
-      if (res?.user) {
-        window.dispatchEvent(new CustomEvent('gymcore:trainer-updated', {
-          detail: { trainer: res.user }
-        }));
-      }
-      setStatusMessage({ type: 'success', text: '✓ Profile photo automatically saved and updated!' });
+    const saved = await saveProfileAvatarUpdate(
+      (payload) => payload.append('avatar', file),
+      previewDataUrl || previewAvatar,
+      '✓ Profile photo automatically saved and updated!'
+    );
+    if (saved) {
       setSelectedFile(null);
-    } catch (err) {
-      console.error('Auto-save photo failed:', err);
-      setStatusMessage({ type: 'error', text: err.message || 'Failed to save photo. Please try clicking Save Photo.' });
-    } finally {
-      setIsSavingPhoto(false);
     }
   };
 
-  const handleRemovePhoto = async () => {
-    setIsSavingPhoto(true);
-    try {
-      const payload = new FormData();
-      payload.append('remove_avatar', '1');
-      payload.append('name', user?.name || formData.name);
-      payload.append('email', user?.email || formData.email);
-      if (user?.phone) payload.append('phone', user.phone);
+  // Handle Preset Avatar Selection with instant save
+  const handleSelectPresetAvatar = async (preset) => {
+    if (isSavingPhoto || isPresetAvatarSelected(preset.path)) return;
 
-      const res = await updateProfile(payload);
-      if (res?.user) {
-        window.dispatchEvent(new CustomEvent('gymcore:trainer-updated', {
-          detail: { trainer: res.user }
-        }));
-      }
-      setSelectedFile(null);
-      setPreviewAvatar(null);
-      setIsRemovingAvatar(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      setStatusMessage({ type: 'success', text: '✓ Profile photo removed successfully.' });
-    } catch (err) {
-      setStatusMessage({ type: 'error', text: err.message || 'Failed to remove photo.' });
-    } finally {
-      setIsSavingPhoto(false);
-    }
+    setSelectedFile(null);
+    setIsRemovingAvatar(false);
+    setFormErrors((prev) => ({ ...prev, avatar: null }));
+    if (fileInputRef.current) fileInputRef.current.value = '';
+
+    await saveProfileAvatarUpdate(
+      (payload) => payload.append('avatar', preset.path),
+      preset.path,
+      `✓ Avatar updated to "${preset.label}"!`
+    );
+  };
+
+  const handleRemovePhoto = async () => {
+    if (isSavingPhoto) return;
+
+    setSelectedFile(null);
+    setIsRemovingAvatar(false);
+    setFormErrors((prev) => ({ ...prev, avatar: null }));
+    if (fileInputRef.current) fileInputRef.current.value = '';
+
+    await saveProfileAvatarUpdate(
+      (payload) => payload.append('remove_avatar', '1'),
+      null,
+      '✓ Profile avatar removed successfully.'
+    );
   };
 
   const handleCancelEdit = () => {
@@ -413,11 +446,7 @@ export default function ReceptionProfileView({ onOpenPasswordModal, onNavigate }
       {/* Profile Overview Card with Photo Upload */}
       <div className="reception-profile-overview-card">
         <div className="reception-profile-identity">
-          <div
-            className="profile-avatar-wrapper"
-            onClick={() => fileInputRef.current?.click()}
-            title="Click to upload profile photo"
-          >
+          <div className="profile-avatar-wrapper">
             {previewAvatar ? (
               <img
                 src={previewAvatar}
@@ -429,9 +458,6 @@ export default function ReceptionProfileView({ onOpenPasswordModal, onNavigate }
                 {initials}
               </div>
             )}
-            <div className="profile-avatar-upload-overlay" title="Upload new photo">
-              <Icons.Camera size={14} />
-            </div>
           </div>
 
           <div className="reception-profile-meta">
@@ -483,8 +509,38 @@ export default function ReceptionProfileView({ onOpenPasswordModal, onNavigate }
             {/* Clear auto-save indicator */}
             <div style={{ fontSize: 11, color: '#16a34a', display: 'flex', alignItems: 'center', gap: 4, marginTop: 4, fontWeight: 600 }}>
               <Icons.CheckCircle size={12} color="#16a34a" />
-              <span>Photos are automatically saved to your profile upon selection.</span>
+              <span>Photos & selected avatars are automatically saved to your profile.</span>
             </div>
+
+            {/* Preset Avatar Selectivity */}
+            <div className="profile-avatar-presets-section">
+              <span className="profile-avatar-presets-label">Or choose an avatar:</span>
+              <div className="profile-avatar-presets-grid" role="group" aria-label="Preset avatar options">
+                {PRESET_AVATARS.map((preset) => {
+                  const active = isPresetAvatarSelected(preset.path);
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`profile-preset-avatar-btn ${active ? 'active' : ''}`}
+                      onClick={() => handleSelectPresetAvatar(preset)}
+                      disabled={isSavingPhoto}
+                      title={`${preset.label}${active ? ' (Selected)' : ''}`}
+                      aria-label={`Select ${preset.label} avatar`}
+                      aria-pressed={active}
+                    >
+                      <img src={preset.path} alt={preset.label} />
+                      {active && (
+                        <span className="profile-preset-check" aria-hidden="true">
+                          ✓
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {formErrors.avatar && (
               <div className="profile-field-error" style={{ marginTop: 4 }}>
                 {formErrors.avatar}

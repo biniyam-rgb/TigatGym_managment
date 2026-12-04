@@ -15746,11 +15746,12 @@ body.theme-dark .notif-role-badge.admin,
    10. RECEPTION PROFILE VIEW - COMPREHENSIVE DARK & LIGHT MODE
    ========================================================================== */
 .reception-profile-page {
-  max-width: 900px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
 }
 
 .reception-profile-overview-card {
@@ -15859,7 +15860,6 @@ body.theme-dark .notif-role-badge.admin,
 .profile-avatar-wrapper {
   position: relative;
   display: inline-block;
-  cursor: pointer;
 }
 
 .profile-avatar-img {
@@ -15870,29 +15870,6 @@ body.theme-dark .notif-role-badge.admin,
   border: 3px solid #ff7a00;
   box-shadow: 0 4px 14px rgba(255, 122, 0, 0.35);
   display: block;
-}
-
-.profile-avatar-upload-overlay {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  background: #0f172a;
-  color: #ffffff;
-  border: 2px solid #ffffff;
-  border-radius: 50%;
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  transition: all 0.15s ease;
-}
-
-.profile-avatar-upload-overlay:hover {
-  background: #ff7a00;
-  transform: scale(1.1);
 }
 
 .profile-avatar-actions {
@@ -15930,6 +15907,105 @@ body.theme-dark .notif-role-badge.admin,
 
 .profile-photo-btn.remove-btn:hover {
   background: #ffe4e6;
+}
+
+.profile-avatar-presets-section {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #e2e8f0;
+}
+
+.profile-avatar-presets-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.profile-avatar-presets-grid {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-preset-avatar-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #cbd5e1;
+  background: transparent;
+  cursor: pointer;
+  overflow: visible;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.profile-preset-avatar-btn img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: block;
+  object-fit: cover;
+}
+
+.profile-preset-avatar-btn:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.06);
+  border-color: #ff7a00;
+  box-shadow: 0 4px 10px rgba(255, 122, 0, 0.25);
+}
+
+.profile-preset-avatar-btn.active {
+  border-color: #ff7a00;
+  box-shadow: 0 0 0 2px rgba(255, 122, 0, 0.28);
+}
+
+.profile-preset-avatar-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.profile-preset-check {
+  position: absolute;
+  bottom: -3px;
+  right: -3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #ff7a00;
+  color: #ffffff;
+  border: 1.5px solid #ffffff;
+  font-size: 9px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+body.theme-dark .profile-avatar-presets-section,
+[data-theme="dark"] .profile-avatar-presets-section {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+body.theme-dark .profile-avatar-presets-label,
+[data-theme="dark"] .profile-avatar-presets-label {
+  color: #cbd5e1;
+}
+
+body.theme-dark .profile-preset-avatar-btn,
+[data-theme="dark"] .profile-preset-avatar-btn {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+body.theme-dark .profile-preset-avatar-btn.active,
+[data-theme="dark"] .profile-preset-avatar-btn.active {
+  border-color: #ff8a00;
 }
 
 .profile-edit-btn {
