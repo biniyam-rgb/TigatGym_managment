@@ -1,6 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/useAuth';
 import apiClient from '../services/api';
+import {
+  fetchMemberNotifications,
+  formatNotificationDate,
+  readDismissedNotifIds,
+  persistDismissedNotifIds,
+} from '../utils/memberNotifications';
 import './ReceptionNotificationsView.css';
 
 // Crisp Modern SVG Icons (100% Zero-Emoji Compliant)
@@ -71,6 +77,31 @@ const Icons = {
       <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
     </svg>
   ),
+  Dumbbell: ({ size = 18, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m6.5 6.5 11 11" />
+      <path d="m21 21-1-1" />
+      <path d="m3 3 1 1" />
+      <path d="m18 22 4-4" />
+      <path d="m2 6 4-4" />
+      <path d="m3 10 7-7" />
+      <path d="m14 21 7-7" />
+    </svg>
+  ),
+  Calendar: ({ size = 18, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+      <line x1="16" y1="2" x2="16" y2="6" />
+      <line x1="8" y1="2" x2="8" y2="6" />
+      <line x1="3" y1="10" x2="21" y2="10" />
+    </svg>
+  ),
+  CreditCard: ({ size = 18, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="5" width="20" height="14" rx="2" />
+      <line x1="2" y1="10" x2="22" y2="10" />
+    </svg>
+  ),
 };
 
 // Defensive conversion ensuring any non-array or object structure safely resolves to an Array
@@ -82,20 +113,21 @@ function safeArray(val) {
 }
 
 export default function ReceptionNotificationsView({ onNavigate }) {
-  const { primaryRole, hasRole } = useAuth();
+  const { user, primaryRole, hasRole } = useAuth();
   const isTrainer = primaryRole === 'trainer' || hasRole('trainer');
   const isMember = primaryRole === 'member' || (!isTrainer && hasRole('member') && !hasRole('admin') && !hasRole('owner') && !hasRole('receptionist'));
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [filter, setFilter] = useState('all'); // 'all' | 'expiring' | 'expired' | 'suspended' | 'reception_activity' | 'admin_activity'
+  const [filter, setFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [dismissedIds, setDismissedIds] = useState(() => {
-    try {
-      return new Set(JSON.parse(localStorage.getItem('tigat_dismissed_notifs') || '[]'));
-    } catch {
-      return new Set();
-    }
-  });
+  const [dismissedIds, setDismissedIds] = useState(() => readDismissedNotifIds(user?.id));
+
+  useEffect(() => {
+    const syncDismissed = () => setDismissedIds(readDismissedNotifIds(user?.id));
+    setTimeout(syncDismissed, 0);
+    window.addEventListener('gymcore:notifications-updated', syncDismissed);
+    return () => window.removeEventListener('gymcore:notifications-updated', syncDismissed);
+  }, [user?.id]);
 
   useEffect(() => {
     let ignore = false;
@@ -161,34 +193,9 @@ export default function ReceptionNotificationsView({ onNavigate }) {
     }
 
     if (isMember) {
-      apiClient.getWorkoutAssignments()
-        .then((res) => {
-          if (!ignore && res?.data) {
-            const assignments = Array.isArray(res.data) ? res.data : [];
-            const notifs = assignments.map((a) => ({
-              id: `wo_assign_${a.id}`,
-              title: 'New Workout Routine Assigned',
-              message: `Coach ${a.trainer?.name || 'Head Coach'} assigned "${a.plan?.title || 'Workout Routine'}" to your training portal.${a.custom_notes ? ` Coach Notes: "${a.custom_notes}"` : ''}`,
-              time: a.start_date || 'Active',
-              type: 'primary',
-              badge: 'Workout Routine',
-              actionText: 'Open Workout Routine',
-              actionView: 'workouts',
-            }));
-
-            if (notifs.length === 0) {
-              notifs.push({
-                id: 'mem_welcome',
-                title: 'Welcome to GymCore Training Portal',
-                message: 'Your personal workout routines and assigned coach plans will appear here once published by your trainer.',
-                time: 'Today',
-                type: 'info',
-                badge: 'Getting Started',
-                actionText: 'Browse Workouts',
-                actionView: 'workouts',
-              });
-            }
-
+      fetchMemberNotifications(user)
+        .then((notifs) => {
+          if (!ignore) {
             setData({
               activity_notifications: notifs,
               membership_alerts: [],
@@ -196,7 +203,7 @@ export default function ReceptionNotificationsView({ onNavigate }) {
           }
         })
         .catch((err) => {
-          console.error('Failed to load member workout assignments:', err);
+          console.error('Failed to load member notifications:', err);
         })
         .finally(() => {
           if (!ignore) setIsLoading(false);
@@ -222,7 +229,7 @@ export default function ReceptionNotificationsView({ onNavigate }) {
     return () => {
       ignore = true;
     };
-  }, [isTrainer, isMember]);
+  }, [isTrainer, isMember, user]);
 
   const defaultNotifications = useMemo(() => [
     {
@@ -274,12 +281,13 @@ export default function ReceptionNotificationsView({ onNavigate }) {
       title: act.title,
       message: act.message,
       type: act.type || 'reception_activity',
+      severity: act.severity || act.type || 'reception_activity',
       badge: act.badge || (act.type === 'admin_activity' ? 'Admin Action' : 'Front Desk'),
       actor_name: act.actor_name,
       actor_role: act.actor_role,
-      date: act.time || 'Recent',
-      actionText: act.view ? `Open ${act.view.charAt(0).toUpperCase() + act.view.slice(1)}` : 'View Details',
-      actionView: act.view || 'notifications',
+      date: formatNotificationDate(act.date || act.time || 'Recent'),
+      actionText: act.actionText || (act.view ? `Open ${act.view.charAt(0).toUpperCase() + act.view.slice(1)}` : 'View Details'),
+      actionView: act.actionView || act.view || 'notifications',
     }));
   }, [data]);
 
@@ -299,7 +307,7 @@ export default function ReceptionNotificationsView({ onNavigate }) {
           : `Plan expires in ${alert.days_remaining ?? 3} days.`,
       type: alert.type === 'suspended' ? 'suspended' : alert.type === 'expired' ? 'expired' : 'expiring',
       badge: alert.type === 'suspended' ? 'Account Hold' : alert.type === 'expired' ? 'Expired Plan' : 'Renewal Due',
-      date: alert.suspended_at || 'Recent',
+      date: formatNotificationDate(alert.suspended_at || 'Recent'),
       actionText: alert.type === 'suspended' ? 'Review Member' : 'Renew Subscription',
       actionView: alert.type === 'suspended' ? 'members' : 'memberships',
     }));
@@ -320,10 +328,12 @@ export default function ReceptionNotificationsView({ onNavigate }) {
   }, [data]);
 
   const allList = useMemo(() => {
-    return apiActivities.length > 0 || apiAlerts.length > 0 || apiSystemNotifs.length > 0
-      ? [...apiActivities, ...apiAlerts, ...apiSystemNotifs]
-      : defaultNotifications;
-  }, [apiActivities, apiAlerts, apiSystemNotifs, defaultNotifications]);
+    const liveItems = [...apiActivities, ...apiAlerts, ...apiSystemNotifs];
+    if (isMember || isTrainer) {
+      return liveItems;
+    }
+    return liveItems.length > 0 ? liveItems : defaultNotifications;
+  }, [apiActivities, apiAlerts, apiSystemNotifs, defaultNotifications, isMember, isTrainer]);
 
   const unreadList = useMemo(() => {
     return allList.filter((item) => !dismissedIds.has(item.id));
@@ -331,6 +341,15 @@ export default function ReceptionNotificationsView({ onNavigate }) {
 
   // Category counts
   const counts = useMemo(() => {
+    if (isMember) {
+      return {
+        all: unreadList.length,
+        workout: unreadList.filter((i) => i.type === 'workout').length,
+        membership: unreadList.filter((i) => i.type === 'membership').length,
+        classes: unreadList.filter((i) => i.type === 'classes').length,
+        payments: unreadList.filter((i) => i.type === 'payments').length,
+      };
+    }
     return {
       all: unreadList.length,
       expiring: unreadList.filter((i) => i.type === 'expiring').length,
@@ -339,7 +358,7 @@ export default function ReceptionNotificationsView({ onNavigate }) {
       reception_activity: unreadList.filter((i) => i.type === 'reception_activity').length,
       admin_activity: unreadList.filter((i) => i.type === 'admin_activity').length,
     };
-  }, [unreadList]);
+  }, [unreadList, isMember]);
 
   // Filtered and searched list
   const filteredList = useMemo(() => {
@@ -357,27 +376,58 @@ export default function ReceptionNotificationsView({ onNavigate }) {
   }, [unreadList, filter, searchQuery]);
 
   const handleDismiss = (id) => {
-    setDismissedIds((prev) => {
-      const next = new Set(prev).add(id);
-      localStorage.setItem('tigat_dismissed_notifs', JSON.stringify([...next]));
-      return next;
-    });
+    const next = persistDismissedNotifIds(user?.id, [...dismissedIds, id]);
+    setDismissedIds(next);
   };
 
   const handleDismissAll = () => {
-    const next = new Set([...dismissedIds, ...allList.map((i) => i.id)]);
-    localStorage.setItem('tigat_dismissed_notifs', JSON.stringify([...next]));
+    const next = persistDismissedNotifIds(user?.id, [...dismissedIds, ...allList.map((i) => i.id)]);
     setDismissedIds(next);
   };
+
+  const summaryChips = isMember
+    ? [
+        { dotClass: 'total', label: 'All Updates', value: counts.all },
+        { dotClass: 'primary', label: 'Workouts', value: counts.workout },
+        { dotClass: 'warning', label: 'Membership', value: counts.membership },
+        { dotClass: 'success', label: 'Classes & Payments', value: counts.classes + counts.payments },
+      ]
+    : [
+        { dotClass: 'total', label: 'Active Notices', value: counts.all },
+        { dotClass: 'warning', label: 'Expiring Passes', value: counts.expiring },
+        { dotClass: 'danger', label: 'Account Holds', value: counts.suspended },
+        { dotClass: 'primary', label: 'Desk Activities', value: counts.reception_activity + counts.admin_activity },
+      ];
+
+  const filterTabs = isMember
+    ? [
+        { key: 'all', label: 'All Updates', count: counts.all },
+        { key: 'workout', label: 'Workouts', count: counts.workout },
+        { key: 'membership', label: 'Membership', count: counts.membership },
+        { key: 'classes', label: 'Classes', count: counts.classes },
+        { key: 'payments', label: 'Payments', count: counts.payments },
+      ]
+    : [
+        { key: 'all', label: 'All Alerts', count: counts.all },
+        { key: 'expiring', label: 'Expiring', count: counts.expiring },
+        { key: 'expired', label: 'Expired', count: counts.expired },
+        { key: 'suspended', label: 'Suspended', count: counts.suspended },
+        { key: 'reception_activity', label: 'Front Desk', count: counts.reception_activity },
+        { key: 'admin_activity', label: 'Admin Audits', count: counts.admin_activity },
+      ];
 
   return (
     <div className="notif-center-wrapper">
       {/* ── Page Header Banner ── */}
       <div className="notif-header-banner">
         <div className="notif-header-title-box">
-          <h2 className="notif-page-title">Notification & Activity Center</h2>
+          <h2 className="notif-page-title">
+            {isMember ? 'My Notifications' : 'Notification & Activity Center'}
+          </h2>
           <p className="notif-page-desc">
-            Real-time front-desk notices, membership expirations, and administrative alerts.
+            {isMember
+              ? 'Personal updates for your workout plans, membership status, booked classes, and payments.'
+              : 'Real-time front-desk notices, membership expirations, and administrative alerts.'}
           </p>
         </div>
 
@@ -396,22 +446,12 @@ export default function ReceptionNotificationsView({ onNavigate }) {
 
       {/* ── Micro-KPI Summary Strip ── */}
       <div className="notif-summary-strip">
-        <div className="notif-summary-chip">
-          <span className="chip-dot total" />
-          <span>Active Notices: <strong>{counts.all}</strong></span>
-        </div>
-        <div className="notif-summary-chip">
-          <span className="chip-dot warning" />
-          <span>Expiring Passes: <strong>{counts.expiring}</strong></span>
-        </div>
-        <div className="notif-summary-chip">
-          <span className="chip-dot danger" />
-          <span>Account Holds: <strong>{counts.suspended}</strong></span>
-        </div>
-        <div className="notif-summary-chip">
-          <span className="chip-dot primary" />
-          <span>Desk Activities: <strong>{counts.reception_activity + counts.admin_activity}</strong></span>
-        </div>
+        {summaryChips.map((chip) => (
+          <div key={chip.label} className="notif-summary-chip">
+            <span className={`chip-dot ${chip.dotClass}`} />
+            <span>{chip.label}: <strong>{chip.value}</strong></span>
+          </div>
+        ))}
       </div>
 
       {/* ── Controls Toolbar: Search & Segment Filter Pills ── */}
@@ -436,7 +476,11 @@ export default function ReceptionNotificationsView({ onNavigate }) {
           <input
             type="text"
             className="notif-search-input"
-            placeholder="Search alerts by member, keyword, or note..."
+            placeholder={
+              isMember
+                ? 'Search workout plans, classes, membership, or receipts...'
+                : 'Search alerts by member, keyword, or note...'
+            }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -444,14 +488,7 @@ export default function ReceptionNotificationsView({ onNavigate }) {
 
         {/* Category Filter Pills */}
         <div className="notif-filter-pills">
-          {[
-            { key: 'all', label: 'All Alerts', count: counts.all },
-            { key: 'expiring', label: 'Expiring', count: counts.expiring },
-            { key: 'expired', label: 'Expired', count: counts.expired },
-            { key: 'suspended', label: 'Suspended', count: counts.suspended },
-            { key: 'reception_activity', label: 'Front Desk', count: counts.reception_activity },
-            { key: 'admin_activity', label: 'Admin Audits', count: counts.admin_activity },
-          ].map((tab) => (
+          {filterTabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
@@ -486,7 +523,7 @@ export default function ReceptionNotificationsView({ onNavigate }) {
         {isLoading ? (
           <div style={{ padding: 50, textAlign: 'center', color: '#94a3b8' }}>
             <div className="spinner" style={{ margin: '0 auto 10px' }} />
-            <div>Loading notification feed...</div>
+            <div>{isMember ? 'Loading your updates...' : 'Loading notification feed...'}</div>
           </div>
         ) : filteredList.length === 0 ? (
           <div className="notif-empty-card-modern">
@@ -494,10 +531,12 @@ export default function ReceptionNotificationsView({ onNavigate }) {
             <h3 style={{ fontSize: 16, fontWeight: 700, margin: '4px 0 2px', color: 'var(--gym-text-main, #0f172a)' }}>
               All Caught Up!
             </h3>
-            <p style={{ fontSize: 12.5, color: '#64748b', margin: 0, maxWidth: 400 }}>
+            <p style={{ fontSize: 12.5, color: '#64748b', margin: 0, maxWidth: 420 }}>
               {searchQuery || filter !== 'all'
-                ? 'No alerts match your current filter or search criteria.'
-                : 'There are no pending operational notices or urgent account holds.'}
+                ? 'No notifications match your current filter or search criteria.'
+                : isMember
+                  ? 'You have no unread updates right now. New workout programs, class reminders, and payment receipts will appear here.'
+                  : 'There are no pending operational notices or urgent account holds.'}
             </p>
             {(searchQuery || filter !== 'all') && (
               <button
@@ -515,26 +554,44 @@ export default function ReceptionNotificationsView({ onNavigate }) {
           </div>
         ) : (
           filteredList.map((item) => {
-            const isSuspended = item.type === 'suspended';
-            const isExpired = item.type === 'expired';
-            const isExpiring = item.type === 'expiring';
-            const isReceptionAct = item.type === 'reception_activity';
-            const isAdminAct = item.type === 'admin_activity';
+            const visualType =
+              item.severity === 'danger'
+                ? 'suspended'
+                : item.severity === 'warning'
+                  ? 'expiring'
+                  : item.type || 'general';
+            const isSuspended = visualType === 'suspended';
+            const isExpired = visualType === 'expired';
+            const isExpiring = visualType === 'expiring';
+            const isReceptionAct = visualType === 'reception_activity';
+            const isAdminAct = visualType === 'admin_activity';
+            const isWorkout = visualType === 'workout';
+            const isMembership = visualType === 'membership';
+            const isClasses = visualType === 'classes';
+            const isPayments = visualType === 'payments';
 
             return (
               <div
                 key={item.id}
-                className={`notif-item-card-modern ${item.type || 'general'}`}
+                className={`notif-item-card-modern ${visualType}`}
               >
                 {/* Left Column: Icon Bubble + Details */}
                 <div className="notif-card-main-col">
-                  <div className={`notif-icon-bubble ${item.type || 'general'}`}>
+                  <div className={`notif-icon-bubble ${visualType}`}>
                     {isSuspended ? (
                       <Icons.AlertTriangle size={18} color="#dc2626" />
                     ) : isExpired ? (
                       <Icons.AlertTriangle size={18} color="#ea580c" />
                     ) : isExpiring ? (
                       <Icons.Clock size={18} color="#d97706" />
+                    ) : isWorkout ? (
+                      <Icons.Dumbbell size={18} color="#ea580c" />
+                    ) : isMembership ? (
+                      <Icons.Shield size={18} color="#7c3aed" />
+                    ) : isClasses ? (
+                      <Icons.Calendar size={18} color="#2563eb" />
+                    ) : isPayments ? (
+                      <Icons.CreditCard size={18} color="#059669" />
                     ) : isReceptionAct ? (
                       <Icons.Bell size={18} color="#2563eb" />
                     ) : isAdminAct ? (
@@ -546,7 +603,7 @@ export default function ReceptionNotificationsView({ onNavigate }) {
 
                   <div className="notif-card-details">
                     <div className="notif-title-row">
-                      <span className={`notif-tag-pill ${item.type || 'general'}`}>
+                      <span className={`notif-tag-pill ${visualType}`}>
                         {item.badge || 'Notice'}
                       </span>
                       <h4 className="notif-title-text">{item.title}</h4>

@@ -3,8 +3,9 @@
 /* ========================================================================= */
 
 .notif-center-wrapper {
-  max-width: 1100px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -99,6 +100,7 @@ body.theme-dark .notif-summary-chip strong,
 .notif-summary-chip .chip-dot.warning { background: #f59e0b; }
 .notif-summary-chip .chip-dot.danger { background: #ef4444; }
 .notif-summary-chip .chip-dot.primary { background: #ff8a00; }
+.notif-summary-chip .chip-dot.success { background: #10b981; }
 
 /* Controls Toolbar */
 .notif-controls-bar {
@@ -286,6 +288,10 @@ body.theme-dark .notif-item-card-modern:hover,
 .notif-item-card-modern.suspended::before { background: #ef4444; }
 .notif-item-card-modern.expired::before { background: #ea580c; }
 .notif-item-card-modern.expiring::before { background: #f59e0b; }
+.notif-item-card-modern.workout::before { background: #ff7a00; }
+.notif-item-card-modern.membership::before { background: #8b5cf6; }
+.notif-item-card-modern.classes::before { background: #3b82f6; }
+.notif-item-card-modern.payments::before { background: #10b981; }
 .notif-item-card-modern.reception_activity::before { background: #3b82f6; }
 .notif-item-card-modern.admin_activity::before { background: #8b5cf6; }
 .notif-item-card-modern.general::before { background: #14b8a6; }
@@ -312,6 +318,10 @@ body.theme-dark .notif-item-card-modern:hover,
 .notif-icon-bubble.suspended { background: rgba(239, 68, 68, 0.12); color: #dc2626; }
 .notif-icon-bubble.expired { background: rgba(234, 88, 12, 0.12); color: #ea580c; }
 .notif-icon-bubble.expiring { background: rgba(245, 158, 11, 0.12); color: #d97706; }
+.notif-icon-bubble.workout { background: rgba(255, 122, 0, 0.12); color: #ea580c; }
+.notif-icon-bubble.membership { background: rgba(139, 92, 246, 0.12); color: #7c3aed; }
+.notif-icon-bubble.classes { background: rgba(59, 130, 246, 0.12); color: #2563eb; }
+.notif-icon-bubble.payments { background: rgba(16, 185, 129, 0.12); color: #059669; }
 .notif-icon-bubble.reception_activity { background: rgba(59, 130, 246, 0.12); color: #2563eb; }
 .notif-icon-bubble.admin_activity { background: rgba(139, 92, 246, 0.12); color: #7c3aed; }
 .notif-icon-bubble.general { background: rgba(20, 184, 166, 0.12); color: #0d9488; }
@@ -356,9 +366,33 @@ body.theme-dark .notif-title-text,
 .notif-tag-pill.suspended { background: rgba(239, 68, 68, 0.12); color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.25); }
 .notif-tag-pill.expired { background: rgba(234, 88, 12, 0.12); color: #ea580c; border: 1px solid rgba(234, 88, 12, 0.25); }
 .notif-tag-pill.expiring { background: rgba(245, 158, 11, 0.12); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.25); }
+.notif-tag-pill.workout { background: rgba(255, 122, 0, 0.14); color: #ea580c; border: 1px solid rgba(255, 122, 0, 0.28); }
+.notif-tag-pill.membership { background: rgba(139, 92, 246, 0.14); color: #7c3aed; border: 1px solid rgba(139, 92, 246, 0.28); }
+.notif-tag-pill.classes { background: rgba(59, 130, 246, 0.14); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.28); }
+.notif-tag-pill.payments { background: rgba(16, 185, 129, 0.14); color: #059669; border: 1px solid rgba(16, 185, 129, 0.28); }
 .notif-tag-pill.reception_activity { background: rgba(59, 130, 246, 0.12); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.25); }
 .notif-tag-pill.admin_activity { background: rgba(139, 92, 246, 0.12); color: #7c3aed; border: 1px solid rgba(139, 92, 246, 0.25); }
 .notif-tag-pill.general { background: rgba(20, 184, 166, 0.12); color: #0d9488; border: 1px solid rgba(20, 184, 166, 0.25); }
+
+body.theme-dark .notif-tag-pill.workout,
+[data-theme="dark"] .notif-tag-pill.workout {
+  color: #fb923c;
+}
+
+body.theme-dark .notif-tag-pill.membership,
+[data-theme="dark"] .notif-tag-pill.membership {
+  color: #c4b5fd;
+}
+
+body.theme-dark .notif-tag-pill.classes,
+[data-theme="dark"] .notif-tag-pill.classes {
+  color: #93c5fd;
+}
+
+body.theme-dark .notif-tag-pill.payments,
+[data-theme="dark"] .notif-tag-pill.payments {
+  color: #6ee7b7;
+}
 
 .notif-time-badge {
   font-size: 11px;
