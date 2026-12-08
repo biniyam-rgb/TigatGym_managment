@@ -15,7 +15,7 @@ export const siteConfig = {
     // Location updated per branch details; phone & email match receipt/card config
     address: import.meta.env.VITE_GYM_CONTACT_ADDRESS || 'Beside Wollo University, Kombolcha, Ethiopia',
     phone: import.meta.env.VITE_GYM_CONTACT_PHONE || '+251 911 234567',
-    email: import.meta.env.VITE_GYM_CONTACT_EMAIL || 'support@tigatgym.com',
+    email: import.meta.env.VITE_GYM_CONTACT_EMAIL || 'receptionist@tigatgym.com',
 
     // Leave null unless configured in .env or updated directly here
     openingHours: import.meta.env.VITE_GYM_OPENING_HOURS || null,
