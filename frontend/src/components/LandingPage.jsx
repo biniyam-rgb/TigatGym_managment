@@ -551,11 +551,7 @@ export default function LandingPage({ onMemberLogin }) {
               <span className="accent">TRANSFORM YOUR LIFE.</span>
             </h1>
 
-            <p className="tigat-hero-subtitle">
-              Welcome to {siteConfig.brandName} — an athletic strength and performance training club
-              combining commercial-grade equipment, coach-led group classes, and seamless digital
-              membership access powered by GymCore.
-            </p>
+            
 
             <div className="tigat-hero-ctas">
               <button
@@ -576,42 +572,6 @@ export default function LandingPage({ onMemberLogin }) {
               </button>
             </div>
           </div>
-
-          {/* Live Club Snapshot Bar (backed strictly by database aggregates) */}
-          {!isLoading && !loadError && (
-            <div className="tigat-hero-metrics" aria-label="Club overview metrics">
-              <div className="tigat-metric-cell">
-                <span className="tigat-metric-val">
-                  {plans.length}
-                  <span>+</span>
-                </span>
-                <span className="tigat-metric-label">Active Plans</span>
-              </div>
-
-              <div className="tigat-metric-cell">
-                <span className="tigat-metric-val">
-                  {classes.length}
-                  <span>+</span>
-                </span>
-                <span className="tigat-metric-label">Group Classes</span>
-              </div>
-
-              <div className="tigat-metric-cell">
-                <span className="tigat-metric-val">
-                  {facilityStats?.operational_equipment_count || 0}
-                  <span>+</span>
-                </span>
-                <span className="tigat-metric-label">Pro Machines & Gear</span>
-              </div>
-
-              <div className="tigat-metric-cell">
-                <span className="tigat-metric-val">
-                  {facilityStats?.training_zones_count || 4}
-                </span>
-                <span className="tigat-metric-label">Training Zones</span>
-              </div>
-            </div>
-          )}
         </div>
       </section>
 
@@ -626,8 +586,7 @@ export default function LandingPage({ onMemberLogin }) {
                   alt="Personal trainer guiding an athlete during floor training at TIGAT GYM"
                 />
                 <div className="tigat-about-crest-badge">
-                  <img src="/tigat-logo.png" alt="TIGAT GYM Emblem" />
-                  <span>Fitness For Life</span>
+                  <LandingBrandLogo showSubtext={true} />
                 </div>
               </div>
               <div className="tigat-about-inset-photo">
@@ -1035,109 +994,144 @@ export default function LandingPage({ onMemberLogin }) {
       {/* ─── I. CONTACT & FOOTER ──────────────────────────────────────── */}
       <section
         id="contact"
-        className={`tigat-section ${trainers.length > 0 ? 'tigat-section-charcoal' : ''}`}
+        className={`tigat-section tigat-contact-section ${trainers.length > 0 ? 'tigat-section-charcoal' : ''}`}
       >
+        <div className="tigat-contact-ambient" aria-hidden="true" />
         <div className="tigat-landing-container">
-          <div className="tigat-section-head">
-            <div className="tigat-eyebrow">Contact Us</div>
-            <h2 className="tigat-h2">
-              VISIT <span>TIGAT GYM</span>
-            </h2>
-            <p className="tigat-lead">
-              Ready to tour the gym floor or activate a membership pass? Reach our front desk team
-              directly or sign in if you already have a GymCore account.
-            </p>
-          </div>
+          <div className="tigat-contact-split">
+            {/* Left Column: Editorial Intro + Live Gym Stats + Trust Kicker */}
+            <div className="tigat-contact-intro">
+              <div className="tigat-contact-pill">GET IN TOUCH</div>
 
-          <div className="tigat-contact-grid">
-            <div className="tigat-contact-cards">
-              <div className="tigat-contact-item">
-                <div className="tigat-contact-icon">
-                  <LandingIcon name="mapPin" size={19} />
+              <h2 className="tigat-contact-heading">
+                Let's Help You
+                <span>Train Better.</span>
+              </h2>
+
+              <p className="tigat-contact-sub">
+                Ready to tour {siteConfig.brandName}, join a coach-led studio class, or activate
+                your digital QR pass? Our front desk and coaching team are here to help you every
+                step of the way.
+              </p>
+
+              <div className="tigat-contact-stats" aria-label="Club highlights">
+                <div className="tigat-contact-stat">
+                  <strong>
+                    {plans.length}
+                    <span>+</span>
+                  </strong>
+                  <span>Active Plans</span>
                 </div>
-                <span className="tigat-contact-label">Location</span>
-                <span className="tigat-contact-value">{contact.address}</span>
-                <span className="tigat-contact-sub">In-person club tours & reception desk</span>
-              </div>
-
-              <div className="tigat-contact-item">
-                <div className="tigat-contact-icon">
-                  <LandingIcon name="phone" size={19} />
+                <div className="tigat-contact-stat">
+                  <strong>
+                    {classes.length}
+                    <span>+</span>
+                  </strong>
+                  <span>Group Classes</span>
                 </div>
-                <span className="tigat-contact-label">Front Desk Phone</span>
-                <a
-                  href={`tel:${contact.phone.replace(/\s+/g, '')}`}
-                  className="tigat-contact-value"
-                >
-                  {contact.phone}
-                </a>
-                <span className="tigat-contact-sub">Membership & class inquiries</span>
-              </div>
-
-              <div className="tigat-contact-item">
-                <div className="tigat-contact-icon">
-                  <LandingIcon name="mail" size={19} />
+                <div className="tigat-contact-stat">
+                  <strong>
+                    {facilityStats?.operational_equipment_count || 0}
+                    <span>+</span>
+                  </strong>
+                  <span>Pro Machines</span>
                 </div>
-                <span className="tigat-contact-label">Support Email</span>
-                <a href={`mailto:${contact.email}`} className="tigat-contact-value">
-                  {contact.email}
-                </a>
-                <span className="tigat-contact-sub">Official receipts & member support</span>
               </div>
 
-              <div className="tigat-contact-item">
-                <div className="tigat-contact-icon">
-                  <LandingIcon name="clock" size={19} />
-                </div>
-                <span className="tigat-contact-label">Opening Hours</span>
-                <span className="tigat-contact-value">
-                  {contact.openingHours || 'Confirm Daily Hours at Reception'}
-                </span>
-                <span className="tigat-contact-sub">
-                  {contact.openingHours
-                    ? 'Floor & studio schedule'
-                    : 'All-day, morning, evening, and off-peak passes available'}
-                </span>
-              </div>
-            </div>
-
-            <div className="tigat-visit-panel">
-              <div>
-                <h3>Activate Your Membership at Reception</h3>
-                <p>
-                  New memberships are registered in person at the TIGAT GYM front desk so our
-                  receptionists can issue your permanent QR access pass and match you with your
-                  training program right away.
-                </p>
-
-                {contact.socialLinks && contact.socialLinks.length > 0 && (
-                  <div className="tigat-social-row" aria-label="Social media accounts">
-                    {contact.socialLinks.map((social) => (
-                      <a
-                        key={social.platform}
-                        href={social.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="tigat-social-link"
-                      >
-                        <span>{social.label}</span>
-                        <LandingIcon name="arrowRight" size={13} />
-                      </a>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+              <div className="tigat-contact-actions">
                 <button type="button" className="tl-btn tl-btn-primary" onClick={onMemberLogin}>
                   <LandingIcon name="login" size={16} />
-                  <span>Already a Member? Login</span>
+                  <span>Member Portal Login</span>
                 </button>
                 <a href={`mailto:${contact.email}`} className="tl-btn tl-btn-outline">
                   <LandingIcon name="mail" size={16} />
-                  <span>Email Front Desk</span>
+                  <span>Email Reception</span>
                 </a>
               </div>
+
+              <div className="tigat-contact-kicker">
+                {siteConfig.brandName} · POWERED BY GYMCORE IN KOMBOLCHA
+              </div>
+            </div>
+
+            {/* Right Column: Clean Hairline-Divided Contact Channels */}
+            <div className="tigat-contact-channels">
+              {[
+                {
+                  key: 'phone',
+                  icon: 'phone',
+                  title: 'Call Us',
+                  value: contact.phone,
+                  href: `tel:${contact.phone.replace(/\s+/g, '')}`,
+                  note: 'Front desk inquiries, club tours & membership activation',
+                },
+                {
+                  key: 'email',
+                  icon: 'mail',
+                  title: 'Email Us',
+                  value: contact.email,
+                  href: `mailto:${contact.email}`,
+                  note: 'Digital pass support, official receipts & scheduling',
+                },
+                {
+                  key: 'address',
+                  icon: 'mapPin',
+                  title: 'Visit Our Club',
+                  value: contact.address,
+                  note: 'Register in person to receive your instant QR check-in pass',
+                },
+                {
+                  key: 'hours',
+                  icon: 'clock',
+                  title: 'Training Hours',
+                  value: contact.openingHours || 'Confirm Daily Schedule at Reception',
+                  note: contact.openingHours
+                    ? 'Gym floor & coach-led studio sessions'
+                    : 'All-day, morning, evening, and off-peak passes available',
+                },
+              ].map((channel) => (
+                <div key={channel.key} className="tigat-channel-row">
+                  <div className="tigat-channel-icon" aria-hidden="true">
+                    <LandingIcon name={channel.icon} size={19} />
+                  </div>
+                  <div className="tigat-channel-body">
+                    <h3>{channel.title}</h3>
+                    {channel.href ? (
+                      <a href={channel.href} className="tigat-channel-link">
+                        {channel.value}
+                      </a>
+                    ) : (
+                      <span className="tigat-channel-text">{channel.value}</span>
+                    )}
+                    <span className="tigat-channel-note">{channel.note}</span>
+                  </div>
+                </div>
+              ))}
+
+              {contact.socialLinks && contact.socialLinks.length > 0 && (
+                <div className="tigat-channel-row">
+                  <div className="tigat-channel-icon" aria-hidden="true">
+                    <LandingIcon name="arrowRight" size={19} />
+                  </div>
+                  <div className="tigat-channel-body">
+                    <h3>Connect Online</h3>
+                    <div className="tigat-social-row" aria-label="Social media accounts">
+                      {contact.socialLinks.map((social) => (
+                        <a
+                          key={social.platform}
+                          href={social.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="tigat-social-link"
+                        >
+                          <span>{social.label}</span>
+                          <LandingIcon name="arrowRight" size={13} />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
