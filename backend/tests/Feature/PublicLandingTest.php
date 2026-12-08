@@ -230,4 +230,24 @@ class PublicLandingTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonCount(0, 'data.trainers');
     }
+
+    public function test_public_landing_uses_active_receptionist_email_for_contact(): void
+    {
+        $this->createUserWithRole('receptionist', [
+            'name' => 'Inactive Reception',
+            'email' => 'inactive-desk@tigatgym.com',
+            'status' => 'inactive',
+        ]);
+
+        $this->createUserWithRole('receptionist', [
+            'name' => 'Biniyam Receptionist',
+            'email' => 'desk.biniyam@tigatgym.com',
+            'status' => 'active',
+        ]);
+
+        $response = $this->getJson('/api/public/landing');
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.contact.email', 'desk.biniyam@tigatgym.com');
+    }
 }

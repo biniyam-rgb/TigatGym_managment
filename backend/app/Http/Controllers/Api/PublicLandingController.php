@@ -7,6 +7,7 @@ use App\Models\Equipment;
 use App\Models\FitnessClass;
 use App\Models\MembershipPlan;
 use App\Models\User;
+use App\Services\GymMailService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -28,6 +29,7 @@ class PublicLandingController extends Controller
         $classes = $this->getPublicClasses($request);
         $trainers = $this->getPublicTrainers($request);
         $facilities = $this->getPublicFacilitySummary();
+        $contact = $this->getPublicContact();
 
         return response()->json([
             'status' => 'success',
@@ -40,9 +42,17 @@ class PublicLandingController extends Controller
                 'fitness_classes' => $classes,
                 'trainers' => $trainers,
                 'facilities' => $facilities,
-                'contact' => config('gym.contact'),
+                'contact' => $contact,
             ],
         ]);
+    }
+
+    /**
+     * Resolve public contact configuration using live active receptionist email by default.
+     */
+    protected function getPublicContact(): array
+    {
+        return GymMailService::resolveGymContact();
     }
 
     /**
