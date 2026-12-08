@@ -919,9 +919,12 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
         }
       }
 
+      const trimmedEmail = formData.email?.trim();
       setNotification({
         type: 'success',
-        message: `Member "${formData.name}" successfully registered & digital QR pass generated!`,
+        message: trimmedEmail
+          ? `Member "${formData.name}" registered & digital membership card emailed to ${trimmedEmail}!`
+          : `Member "${formData.name}" successfully registered & digital QR pass generated!`,
       });
       setIsRegisterOpen(false);
 
@@ -2419,24 +2422,24 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
         </div>
       )}
 
-      {/* Modal 1: Register New Member (Non-Scrollable One-Page Layout) */}
+      {/* Modal 1: Register New Member (Spacious One-Page Layout) */}
       {isRegisterOpen && (
         <div className="modal-backdrop">
-          <div className="modal-card modal-card-wide modal-card-register-fit">
+          <div className="modal-card modal-card-wide modal-card-register-fit modal-card-register-roomy">
             <div className="modal-header-compact">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ width: 28, height: 28, borderRadius: 7, background: '#fff7ed', color: '#E67C00', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Icons.UserPlus size={15} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+                <div style={{ width: 36, height: 36, borderRadius: 9, background: '#fff7ed', color: '#E67C00', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Icons.UserPlus size={18} />
                 </div>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0f172a' }}>Register New Member</h3>
-                  <span style={{ fontSize: 10.5, color: '#64748b' }}>Front-desk digital registration & instant pass issuance</span>
+                  <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>Register New Member</h3>
+                  <span style={{ fontSize: 12, color: '#64748b' }}>Front-desk digital registration & instant pass issuance</span>
                 </div>
               </div>
               <button type="button" className="btn-close" onClick={handleCloseRegisterModal}>×</button>
             </div>
 
-            <form onSubmit={handleRegisterSubmit} noValidate style={{ margin: 0 }}>
+            <form onSubmit={handleRegisterSubmit} noValidate style={{ margin: 0, display: 'flex', flexDirection: 'column', flex: 1 }}>
               {/* In-Modal Alert Banner for Immediate Visibility */}
               {registerError && (
                 <div style={{
@@ -2572,7 +2575,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                   </div>
 
                   {/* Emergency Contact */}
-                  <div className="reg-section-badge" style={{ marginTop: 3 }}>
+                  <div className="reg-section-badge" style={{ marginTop: 6 }}>
                     <span>Emergency Contact</span>
                   </div>
                   <div className="reg-form-row-3">
@@ -2581,7 +2584,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                       <input
                         type="text"
                         className="reg-control"
-                        placeholder="Enter emergency contact name"
+                        placeholder="Emergency contact name"
                         value={formData.emergency_contact_name}
                         onChange={(e) => handleFieldChange('emergency_contact_name', e.target.value)}
                       />
@@ -2591,7 +2594,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                       <input
                         type="text"
                         className={`reg-control ${formErrors.emergency_contact_phone ? 'input-error' : ''}`}
-                        placeholder="Enter contact phone number"
+                        placeholder="09... or +251..."
                         value={formData.emergency_contact_phone}
                         onChange={(e) => handleFieldChange('emergency_contact_phone', e.target.value)}
                         onBlur={() => handleFieldBlur('emergency_contact_phone')}
@@ -2603,7 +2606,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                       <input
                         type="text"
                         className="reg-control"
-                        placeholder="Relationship (e.g. Spouse, Parent)"
+                        placeholder="e.g. Spouse, Parent"
                         value={formData.emergency_contact_relationship}
                         onChange={(e) => handleFieldChange('emergency_contact_relationship', e.target.value)}
                       />
@@ -2611,7 +2614,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                   </div>
 
                   {/* Health Notes */}
-                  <div className="reg-section-badge" style={{ marginTop: 3 }}>
+                  <div className="reg-section-badge" style={{ marginTop: 6 }}>
                     <span>Fitness Goals & Health Notes</span>
                   </div>
                   <div className="reg-form-row-2">
@@ -2620,7 +2623,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                       <input
                         type="text"
                         className="reg-control"
-                        placeholder="Fitness goals (e.g. Weight loss, Strength)"
+                        placeholder="e.g. Weight loss, Strength"
                         value={formData.fitness_goals}
                         onChange={(e) => handleFieldChange('fitness_goals', e.target.value)}
                       />
@@ -2630,7 +2633,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                       <input
                         type="text"
                         className="reg-control"
-                        placeholder="Medical restrictions / health conditions (optional)"
+                        placeholder="Health conditions (optional)"
                         value={formData.health_conditions}
                         onChange={(e) => handleFieldChange('health_conditions', e.target.value)}
                       />
@@ -3284,7 +3287,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                       className="btn btn-secondary"
                       onClick={handleCloseRegisterModal}
                       disabled={isSubmitting}
-                      style={{ height: 32, padding: '0 14px', fontSize: 12 }}
+                      style={{ height: 40, padding: '0 18px', fontSize: 13 }}
                     >
                       Cancel
                     </button>
@@ -3292,7 +3295,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                       type="submit"
                       onClick={handleRegisterSubmit}
                       className="btn btn-primary"
-                      style={{ height: 32, padding: '0 18px', fontSize: 12.5, background: '#E67C00', borderColor: '#E67C00', fontWeight: 700 }}
+                      style={{ height: 40, padding: '0 22px', fontSize: 13.5, background: '#E67C00', borderColor: '#E67C00', fontWeight: 700 }}
                       disabled={isSubmitting}
                     >
                       {isSubmitting ? 'Registering...' : 'Register Member & Issue Pass'}
