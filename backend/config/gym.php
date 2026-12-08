@@ -18,7 +18,8 @@ return [
     'contact' => [
         'address' => env('GYM_CONTACT_ADDRESS', 'Beside Wollo University, Kombolcha, Ethiopia'),
         'phone' => env('GYM_CONTACT_PHONE', '+251 911 234567'),
-        'email' => env('GYM_CONTACT_EMAIL', 'support@tigatgym.com'),
+        'email' => env('GYM_CONTACT_EMAIL', 'receptionist@tigatgym.com'),
+        'email_override' => env('GYM_CONTACT_EMAIL') ?: null,
 
         // Not defined in existing codebase — set GYM_OPENING_HOURS in .env when ready
         'opening_hours' => env('GYM_OPENING_HOURS') ?: null,
