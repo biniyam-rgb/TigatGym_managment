@@ -223,4 +223,90 @@ class ReceptionDashboardTest extends TestCase
         $this->assertEquals($admin->name, $activities[0]['actor_name']);
         $this->assertStringContainsString('Suspended member Abel', $activities[0]['message']);
     }
+
+    public function test_owner_dashboard_tracks_expiring_memberships_and_attendance_drops(): void
+    {
+        [$receptionist, ] = $this->createUserWithRole('receptionist');
+        [, $ownerToken] = $this->createUserWithRole('owner');
+
+        $plan = MembershipPlan::create([
+            'name' => 'Gold Retention Plan',
+            'duration_type' => 'month',
+            'duration_value' => 1,
+            'price' => 2200,
+            'currency' => 'ETB',
+            'is_active' => true,
+        ]);
+
+        // 1. Active member who checked in regularly 15-22 days ago, then dropped to 0 visits
+        [$dropMember, ] = $this->createUserWithRole('member');
+        MemberProfile::create([
+            'user_id' => $dropMember->id,
+            'member_code' => 'TG-9001',
+            'qr_code_token' => 'QR-DROP-9001',
+            'joined_at' => Carbon::today()->subDays(30),
+        ]);
+        Subscription::create([
+            'member_id' => $dropMember->id,
+            'membership_plan_id' => $plan->id,
+            'subscription_number' => 'SUB-9001',
+            'start_date' => Carbon::today()->subDays(25),
+            'end_date' => Carbon::today()->addDays(20),
+            'status' => 'active',
+            'price' => 2200,
+            'total_amount' => 2200,
+            'currency' => 'ETB',
+        ]);
+        foreach ([16, 18, 21] as $daysAgo) {
+            AttendanceRecord::create([
+                'member_id' => $dropMember->id,
+                'check_in_time' => Carbon::today()->subDays($daysAgo)->setHour(9),
+                'method' => 'qr_code',
+                'status' => 'admitted',
+                'verified_by' => $receptionist->id,
+            ]);
+        }
+
+        // 2. Active member expiring in 4 days who visited regularly recently
+        [$expiringMember, ] = $this->createUserWithRole('member');
+        MemberProfile::create([
+            'user_id' => $expiringMember->id,
+            'member_code' => 'TG-9002',
+            'qr_code_token' => 'QR-EXP-9002',
+            'joined_at' => Carbon::today()->subDays(28),
+        ]);
+        Subscription::create([
+            'member_id' => $expiringMember->id,
+            'membership_plan_id' => $plan->id,
+            'subscription_number' => 'SUB-9002',
+            'start_date' => Carbon::today()->subDays(26),
+            'end_date' => Carbon::today()->addDays(4),
+            'status' => 'active',
+            'price' => 2200,
+            'total_amount' => 2200,
+            'currency' => 'ETB',
+        ]);
+        AttendanceRecord::create([
+            'member_id' => $expiringMember->id,
+            'check_in_time' => Carbon::today()->subDays(1)->setHour(10),
+            'method' => 'qr_code',
+            'status' => 'admitted',
+            'verified_by' => $receptionist->id,
+        ]);
+
+        $response = $this->withHeader('Authorization', "Bearer {$ownerToken}")
+            ->getJson('/api/reception/dashboard?refresh=1');
+
+        $response->assertStatus(200);
+        $retention = $response->json('data.retention');
+
+        $this->assertSame(1, $retention['expiring_count']);
+        $this->assertSame(1, $retention['attendance_drop_count']);
+        $this->assertSame(2, $retention['at_risk_total']);
+        $this->assertSame('TG-9001', $retention['attendance_drops'][0]['member_code']);
+        $this->assertSame('attendance_drop', $retention['attendance_drops'][0]['risk_type']);
+        $this->assertSame(3, $retention['attendance_drops'][0]['prior_visits']);
+        $this->assertSame(0, $retention['attendance_drops'][0]['recent_visits']);
+        $this->assertSame('TG-9002', $retention['expiring_members'][0]['member_code']);
+    }
 }

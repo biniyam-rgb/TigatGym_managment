@@ -13,6 +13,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -166,7 +167,7 @@ class ReceptionDashboardController extends Controller
             // 3. Membership Alerts (Expiring Soon, Expired, Inactive)
             // -------------------------------------------------------------------------
             $expiringSoonSubscriptions = Subscription::with([
-                'member:id,name,phone,status',
+                'member:id,name,phone,email,status',
                 'member.memberProfile:id,user_id,member_code',
                 'plan:id,name',
             ])
@@ -185,6 +186,8 @@ class ReceptionDashboardController extends Controller
                         'member_id' => $sub->member_id,
                         'member_name' => $sub->member?->name ?? 'Member',
                         'member_code' => $sub->member?->memberProfile?->member_code ?? ('TG-'.(1000 + $sub->member_id)),
+                        'phone' => $sub->member?->phone,
+                        'email' => $sub->member?->email,
                         'plan_name' => $sub->plan?->name ?? 'Membership Plan',
                         'expiration_date' => $endDate->format('M d, Y'),
                         'days_remaining' => (int) $daysRemaining,
@@ -467,6 +470,8 @@ class ReceptionDashboardController extends Controller
                 ]);
             }
 
+            $retention = self::buildRetentionInsights($today, $expiringSoonSubscriptions, $expiringMembershipsCount);
+
             return [
                 'stats' => [
                     'active_members' => $activeMembersCount,
@@ -481,6 +486,7 @@ class ReceptionDashboardController extends Controller
                 ],
                 'recent_check_ins' => $recentCheckIns->values()->all(),
                 'membership_alerts' => $membershipAlerts->values()->all(),
+                'retention' => $retention,
                 'today_activities' => $todayActivities->values()->all(),
                 'today_classes' => $todayClasses->values()->all(),
                 'notifications' => $notifications->values()->all(),
@@ -594,6 +600,143 @@ class ReceptionDashboardController extends Controller
             'status' => 'success',
             'data' => $dashboardPayload,
         ]);
+    }
+
+    /**
+     * Identify active members with attendance drops or inactivity streaks alongside expiring passes.
+     */
+    protected static function buildRetentionInsights(Carbon $today, Collection $expiringSoonSubscriptions, int $expiringCount): array
+    {
+        $activeSubMemberIds = Subscription::where('status', 'active')
+            ->where('end_date', '>=', $today->toDateString())
+            ->pluck('member_id')
+            ->unique()
+            ->values();
+
+        if ($activeSubMemberIds->isEmpty()) {
+            $activeSubMemberIds = User::role('member')
+                ->where('status', 'active')
+                ->pluck('id');
+        }
+
+        if ($activeSubMemberIds->isEmpty()) {
+            return [
+                'expiring_count' => $expiringCount,
+                'attendance_drop_count' => 0,
+                'at_risk_total' => $expiringCount,
+                'expiring_members' => $expiringSoonSubscriptions->values()->all(),
+                'attendance_drops' => [],
+            ];
+        }
+
+        $recentStart = $today->copy()->subDays(13)->startOfDay();
+        $priorStart = $today->copy()->subDays(27)->startOfDay();
+        $absentCutoff = $today->copy()->subDays(7)->startOfDay();
+
+        $attendanceAggregates = AttendanceRecord::query()
+            ->whereIn('member_id', $activeSubMemberIds)
+            ->where('status', 'admitted')
+            ->groupBy('member_id')
+            ->selectRaw('
+                member_id,
+                SUM(CASE WHEN check_in_time >= ? THEN 1 ELSE 0 END) as recent_14_visits,
+                SUM(CASE WHEN check_in_time >= ? AND check_in_time < ? THEN 1 ELSE 0 END) as prior_14_visits,
+                MAX(check_in_time) as last_visit_at
+            ', [$recentStart, $priorStart, $recentStart])
+            ->get()
+            ->keyBy('member_id');
+
+        $candidateUsers = User::whereIn('id', $activeSubMemberIds)
+            ->where('status', 'active')
+            ->with([
+                'memberProfile:id,user_id,member_code,joined_at',
+                'subscriptions' => function ($q) use ($today) {
+                    $q->where('status', 'active')
+                        ->where('end_date', '>=', $today->toDateString())
+                        ->with('plan:id,name')
+                        ->latest('end_date');
+                },
+            ])
+            ->get(['id', 'name', 'phone', 'email', 'status', 'created_at']);
+
+        $attendanceDrops = collect();
+
+        foreach ($candidateUsers as $memberUser) {
+            $agg = $attendanceAggregates->get($memberUser->id);
+            $recent14 = (int) ($agg->recent_14_visits ?? 0);
+            $prior14 = (int) ($agg->prior_14_visits ?? 0);
+            $lastVisitAt = ($agg && $agg->last_visit_at) ? Carbon::parse($agg->last_visit_at) : null;
+            $daysInactive = $lastVisitAt ? max(0, (int) $lastVisitAt->copy()->startOfDay()->diffInDays($today)) : null;
+
+            $joinedAt = $memberUser->memberProfile?->joined_at
+                ? Carbon::parse($memberUser->memberProfile->joined_at)
+                : Carbon::parse($memberUser->created_at);
+
+            $isVisitDrop = $prior14 >= 2 && $recent14 <= (int) floor($prior14 / 2);
+            $isAbsentStreak = ($lastVisitAt && $lastVisitAt->lt($absentCutoff))
+                || (! $lastVisitAt && $joinedAt && $joinedAt->lt($absentCutoff));
+
+            if (! $isVisitDrop && ! $isAbsentStreak) {
+                continue;
+            }
+
+            $planName = $memberUser->subscriptions->first()?->plan?->name ?? 'Active Membership';
+            $memberCode = $memberUser->memberProfile?->member_code ?? ('TG-'.(1000 + $memberUser->id));
+
+            if ($isVisitDrop) {
+                $riskType = 'attendance_drop';
+                $riskLabel = "Dropped {$prior14} → {$recent14} visits (14d)";
+                $severity = ($recent14 === 0 || ($daysInactive !== null && $daysInactive >= 10)) ? 'high' : 'medium';
+                $sortWeight = 1000 + ($prior14 - $recent14) * 20 + ($daysInactive ?? 15);
+            } else {
+                $riskType = 'inactive_streak';
+                $riskLabel = $daysInactive !== null ? "Absent {$daysInactive}d" : 'No check-ins since joining';
+                $severity = ($daysInactive === null || $daysInactive >= 14) ? 'high' : 'medium';
+                $sortWeight = $daysInactive !== null ? (500 + $daysInactive) : 700;
+            }
+
+            $attendanceDrops->push([
+                'id' => 'drop_'.$memberUser->id,
+                'member_id' => $memberUser->id,
+                'member_name' => $memberUser->name,
+                'member_code' => $memberCode,
+                'phone' => $memberUser->phone,
+                'email' => $memberUser->email,
+                'plan_name' => $planName,
+                'last_visit_label' => $lastVisitAt
+                    ? ($daysInactive === 0 ? 'Today' : ($daysInactive === 1 ? '1 day ago' : "{$daysInactive} days ago"))
+                    : 'Never checked in',
+                'days_inactive' => $daysInactive,
+                'prior_visits' => $prior14,
+                'recent_visits' => $recent14,
+                'risk_type' => $riskType,
+                'risk_label' => $riskLabel,
+                'severity' => $severity,
+                '_sort_weight' => $sortWeight,
+            ]);
+        }
+
+        $sortedDrops = $attendanceDrops
+            ->sortByDesc('_sort_weight')
+            ->map(function ($row) {
+                unset($row['_sort_weight']);
+                return $row;
+            })
+            ->values();
+
+        $uniqueAtRiskMemberIds = $expiringSoonSubscriptions
+            ->pluck('member_id')
+            ->merge($sortedDrops->pluck('member_id'))
+            ->unique()
+            ->count();
+
+        return [
+            'expiring_count' => $expiringCount,
+            'attendance_drop_count' => $sortedDrops->count(),
+            'at_risk_total' => max($expiringCount, $uniqueAtRiskMemberIds),
+            'expiring_members' => $expiringSoonSubscriptions->values()->all(),
+            'attendance_drops' => $sortedDrops->take(8)->values()->all(),
+        ];
     }
 
     /**
