@@ -319,9 +319,13 @@ export const apiClient = {
   // Audit Logs (Owner only)
   getAuditLogs(params = {}) {
     const query = new URLSearchParams();
+    if (params.search) query.append('search', params.search);
     if (params.action) query.append('action', params.action);
+    if (params.category && params.category !== 'all') query.append('category', params.category);
     if (params.user_id) query.append('user_id', params.user_id);
+    if (params.date_range && params.date_range !== 'all') query.append('date_range', params.date_range);
     if (params.page) query.append('page', params.page);
+    if (params.per_page) query.append('per_page', params.per_page);
 
     const queryString = query.toString();
     return this.get(`/audit-logs${queryString ? `?${queryString}` : ''}`);
