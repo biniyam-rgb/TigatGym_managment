@@ -16,20 +16,13 @@ use Throwable;
 class GymPdfService
 {
     /**
-     * Generate standard QR Code as a base64 SVG data URI
+     * Generate QR Code data URI for DomPDF (vector SVG avoids ext-gd PNG dependency).
      */
     public static function generateQrDataUri(string $token): string
     {
-        try {
-            $options = new QROptions();
-            $options->outputBase64 = true;
-            $options->quietzoneSize = 4;
-
-            return (new QRCode($options))->render($token);
-        } catch (Throwable $e) {
-            Log::error("Failed to generate QR Code data URI for PDF: {$e->getMessage()}");
-            return '';
-        }
+        return extension_loaded('gd')
+            ? GymMailService::generateQrDataUri($token)
+            : GymMailService::generateQrSvgDataUri($token);
     }
 
     /**
@@ -37,7 +30,7 @@ class GymPdfService
      */
     public static function formatDate(?Carbon $date): string
     {
-        return $date ? strtoupper($date->format('d M Y')) : 'N/A';
+        return GymMailService::formatDate($date);
     }
 
     /**
@@ -73,6 +66,7 @@ class GymPdfService
             'startDateFormatted' => self::formatDate($startDate),
             'endDateFormatted' => self::formatDate($endDate),
             'qrCodeDataUri' => $qrCodeDataUri,
+            'contact' => GymMailService::resolveGymContact(),
         ];
 
         $pdf = Pdf::loadView('pdf.membership-card', $data);
