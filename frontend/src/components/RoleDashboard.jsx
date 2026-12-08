@@ -335,6 +335,15 @@ export default function RoleDashboard({ onNavigate }) {
   const [todayActivities, setTodayActivities] = useState([]);
   // Today's classes for schedule widget
   const [todayClasses, setTodayClasses] = useState([]);
+  // Member retention watchlist (attendance drops + expiring memberships)
+  const [retention, setRetention] = useState({
+    expiring_count: 0,
+    attendance_drop_count: 0,
+    at_risk_total: 0,
+    expiring_members: [],
+    attendance_drops: [],
+  });
+  const [retentionTab, setRetentionTab] = useState('drops');
 
   const alertsList = safeArray(alerts);
   const activityList = safeArray(activityNotifications);
@@ -496,6 +505,15 @@ export default function RoleDashboard({ onNavigate }) {
         if (rec?.notifications) setSystemNotifications(safeArray(rec.notifications));
         if (rec?.today_activities) setTodayActivities(safeArray(rec.today_activities));
         if (rec?.today_classes) setTodayClasses(safeArray(rec.today_classes));
+        if (rec?.retention) {
+          setRetention({
+            expiring_count: Number(rec.retention.expiring_count ?? 0),
+            attendance_drop_count: Number(rec.retention.attendance_drop_count ?? 0),
+            at_risk_total: Number(rec.retention.at_risk_total ?? 0),
+            expiring_members: safeArray(rec.retention.expiring_members),
+            attendance_drops: safeArray(rec.retention.attendance_drops),
+          });
+        }
 
         setMetrics((prev) => ({
           ...prev,
@@ -918,6 +936,126 @@ export default function RoleDashboard({ onNavigate }) {
             </div>
           </div>
 
+          {/* ── Member Retention & Churn Watchlist (Expiring 7d + Attendance Drops) ── */}
+          {(() => {
+            const activeRows = retentionTab === 'drops'
+              ? retention.attendance_drops.map((item) => ({
+                  id: item.id,
+                  name: item.member_name,
+                  code: item.member_code,
+                  subtitle: `${item.plan_name}${item.phone ? ` · ${item.phone}` : ''}`,
+                  detail: `Last check-in: ${item.last_visit_label}`,
+                  badge: item.risk_label,
+                  severity: item.severity || 'medium',
+                  actionLabel: 'Follow Up',
+                  onAction: () => onNavigate && onNavigate('members', { search: item.member_code }),
+                }))
+              : retention.expiring_members.map((item) => ({
+                  id: item.id,
+                  name: item.member_name,
+                  code: item.member_code,
+                  subtitle: `${item.plan_name}${item.phone ? ` · ${item.phone}` : ''}`,
+                  detail: `Expires ${item.expiration_date}`,
+                  badge: item.status_label,
+                  severity: item.severity || 'medium',
+                  actionLabel: 'Renew Plan',
+                  onAction: () => onNavigate && onNavigate('memberships'),
+                }));
+
+            return (
+              <div className="iron-card-panel retention-watchlist-panel" style={{ marginBottom: 24 }}>
+                <div className="retention-header-row">
+                  <div className="retention-title-group">
+                    <div className="retention-header-icon">
+                      <AlertTriangleIcon size={18} />
+                    </div>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <h3 className="panel-title" style={{ margin: 0, fontSize: 15.5, fontWeight: 800 }}>
+                          Member Retention Watchlist
+                        </h3>
+                        <span className="retention-summary-pill">
+                          {retention.at_risk_total} at-risk member{retention.at_risk_total === 1 ? '' : 's'}
+                        </span>
+                      </div>
+                      <p className="retention-subtitle">
+                        Detect members with declining attendance or memberships expiring within 7 days
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="retention-tab-pills" role="tablist" aria-label="Member retention watchlists">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={retentionTab === 'drops'}
+                      className={`retention-tab-btn ${retentionTab === 'drops' ? 'active' : ''}`}
+                      onClick={() => setRetentionTab('drops')}
+                    >
+                      <span>Attendance Drops</span>
+                      <span className="retention-count-badge">{retention.attendance_drop_count}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={retentionTab === 'expiring'}
+                      className={`retention-tab-btn ${retentionTab === 'expiring' ? 'active' : ''}`}
+                      onClick={() => setRetentionTab('expiring')}
+                    >
+                      <span>Expiring in 7d</span>
+                      <span className="retention-count-badge">{retention.expiring_count}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {activeRows.length === 0 ? (
+                  <div className="retention-empty-state">
+                    <CheckCircleIcon size={20} />
+                    <span>
+                      {retentionTab === 'drops'
+                        ? 'No attendance drops detected — active members are visiting consistently.'
+                        : 'No active memberships are expiring within the next 7 days.'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="retention-list-grid">
+                    {activeRows.map((row) => (
+                      <div key={row.id} className={`retention-member-row severity-${row.severity}`}>
+                        <div className="retention-member-main">
+                          <span className="retention-avatar-badge" aria-hidden="true">
+                            {(row.name || 'M').trim().slice(0, 2).toUpperCase()}
+                          </span>
+                          <div className="retention-member-copy">
+                            <div className="retention-member-name-line">
+                              <strong>{row.name}</strong>
+                              <span className="retention-code-pill">{row.code}</span>
+                            </div>
+                            <div className="retention-member-subline">{row.subtitle}</div>
+                          </div>
+                        </div>
+
+                        <div className="retention-member-metrics">
+                          <span className="retention-detail-text">{row.detail}</span>
+                          <span className={`retention-risk-badge severity-${row.severity}`}>
+                            {row.badge}
+                          </span>
+                          <button
+                            type="button"
+                            className="retention-action-btn"
+                            onClick={row.onAction}
+                          >
+                            <span>{row.actionLabel}</span>
+                            <ArrowUpRightIcon size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {/* ── Revenue Analytics Chart (real data) + Today's Schedule (side by side) ── */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 20, marginBottom: 24, alignItems: 'start' }}>
 
@@ -1050,7 +1188,7 @@ export default function RoleDashboard({ onNavigate }) {
               </button>
             </div>
 
-            <div className="classes-grid">
+            <div className="classes-grid iron-featured-trainers-grid">
               {displayTrainers.map((t, idx) => {
                 const prof = t.profile || {};
                 const monthlyFee = Number(prof.monthly_fee || t.monthly_fee || 1500);
