@@ -80,36 +80,40 @@ code {
 }
 
 /* ==========================================================================
-   GLOBAL THIN & MODERN STYLED SCROLLBAR (TIGAT GYM PREMIUM AESTHETIC)
+   GLOBAL SLIM FROSTED & BLURRED SCROLLBAR (TIGAT GYM AESTHETIC)
    ========================================================================== */
 
-/* Universal thin scrollbar for Firefox */
+/* Universal thin blurred scrollbar for Firefox */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 122, 0, 0.35) transparent;
+  scrollbar-color: rgba(148, 163, 184, 0.26) transparent;
 }
 
 /* Chrome, Edge, Safari, Opera (Webkit/Blink) */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 4px;
+  height: 4px;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: rgba(148, 163, 184, 0.05);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
+  background: rgba(148, 163, 184, 0.22);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border-radius: 9999px;
-  border: 1px solid transparent;
-  background-clip: padding-box;
-  transition: all 0.2s ease-in-out;
+  box-shadow: 0 0 6px rgba(148, 163, 184, 0.24);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, #ff8a00 0%, #ea580c 100%);
-  box-shadow: 0 0 10px rgba(255, 122, 0, 0.5);
+  background: linear-gradient(180deg, rgba(255, 138, 0, 0.8) 0%, rgba(234, 88, 12, 0.85) 100%);
+  box-shadow: 0 0 8px rgba(255, 122, 0, 0.45);
 }
 
 ::-webkit-scrollbar-corner {
@@ -120,74 +124,96 @@ code {
 .modal-card,
 .modal-card-wide,
 .modal-card-register-fit,
+.table-wrapper,
 .table-responsive,
 .sidebar-nav,
 .digital-card-container,
 div[style*="overflow"] {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 122, 0, 0.4) transparent;
+  scrollbar-color: rgba(255, 122, 0, 0.28) transparent;
 }
 
 .modal-card::-webkit-scrollbar,
 .modal-card-wide::-webkit-scrollbar,
 .modal-card-register-fit::-webkit-scrollbar,
+.table-wrapper::-webkit-scrollbar,
 .table-responsive::-webkit-scrollbar,
 .sidebar-nav::-webkit-scrollbar,
 div[style*="overflow"]::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 4px;
+  height: 4px;
+}
+
+.modal-card::-webkit-scrollbar-track,
+.modal-card-wide::-webkit-scrollbar-track,
+.modal-card-register-fit::-webkit-scrollbar-track,
+.table-wrapper::-webkit-scrollbar-track,
+.table-responsive::-webkit-scrollbar-track,
+.sidebar-nav::-webkit-scrollbar-track,
+div[style*="overflow"]::-webkit-scrollbar-track {
+  background: rgba(148, 163, 184, 0.04);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border-radius: 9999px;
 }
 
 .modal-card::-webkit-scrollbar-thumb,
 .modal-card-wide::-webkit-scrollbar-thumb,
 .modal-card-register-fit::-webkit-scrollbar-thumb,
+.table-wrapper::-webkit-scrollbar-thumb,
 .table-responsive::-webkit-scrollbar-thumb,
 .sidebar-nav::-webkit-scrollbar-thumb,
 div[style*="overflow"]::-webkit-scrollbar-thumb {
-  background: rgba(255, 122, 0, 0.35);
+  background: rgba(255, 122, 0, 0.24);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border-radius: 9999px;
+  box-shadow: 0 0 6px rgba(255, 122, 0, 0.18);
 }
 
 .modal-card::-webkit-scrollbar-thumb:hover,
 .modal-card-wide::-webkit-scrollbar-thumb:hover,
 .modal-card-register-fit::-webkit-scrollbar-thumb:hover,
+.table-wrapper::-webkit-scrollbar-thumb:hover,
 .table-responsive::-webkit-scrollbar-thumb:hover,
 .sidebar-nav::-webkit-scrollbar-thumb:hover,
 div[style*="overflow"]::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, #ff7a00 0%, #ea580c 100%);
-  box-shadow: 0 0 12px rgba(255, 122, 0, 0.6);
+  background: linear-gradient(180deg, rgba(255, 122, 0, 0.85) 0%, rgba(234, 88, 12, 0.9) 100%);
+  box-shadow: 0 0 8px rgba(255, 122, 0, 0.5);
 }
 
 /* Dark Theme specific thumb contrast */
 body.theme-dark *,
 [data-theme="dark"] * {
-  scrollbar-color: rgba(255, 122, 0, 0.4) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
 
 body.theme-dark ::-webkit-scrollbar-thumb,
 [data-theme="dark"] ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.14);
 }
 
 body.theme-dark ::-webkit-scrollbar-thumb:hover,
 [data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, #ff8a00 0%, #ea580c 100%);
-  box-shadow: 0 0 12px rgba(255, 122, 0, 0.7);
+  background: linear-gradient(180deg, rgba(255, 138, 0, 0.85) 0%, rgba(234, 88, 12, 0.9) 100%);
+  box-shadow: 0 0 8px rgba(255, 122, 0, 0.5);
 }
 
 /* Light Theme specific thumb contrast */
 body.theme-light *,
 [data-theme="light"] * {
-  scrollbar-color: rgba(234, 88, 12, 0.45) transparent;
+  scrollbar-color: rgba(100, 116, 139, 0.26) transparent;
 }
 
 body.theme-light ::-webkit-scrollbar-thumb,
 [data-theme="light"] ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.35);
+  background: rgba(100, 116, 139, 0.22);
+  box-shadow: 0 0 6px rgba(100, 116, 139, 0.2);
 }
 
 body.theme-light ::-webkit-scrollbar-thumb:hover,
 [data-theme="light"] ::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, #ff7a00 0%, #ea580c 100%);
-  box-shadow: 0 0 10px rgba(255, 122, 0, 0.5);
+  background: linear-gradient(180deg, rgba(255, 122, 0, 0.8) 0%, rgba(234, 88, 12, 0.85) 100%);
+  box-shadow: 0 0 8px rgba(255, 122, 0, 0.42);
 }
