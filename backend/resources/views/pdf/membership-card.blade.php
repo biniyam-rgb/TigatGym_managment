@@ -243,7 +243,7 @@
     </table>
 
     <div class="card-footer">
-      Official Turnstile Access Pass &bull; Tigat Gym, Addis Ababa &bull; support@tigatgym.com
+      Official Turnstile Access Pass &bull; {{ $contact['address'] ?? config('gym.contact.address', 'Beside Wollo University, Kombolcha, Ethiopia') }} &bull; {{ $contact['email'] ?? config('gym.contact.email', 'receptionist@tigatgym.com') }}
     </div>
   </div>
 
@@ -273,8 +273,8 @@
       <tr>
         <td width="66%" valign="top" class="contact-txt">
           <strong style="color: #0f172a;">Front Desk Helpline:</strong> +251 911 234567<br>
-          <strong style="color: #0f172a;">Location:</strong> Bole Road, Addis Ababa, Ethiopia<br>
-          <strong style="color: #0f172a;">Email:</strong> support@tigatgym.com
+          <strong style="color: #0f172a;">Location:</strong> {{ $contact['address'] ?? config('gym.contact.address', 'Beside Wollo University, Kombolcha, Ethiopia') }}<br>
+          <strong style="color: #0f172a;">Email:</strong> {{ $contact['email'] ?? config('gym.contact.email', 'receptionist@tigatgym.com') }}
         </td>
         <td width="34%" align="right" valign="bottom">
           <div class="sig-line"></div>

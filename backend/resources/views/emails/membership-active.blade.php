@@ -123,14 +123,14 @@
           <tr>
             <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 22px 30px; text-align: center;">
               <div style="font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 4px;">
-                Tigat Gym • Addis Ababa, Ethiopia
+                Tigat Gym &bull; {{ config('gym.contact.address', 'Beside Wollo University, Kombolcha, Ethiopia') }}
               </div>
               <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">
                 GymCore Automated Membership & Document Delivery System
               </div>
               <div style="font-size: 10.5px; color: #94a3b8;">
                 Have questions or need assistance? Reply to this email or reach us at 
-                <a href="mailto:support@tigatgym.com" style="color: #ea580c; text-decoration: none; font-weight: 600;">support@tigatgym.com</a>
+                <a href="mailto:{{ config('gym.contact.email', 'receptionist@tigatgym.com') }}" style="color: #ea580c; text-decoration: none; font-weight: 600;">{{ config('gym.contact.email', 'receptionist@tigatgym.com') }}</a>
               </div>
             </td>
           </tr>

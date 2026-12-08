@@ -1,174 +1,257 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Welcome to Tigat Gym - Member Card</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light">
+    <meta name="supported-color-schemes" content="light">
+    <title>Your Official TIGAT GYM Digital Membership Card</title>
 </head>
-<body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f1f5f9; padding: 30px 10px;">
+<body style="margin: 0; padding: 0; background-color: #ffffff; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif; color: #0f172a; -webkit-font-smoothing: antialiased;">
+@php
+    $gymAddress = $contact['address'] ?? config('gym.contact.address', 'Beside Wollo University, Kombolcha, Ethiopia');
+    $gymPhone = $contact['phone'] ?? config('gym.contact.phone', '+251 911 234567');
+    $gymEmail = $contact['email'] ?? config('gym.contact.email', 'receptionist@tigatgym.com');
+    $memberPhone = !empty($user->phone) ? $user->phone : ($profile->emergency_contact_phone ?? 'Registered Member');
+    $cardPlanLabel = !empty($planName) ? $planName : 'Official Member Pass';
+    $qrImageSrc = (isset($message) && !empty($qrPngBinary))
+        ? $message->embedData($qrPngBinary, 'tigat-member-qr.png', 'image/png')
+        : $qrCodeDataUri;
+@endphp
+
+<!-- Clean Pure White Email Canvas -->
+<table width="100%" cellpadding="0" cellspacing="0" border="0" role="presentation" style="background-color: #ffffff; padding: 32px 14px;">
     <tr>
-      <td align="center">
-        <!-- Main Card Container -->
-        <table role="presentation" width="100%" style="max-width: 580px; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08); border: 1px solid #e2e8f0;" cellspacing="0" cellpadding="0">
-          
-          <!-- Header Banner (Clean Pure White with Orange Brand Bar) -->
-          <tr>
-            <td style="background-color: #ffffff; border-bottom: 2px solid #ff7a00; padding: 24px 30px; text-align: center;">
-              <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 auto;">
+        <td align="center" style="background-color: #ffffff;">
+            <table width="600" cellpadding="0" cellspacing="0" border="0" role="presentation" style="width: 100%; max-width: 600px; background-color: #ffffff;">
+
+                <!-- Top Brand & Welcome Copy -->
                 <tr>
-                  <td style="background: linear-gradient(135deg, #ff7a00 0%, #ea580c 100%); width: 38px; height: 38px; border-radius: 8px; text-align: center; vertical-align: middle;">
-                    <span style="font-size: 20px; color: #ffffff; line-height: 38px; display: inline-block;">🏋️</span>
-                  </td>
-                  <td style="padding-left: 12px; text-align: left;">
-                    <div style="font-size: 22px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; color: #0f172a;">
-                      TIGAT <span style="color: #ff7a00;">GYM</span>
-                    </div>
-                    <div style="font-size: 10px; font-weight: 700; color: #ea580c; letter-spacing: 0.08em; text-transform: uppercase;">
-                      Fitness For Life • Build Your Best Self
-                    </div>
-                  </td>
+                    <td style="padding: 4px 8px 20px 8px; background-color: #ffffff;">
+                        <table width="100%" cellpadding="0" cellspacing="0" border="0" role="presentation">
+                            <tr>
+                                <td valign="middle">
+                                    <table cellpadding="0" cellspacing="0" border="0" role="presentation">
+                                        <tr>
+                                            <td style="width: 34px; height: 34px; background-color: #ff7a00; border-radius: 9px; text-align: center; vertical-align: middle; font-size: 13px; font-weight: 900; color: #ffffff; letter-spacing: 0.5px;">
+                                                TG
+                                            </td>
+                                            <td style="padding-left: 10px; vertical-align: middle;">
+                                                <div style="font-size: 16px; font-weight: 800; color: #0f172a; letter-spacing: 0.4px; line-height: 1.1;">TIGAT GYM</div>
+                                                <div style="font-size: 9.5px; font-weight: 700; color: #ea580c; letter-spacing: 1.8px; text-transform: uppercase; margin-top: 2px;">FITNESS FOR LIFE</div>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </td>
+                                <td align="right" valign="middle">
+                                    <span style="display: inline-block; background-color: #f8fafc; border: 1px solid #e2e8f0; color: #475569; font-size: 10px; font-weight: 700; letter-spacing: 0.9px; text-transform: uppercase; padding: 5px 11px; border-radius: 999px;">
+                                        DIGITAL CREDENTIAL
+                                    </span>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <h1 style="margin: 22px 0 8px 0; font-size: 22px; font-weight: 800; color: #0f172a; letter-spacing: -0.3px; line-height: 1.25;">
+                            Welcome to Tigat Gym, {{ $user->name }}
+                        </h1>
+                        <p style="margin: 0; font-size: 14px; color: #475569; line-height: 1.6;">
+                            Your registration is complete. Present your clean digital membership card below at reception or scan your QR pass at the entrance turnstile. A print-ready CR80 PDF version is attached to this email.
+                        </p>
+                    </td>
                 </tr>
-              </table>
-            </td>
-          </tr>
 
-          <!-- Welcome Message -->
-          <tr>
-            <td style="padding: 28px 32px 14px 32px;">
-              <h1 style="font-size: 22px; font-weight: 800; color: #0f172a; margin: 0 0 8px 0;">
-                Welcome, {{ $user->name }}!
-              </h1>
-              <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0;">
-                Your official 1-year member registration at <strong>Tigat Gym</strong> is complete. Below is your official permanent member card and access QR code.
-              </p>
-            </td>
-          </tr>
-
-          <!-- OFFICIAL PERMANENT CARD (CR80 RATIO EMAIL ADAPTATION) -->
-          <tr>
-            <td style="padding: 14px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background: linear-gradient(135deg, #ffffff 0%, #fafafa 100%); border-radius: 16px; border: 2px solid #e2e8f0; box-shadow: 0 8px 24px rgba(0,0,0,0.06); padding: 22px 20px;">
+                <!-- DIGITAL MEMBERSHIP CARD (Clean White CR80 Style) -->
                 <tr>
-                  <!-- Card Left Column: Details -->
-                  <td width="60%" valign="top" style="padding-right: 15px;">
-                    <!-- Member Name -->
-                    <div style="font-size: 17px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.2;">
-                      {{ $user->name }}
-                    </div>
-                    <div style="margin-top: 3px; margin-bottom: 14px;">
-                      <span style="font-size: 10px; font-weight: 800; color: #ea580c; text-transform: uppercase; letter-spacing: 0.08em;">
-                        PREMIUM MEMBER
-                      </span>
-                      @if(!empty($user->phone))
-                      <span style="display: inline-block; font-size: 10px; font-weight: 800; color: #0f172a; background: rgba(234, 88, 12, 0.1); border: 1px solid rgba(234, 88, 12, 0.25); padding: 1px 6px; border-radius: 4px; margin-left: 6px;">
-                        📞 {{ $user->phone }}
-                      </span>
-                      @endif
-                    </div>
+                    <td style="padding: 4px 0 22px 0; background-color: #ffffff;">
+                        <table width="100%" cellpadding="0" cellspacing="0" border="0" role="presentation" style="background-color: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 18px; overflow: hidden; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);">
+                            <!-- Top Signature Accent Bar -->
+                            <tr>
+                                <td colspan="2" style="height: 5px; background-color: #ff7a00; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
 
-                    <!-- Membership ID -->
-                    <table role="presentation" cellspacing="0" cellpadding="0" style="margin-bottom: 10px;">
-                      <tr>
-                        <td valign="top" style="font-size: 14px; color: #ea580c; padding-right: 8px;">👤</td>
-                        <td>
-                          <div style="font-size: 9px; font-weight: 700; color: #64748b; text-transform: uppercase;">MEMBERSHIP ID</div>
-                          <div style="font-size: 13px; font-weight: 800; font-family: monospace; color: #0f172a;">{{ $profile->member_code }}</div>
-                        </td>
-                      </tr>
-                    </table>
+                            <!-- Card Header Row -->
+                            <tr>
+                                <td colspan="2" style="padding: 16px 24px 12px 24px; background-color: #ffffff; border-bottom: 1px solid #f1f5f9;">
+                                    <table width="100%" cellpadding="0" cellspacing="0" border="0" role="presentation">
+                                        <tr>
+                                            <td valign="middle">
+                                                <span style="font-size: 15px; font-weight: 800; color: #0f172a; letter-spacing: 0.5px;">TIGAT</span>
+                                                <span style="font-size: 15px; font-weight: 800; color: #ea580c; letter-spacing: 0.5px;">GYM</span>
+                                                <span style="display: inline-block; margin-left: 8px; padding-left: 8px; border-left: 1px solid #e2e8f0; font-size: 9.5px; font-weight: 700; color: #64748b; letter-spacing: 1.2px; text-transform: uppercase;">
+                                                    MEMBER PASS
+                                                </span>
+                                            </td>
+                                            <td align="right" valign="middle">
+                                                <span style="display: inline-block; background-color: #ecfdf5; border: 1px solid #a7f3d0; color: #047857; font-size: 9.5px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; padding: 4px 10px; border-radius: 999px;">
+                                                    ACTIVE ACCESS
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
 
-                    <!-- Joining Date -->
-                    <table role="presentation" cellspacing="0" cellpadding="0" style="margin-bottom: 10px;">
-                      <tr>
-                        <td valign="top" style="font-size: 14px; color: #ea580c; padding-right: 8px;">📅</td>
-                        <td>
-                          <div style="font-size: 9px; font-weight: 700; color: #64748b; text-transform: uppercase;">JOINING DATE</div>
-                          <div style="font-size: 12px; font-weight: 800; color: #0f172a;">{{ $joiningDateFormatted }}</div>
-                        </td>
-                      </tr>
-                    </table>
+                            <!-- Card Core Layout: Left Identity & Dates | Right QR Pass -->
+                            <tr>
+                                <!-- Left Side: Member Details -->
+                                <td width="61%" valign="top" style="padding: 20px 20px 20px 24px; background-color: #ffffff; border-right: 2px solid #fed7aa;">
+                                    <div style="font-size: 9.5px; font-weight: 700; color: #94a3b8; letter-spacing: 1.4px; text-transform: uppercase; margin-bottom: 4px;">
+                                        CARDHOLDER NAME
+                                    </div>
+                                    <div style="font-size: 21px; font-weight: 800; color: #0f172a; line-height: 1.2; margin-bottom: 10px;">
+                                        {{ $user->name }}
+                                    </div>
 
-                    <!-- Valid Thru -->
-                    <table role="presentation" cellspacing="0" cellpadding="0">
-                      <tr>
-                        <td valign="top" style="font-size: 14px; color: #ea580c; padding-right: 8px;">⏰</td>
-                        <td>
-                          <div style="font-size: 9px; font-weight: 700; color: #64748b; text-transform: uppercase;">VALID THRU (1 YEAR)</div>
-                          <div style="font-size: 12px; font-weight: 800; color: #0f172a;">{{ $validThruFormatted }}</div>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
+                                    <div style="margin-bottom: 16px;">
+                                        <span style="display: inline-block; background-color: #fff7ed; border: 1px solid #fed7aa; color: #c2410c; font-size: 10px; font-weight: 700; letter-spacing: 0.7px; text-transform: uppercase; padding: 4px 10px; border-radius: 999px;">
+                                            {{ $cardPlanLabel }}
+                                        </span>
+                                    </div>
 
-                  <!-- Divider Line -->
-                  <td width="2" style="background-color: #ea580c; opacity: 0.35;"></td>
+                                    <!-- Member ID & Contact Grid -->
+                                    <table width="100%" cellpadding="0" cellspacing="0" border="0" role="presentation" style="margin-bottom: 14px;">
+                                        <tr>
+                                            <td width="52%" valign="top" style="padding-right: 8px;">
+                                                <div style="font-size: 9px; font-weight: 700; color: #64748b; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 4px;">
+                                                    MEMBERSHIP ID
+                                                </div>
+                                                <span style="display: inline-block; background-color: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a; font-family: 'Courier New', Courier, monospace; font-size: 13px; font-weight: 800; letter-spacing: 0.8px; padding: 4px 10px; border-radius: 7px;">
+                                                    {{ $profile->member_code }}
+                                                </span>
+                                            </td>
+                                            <td width="48%" valign="top">
+                                                <div style="font-size: 9px; font-weight: 700; color: #64748b; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 5px;">
+                                                    PHONE NUMBER
+                                                </div>
+                                                <div style="font-size: 12px; font-weight: 700; color: #0f172a; line-height: 1.3;">
+                                                    {{ $memberPhone }}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </table>
 
-                  <!-- Card Right Column: Logo & QR Code -->
-                  <td width="38%" valign="top" align="center" style="padding-left: 15px;">
-                    <div style="font-size: 14px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 2px;">
-                      TIGAT <span style="color: #ff7a00;">GYM</span>
-                    </div>
-                    <div style="font-size: 8px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px;">
-                      — Build Your Best Self —
-                    </div>
+                                    <!-- Validity Dates -->
+                                    <table width="100%" cellpadding="0" cellspacing="0" border="0" role="presentation" style="padding-top: 12px; border-top: 1px solid #f1f5f9;">
+                                        <tr>
+                                            <td width="52%" valign="top" style="padding-right: 8px;">
+                                                <div style="font-size: 9px; font-weight: 700; color: #64748b; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 3px;">
+                                                    MEMBER SINCE
+                                                </div>
+                                                <div style="font-size: 12px; font-weight: 700; color: #0f172a;">
+                                                    {{ $joiningDateFormatted }}
+                                                </div>
+                                            </td>
+                                            <td width="48%" valign="top">
+                                                <div style="font-size: 9px; font-weight: 700; color: #64748b; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 3px;">
+                                                    CARD VALID THRU
+                                                </div>
+                                                <div style="font-size: 12px; font-weight: 800; color: #ea580c;">
+                                                    {{ $validThruFormatted }}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </td>
 
-                    <!-- QR Code -->
-                    <div style="display: inline-block; border: 2px solid #ea580c; border-radius: 10px; padding: 4px; background-color: #ffffff;">
-                      @if(!empty($qrCodeDataUri))
-                        <img src="{{ $qrCodeDataUri }}" alt="Tigat Gym Member QR Code" width="105" height="105" style="display: block; border-radius: 4px;" />
-                      @else
-                        <div style="width: 105px; height: 105px; background-color: #f1f5f9; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #64748b;">
-                          {{ $profile->member_code }}
+                                <!-- Right Side: High-Contrast QR Zone on Crisp White -->
+                                <td width="39%" valign="middle" align="center" style="padding: 20px 18px; background-color: #ffffff;">
+                                    <div style="font-size: 9.5px; font-weight: 800; color: #ea580c; letter-spacing: 1.3px; text-transform: uppercase; margin-bottom: 10px;">
+                                        DIGITAL QR PASS
+                                    </div>
+
+                                    <table cellpadding="0" cellspacing="0" border="0" role="presentation" style="margin: 0 auto; background-color: #ffffff; border: 2px solid #ff7a00; border-radius: 14px;">
+                                        <tr>
+                                            <td style="padding: 9px; background-color: #ffffff; border-radius: 12px;" align="center">
+                                                @if(!empty($qrImageSrc))
+                                                    <img src="{{ $qrImageSrc }}" alt="QR Pass {{ $profile->member_code }}" width="122" height="122" style="display: block; width: 122px; height: 122px; border: 0; background-color: #ffffff;" />
+                                                @else
+                                                    <div style="width: 122px; height: 122px; line-height: 122px; font-family: 'Courier New', Courier, monospace; font-size: 13px; font-weight: 800; color: #0f172a; text-align: center; background-color: #ffffff;">
+                                                        {{ $profile->member_code }}
+                                                    </div>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    </table>
+
+                                    <div style="margin-top: 9px; font-size: 9.5px; font-weight: 800; color: #334155; letter-spacing: 1.2px; text-transform: uppercase;">
+                                        SCAN FOR ENTRY
+                                    </div>
+                                    <div style="margin-top: 2px; font-family: 'Courier New', Courier, monospace; font-size: 10.5px; font-weight: 700; color: #64748b;">
+                                        {{ $profile->member_code }}
+                                    </div>
+                                </td>
+                            </tr>
+
+                            <!-- Card Bottom Micro-Bar -->
+                            <tr>
+                                <td colspan="2" style="padding: 10px 24px; background-color: #f8fafc; border-top: 1px solid #f1f5f9;">
+                                    <table width="100%" cellpadding="0" cellspacing="0" border="0" role="presentation">
+                                        <tr>
+                                            <td style="font-size: 9px; font-weight: 700; color: #64748b; letter-spacing: 0.9px; text-transform: uppercase;">
+                                                OFFICIAL DIGITAL MEMBERSHIP CARD
+                                            </td>
+                                            <td align="right" style="font-size: 9px; font-weight: 700; color: #94a3b8; letter-spacing: 0.9px; text-transform: uppercase;">
+                                                PERSONAL &amp; NON-TRANSFERABLE
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+
+                <!-- Clean Quick-Start Info Card (White Canvas) -->
+                <tr>
+                    <td style="padding: 0 0 24px 0; background-color: #ffffff;">
+                        <table width="100%" cellpadding="0" cellspacing="0" border="0" role="presentation" style="background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;">
+                            <tr>
+                                <td style="padding: 16px 22px;">
+                                    <div style="font-size: 11px; font-weight: 800; color: #0f172a; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 10px;">
+                                        HOW TO USE YOUR DIGITAL CARD
+                                    </div>
+                                    <table width="100%" cellpadding="0" cellspacing="0" border="0" role="presentation">
+                                        <tr>
+                                            <td width="33%" valign="top" style="padding-right: 10px;">
+                                                <div style="font-size: 11px; font-weight: 800; color: #ea580c; margin-bottom: 2px;">01. CHECK-IN</div>
+                                                <div style="font-size: 12px; color: #475569; line-height: 1.45;">Open this QR pass or the attached PDF at the reception scanner.</div>
+                                            </td>
+                                            <td width="34%" valign="top" style="padding: 0 8px;">
+                                                <div style="font-size: 11px; font-weight: 800; color: #ea580c; margin-bottom: 2px;">02. KEEP HANDY</div>
+                                                <div style="font-size: 12px; color: #475569; line-height: 1.45;">Save the attached CR80 PDF on your phone for offline gym visits.</div>
+                                            </td>
+                                            <td width="33%" valign="top" style="padding-left: 10px;">
+                                                <div style="font-size: 11px; font-weight: 800; color: #ea580c; margin-bottom: 2px;">03. SUPPORT</div>
+                                                <div style="font-size: 12px; color: #475569; line-height: 1.45;">Need help? Reach our reception desk anytime using the contact below.</div>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+
+                <!-- Minimal White Footer -->
+                <tr>
+                    <td style="padding: 18px 8px 8px 8px; border-top: 1px solid #e2e8f0; text-align: center; background-color: #ffffff;">
+                        <div style="font-size: 11px; font-weight: 800; color: #0f172a; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 4px;">
+                            TIGAT GYM &bull; FITNESS FOR LIFE
                         </div>
-                      @endif
-                    </div>
-
-                    <div style="font-size: 9px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 0.06em; margin-top: 6px;">
-                      SCAN TO <span style="color: #ea580c;">CONNECT</span>
-                    </div>
-                    <div style="font-size: 8px; color: #94a3b8; margin-top: 1px;">
-                      Turnstile Access
-                    </div>
-                  </td>
+                        <div style="font-size: 12px; color: #64748b; line-height: 1.5;">
+                            {{ $gymAddress }}
+                        </div>
+                        <div style="font-size: 12px; color: #64748b; margin-top: 3px;">
+                            Tel: {{ $gymPhone }} &nbsp;|&nbsp;
+                            <a href="mailto:{{ $gymEmail }}" style="color: #ea580c; text-decoration: none; font-weight: 600;">{{ $gymEmail }}</a>
+                        </div>
+                    </td>
                 </tr>
-              </table>
-            </td>
-          </tr>
 
-          <!-- Entry Instructions Box -->
-          <tr>
-            <td style="padding: 16px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 16px;">
-                <tr>
-                  <td style="font-size: 20px; vertical-align: top; width: 28px; padding-top: 2px;">📲</td>
-                  <td style="font-size: 12.5px; line-height: 1.5; color: #334155;">
-                    <strong>Turnstile Access:</strong> Simply open this email on your smartphone or save the card image to your gallery. Place the QR code in front of the scanner gun at reception or the turnstile reader to check in automatically.
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Footer Information -->
-          <tr>
-            <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 22px 30px; text-align: center;">
-              <div style="font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 4px;">
-                Tigat Gym • Addis Ababa, Ethiopia
-              </div>
-              <div style="font-size: 11px; color: #64748b; margin-bottom: 10px;">
-                Fitness & Performance Center • All Rights Reserved
-              </div>
-              <div style="font-size: 10.5px; color: #94a3b8;">
-                If you have questions about your membership, contact us at reception or email 
-                <a href="mailto:support@tigatgym.com" style="color: #ea580c; text-decoration: none; font-weight: 600;">support@tigatgym.com</a>
-              </div>
-            </td>
-          </tr>
-
-        </table>
-      </td>
+            </table>
+        </td>
     </tr>
-  </table>
+</table>
+
 </body>
 </html>
