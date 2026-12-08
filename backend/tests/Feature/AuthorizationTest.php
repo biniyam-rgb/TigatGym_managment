@@ -56,6 +56,80 @@ class AuthorizationTest extends TestCase
             ->assertJsonStructure(['data', 'total']);
     }
 
+    public function test_owner_audit_logs_default_to_ten_per_page(): void
+    {
+        [$owner, $token] = $this->createUserWithRole('owner');
+
+        for ($i = 1; $i <= 15; $i++) {
+            AuditLog::create([
+                'user_id' => $owner->id,
+                'action' => "test.action.{$i}",
+                'ip_address' => '127.0.0.1',
+            ]);
+        }
+
+        $page1 = $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->getJson('/api/audit-logs');
+
+        $page1->assertStatus(200)
+            ->assertJsonPath('per_page', 10)
+            ->assertJsonPath('total', 15)
+            ->assertJsonPath('last_page', 2)
+            ->assertJsonCount(10, 'data');
+
+        $page2 = $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->getJson('/api/audit-logs?page=2');
+
+        $page2->assertStatus(200)
+            ->assertJsonPath('current_page', 2)
+            ->assertJsonCount(5, 'data');
+    }
+
+    public function test_owner_audit_logs_return_summary_metrics_and_date_filter(): void
+    {
+        [$owner, $token] = $this->createUserWithRole('owner');
+
+        AuditLog::create(['user_id' => $owner->id, 'action' => 'auth.login_success', 'ip_address' => '127.0.0.1']);
+        AuditLog::create(['user_id' => $owner->id, 'action' => 'auth.login_failed', 'ip_address' => '127.0.0.1']);
+        AuditLog::create(['user_id' => $owner->id, 'action' => 'member.created', 'ip_address' => '127.0.0.1']);
+        AuditLog::create(['user_id' => $owner->id, 'action' => 'payment.recorded', 'ip_address' => '127.0.0.1']);
+
+        $response = $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->getJson('/api/audit-logs?date_range=7d');
+
+        $response->assertStatus(200)
+            ->assertJsonPath('summary.total_activities', 4)
+            ->assertJsonPath('summary.login_events', 2)
+            ->assertJsonPath('summary.system_actions', 2)
+            ->assertJsonPath('summary.failed_events', 1)
+            ->assertJsonPath('summary.success_rate', 75);
+    }
+
+    public function test_owner_audit_logs_support_unified_search_and_category_filter(): void
+    {
+        [$owner, $token] = $this->createUserWithRole('owner');
+        [$member] = $this->createUserWithRole('member');
+        $member->update(['name' => 'Yonas Kebede', 'email' => 'yonas.kebede@example.com']);
+
+        AuditLog::create(['user_id' => $owner->id, 'action' => 'auth.login_success', 'ip_address' => '10.0.0.5']);
+        AuditLog::create(['user_id' => $member->id, 'action' => 'auth.login_failed', 'ip_address' => '192.168.1.44']);
+        AuditLog::create(['user_id' => $member->id, 'action' => 'member.created', 'ip_address' => '192.168.1.44']);
+
+        $byActor = $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->getJson('/api/audit-logs?search=Yonas');
+
+        $byActor->assertStatus(200)
+            ->assertJsonPath('total', 2);
+
+        $byIpAndCategory = $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->getJson('/api/audit-logs?search=192.168.1.44&category=failed');
+
+        $byIpAndCategory->assertStatus(200)
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.action', 'auth.login_failed')
+            ->assertJsonPath('summary.total_activities', 2);
+    }
+
     public function test_admin_cannot_access_owner_exclusive_audit_logs(): void
     {
         [$admin, $token] = $this->createUserWithRole('admin');
