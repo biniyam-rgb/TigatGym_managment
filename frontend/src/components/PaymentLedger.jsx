@@ -5,6 +5,7 @@ import useDebounce from '../hooks/useDebounce';
 import BrandLogo from './BrandLogo';
 import QRCodeDisplay from './QRCodeDisplay';
 import PermanentMemberCard from './PermanentMemberCard';
+import { TablePanelSkeleton } from './SkeletonUI';
 
 const Icons = {
   Search: ({ size = 15 }) => (
@@ -203,19 +204,21 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
     }
   }, [isStaff, expensesPage, debouncedExpensesSearch, expenseCategoryFilter, expenseStatusFilter]);
 
-  // Initial reference & summary data loading once on mount
+  // Load summaries only when needed for the active tab
   useEffect(() => {
     let ignore = false;
 
-    apiClient.getPaymentSummary()
-      .then(res => {
-        if (!ignore && res?.data) {
-          setPaymentSummary(res.data);
-        }
-      })
-      .catch(err => console.error('Failed to load payment summary:', err));
+    if (activeTab === 'payments' && !paymentSummary) {
+      apiClient.getPaymentSummary()
+        .then(res => {
+          if (!ignore && res?.data) {
+            setPaymentSummary(res.data);
+          }
+        })
+        .catch(err => console.error('Failed to load payment summary:', err));
+    }
 
-    if (isStaff) {
+    if (isStaff && activeTab === 'expenses' && !expenseSummary) {
       apiClient.getExpenseSummary()
         .then(res => {
           if (!ignore && res?.data) {
@@ -228,10 +231,11 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
     return () => {
       ignore = true;
     };
-  }, [isStaff]);
+  }, [isStaff, activeTab, paymentSummary, expenseSummary]);
 
-  // Payments data loading (triggered only on payment pagination/search/filters)
+  // Payments data loading (only when Payments tab is active)
   useEffect(() => {
+    if (activeTab !== 'payments') return;
     let ignore = false;
     setTimeout(() => {
       if (!ignore) setIsLoadingPayments(true);
@@ -264,11 +268,11 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
     return () => {
       ignore = true;
     };
-  }, [paymentsPage, debouncedPaymentsSearch, paymentStatusFilter, paymentMethodFilter, paymentTypeFilter]);
+  }, [activeTab, paymentsPage, debouncedPaymentsSearch, paymentStatusFilter, paymentMethodFilter, paymentTypeFilter]);
 
-  // Expenses data loading (triggered only on expense pagination/search/filters)
+  // Expenses data loading (deferred until Expenses tab is active)
   useEffect(() => {
-    if (!isStaff) return;
+    if (!isStaff || activeTab !== 'expenses') return;
     let ignore = false;
     setTimeout(() => {
       if (!ignore) setIsLoadingExpenses(true);
@@ -300,7 +304,7 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
     return () => {
       ignore = true;
     };
-  }, [isStaff, expensesPage, debouncedExpensesSearch, expenseCategoryFilter, expenseStatusFilter]);
+  }, [isStaff, activeTab, expensesPage, debouncedExpensesSearch, expenseCategoryFilter, expenseStatusFilter]);
 
   // Format currency in ETB
   const formatETB = (amount) => {
@@ -954,10 +958,7 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
 
           {/* Payments Table */}
           {isLoadingPayments ? (
-            <div style={{ textAlign: 'center', padding: 48, color: '#a1a1aa' }}>
-              <span className="spinner" style={{ width: 28, height: 28, display: 'inline-block', marginBottom: 12 }}></span>
-              <p>Loading transactions ledger from secure engine...</p>
-            </div>
+            <TablePanelSkeleton rows={7} columns={6} />
           ) : payments.length === 0 ? (
             <div style={{ textAlign: 'center', padding: 48, color: '#a1a1aa', background: '#0a0d13', borderRadius: 8 }}>
               <div style={{ fontSize: 36, marginBottom: 8 }}>🧾</div>
@@ -1390,10 +1391,7 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
 
           {/* Expenses Table */}
           {isLoadingExpenses ? (
-            <div style={{ textAlign: 'center', padding: 48, color: '#a1a1aa' }}>
-              <span className="spinner" style={{ width: 28, height: 28, display: 'inline-block', marginBottom: 12 }}></span>
-              <p>Loading expenditures ledger...</p>
-            </div>
+            <TablePanelSkeleton rows={6} columns={6} />
           ) : expenses.length === 0 ? (
             <div style={{ textAlign: 'center', padding: 48, color: '#a1a1aa', background: '#0a0d13', borderRadius: 8 }}>
               <div style={{ fontSize: 36, marginBottom: 8 }}>📊</div>
@@ -1942,54 +1940,96 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
 
       {/* ==================== MODAL 3: REFUND CONFIRMATION ==================== */}
       {isRefundModalOpen && selectedPayment && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 480 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0, color: '#ef4444', fontSize: 18, fontWeight: 700 }}>
-                Issue Audited Refund
-              </h3>
+        <div className="modal-backdrop" onClick={() => setIsRefundModalOpen(false)}>
+          <div className="modal-card modal-wide-md" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div
+                  className="renew-header-icon"
+                  style={{
+                    background: 'rgba(239, 68, 68, 0.14)',
+                    borderColor: 'rgba(239, 68, 68, 0.3)',
+                    color: '#ef4444',
+                  }}
+                >
+                  <Icons.AlertCircle size={18} />
+                </div>
+                <div>
+                  <h3 className="renew-header-title" style={{ color: '#ef4444' }}>Issue Audited Refund</h3>
+                  <div className="renew-header-sub">
+                    Receipt <strong>{selectedPayment.receipt_number}</strong> • {formatETB(selectedPayment.amount)}
+                  </div>
+                </div>
+              </div>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="modal-close-btn"
                 onClick={() => setIsRefundModalOpen(false)}
+                aria-label="Close refund modal"
               >
-                ✕
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
               </button>
             </div>
 
-            <div style={{
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.25)',
-              borderRadius: 8,
-              padding: 14,
-              marginBottom: 16,
-              fontSize: 13,
-              color: '#fca5a5',
-            }}>
-              ⚠️ You are issuing a refund for Receipt <strong>{selectedPayment.receipt_number}</strong> of <strong>{formatETB(selectedPayment.amount)}</strong>.
-              This action will reverse the transaction and record an immutable audit entry with the gym owner.
-            </div>
-
             <form onSubmit={handleRefundSubmit}>
-              <div className="form-group" style={{ marginBottom: 20 }}>
-                <label className="form-label" style={{ display: 'block', marginBottom: 6, fontSize: 12, fontWeight: 600 }}>
-                  Mandatory Refund Reason <span style={{ color: '#ef4444' }}>*</span>
-                </label>
-                <textarea
-                  className="form-control"
-                  rows={3}
-                  placeholder="Explain why this refund is being granted (minimum 5 characters)..."
-                  value={refundForm.reason}
-                  onChange={(e) => setRefundForm({ reason: e.target.value })}
-                  required
-                  minLength={5}
-                />
-                {formErrors.reason && (
-                  <div style={{ color: '#ef4444', fontSize: 12, marginTop: 4 }}>{formErrors.reason[0]}</div>
-                )}
+              <div className="modal-grid-2">
+                <div className="modal-col">
+                  <div style={{
+                    background: 'rgba(239, 68, 68, 0.08)',
+                    border: '1px solid rgba(239, 68, 68, 0.25)',
+                    borderRadius: 10,
+                    padding: '12px 14px',
+                    fontSize: 12.5,
+                    lineHeight: 1.5,
+                  }}>
+                    <div style={{ fontWeight: 700, color: '#ef4444', marginBottom: 4 }}>Audited Reversal</div>
+                    Issuing a refund reverses Receipt <strong>{selectedPayment.receipt_number}</strong> of <strong>{formatETB(selectedPayment.amount)}</strong> and writes an immutable entry to the owner audit trail.
+                  </div>
+                  <div>
+                    <label className="form-label" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+                      Quick Reasons
+                    </label>
+                    <div className="modal-chip-row">
+                      {['Duplicate payment', 'Membership cancelled', 'Plan downgrade', 'Billing adjustment'].map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          className={`modal-chip danger ${refundForm.reason === chip ? 'active' : ''}`}
+                          onClick={() => setRefundForm({ reason: chip })}
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="modal-col">
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ display: 'block', marginBottom: 6, fontSize: 12, fontWeight: 700 }}>
+                      Mandatory Refund Reason <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <textarea
+                      className="form-control"
+                      rows={4}
+                      style={{ minHeight: 110, resize: 'none' }}
+                      placeholder="Explain why this refund is being granted (minimum 5 characters)..."
+                      value={refundForm.reason}
+                      onChange={(e) => setRefundForm({ reason: e.target.value })}
+                      required
+                      minLength={5}
+                    />
+                    {formErrors.reason && (
+                      <div style={{ color: '#ef4444', fontSize: 12, marginTop: 4 }}>{formErrors.reason[0]}</div>
+                    )}
+                  </div>
+                </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <div className="renew-modal-footer">
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -2000,13 +2040,9 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
                 </button>
                 <button
                   type="submit"
-                  className="btn"
+                  className="btn btn-danger"
                   disabled={isSubmitting || refundForm.reason.trim().length < 5}
-                  style={{
-                    background: '#ef4444',
-                    color: '#fff',
-                    fontWeight: 700,
-                  }}
+                  style={{ fontWeight: 700 }}
                 >
                   {isSubmitting ? 'Processing...' : 'Confirm Audited Refund'}
                 </button>
@@ -2018,142 +2054,156 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
 
       {/* ==================== MODAL 4: RECORD EXPENSE ==================== */}
       {isRecordExpenseOpen && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 520 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <div>
-                <h3 className="modal-title-themed" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
-                  Record Gym Operating Expense
-                </h3>
-                <p style={{ margin: '4px 0 0 0', color: '#64748b', fontSize: 12 }}>
-                  Log facility expenditures (rent, utilities, gear repairs) for net accounting.
-                </p>
+        <div className="modal-backdrop" onClick={() => setIsRecordExpenseOpen(false)}>
+          <div className="modal-card modal-wide-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div className="renew-header-icon">
+                  <Icons.CreditCard size={18} />
+                </div>
+                <div>
+                  <h3 className="renew-header-title">Record Gym Operating Expense</h3>
+                  <div className="renew-header-sub">
+                    Log facility expenditures (rent, utilities, gear repairs) for net accounting
+                  </div>
+                </div>
               </div>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="modal-close-btn"
                 onClick={() => setIsRecordExpenseOpen(false)}
+                aria-label="Close record expense modal"
               >
-                ✕
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
               </button>
             </div>
 
             <form onSubmit={handleRecordExpenseSubmit}>
-              <div className="form-group" style={{ marginBottom: 14 }}>
-                <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 600 }}>
-                  Expense Title <span style={{ color: '#ef4444' }}>*</span>
-                </label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. Monthly Backup Generator Fuel (Diesel)"
-                  value={expenseForm.title}
-                  onChange={(e) => setExpenseForm(prev => ({ ...prev, title: e.target.value }))}
-                  required
-                />
-              </div>
+              <div className="modal-grid-2">
+                <div className="modal-col">
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 700 }}>
+                      Expense Title <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="e.g. Monthly Backup Generator Fuel (Diesel)"
+                      value={expenseForm.title}
+                      onChange={(e) => setExpenseForm(prev => ({ ...prev, title: e.target.value }))}
+                      required
+                    />
+                  </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
-                <div className="form-group">
-                  <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 600 }}>
-                    Category <span style={{ color: '#ef4444' }}>*</span>
-                  </label>
-                  <select
-                    className="form-control"
-                    value={expenseForm.category}
-                    onChange={(e) => setExpenseForm(prev => ({ ...prev, category: e.target.value }))}
-                    required
-                  >
-                    <option value="rent">Facility Rent</option>
-                    <option value="utilities">Utilities (Water, Power, Net)</option>
-                    <option value="equipment">Gym Equipment Purchase</option>
-                    <option value="maintenance">Maintenance & Repairs</option>
-                    <option value="salary">Staff Salaries / Coaching</option>
-                    <option value="cleaning">Sanitation & Cleaning</option>
-                    <option value="marketing">Marketing & Promotion</option>
-                    <option value="supplies">Gym Supplies</option>
-                    <option value="tax">Licensing & Taxes</option>
-                    <option value="other">Other Overhead</option>
-                  </select>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 700 }}>
+                        Category <span style={{ color: '#ef4444' }}>*</span>
+                      </label>
+                      <select
+                        className="form-control"
+                        value={expenseForm.category}
+                        onChange={(e) => setExpenseForm(prev => ({ ...prev, category: e.target.value }))}
+                        required
+                      >
+                        <option value="rent">Facility Rent</option>
+                        <option value="utilities">Utilities (Water, Power, Net)</option>
+                        <option value="equipment">Gym Equipment Purchase</option>
+                        <option value="maintenance">Maintenance & Repairs</option>
+                        <option value="salary">Staff Salaries / Coaching</option>
+                        <option value="cleaning">Sanitation & Cleaning</option>
+                        <option value="marketing">Marketing & Promotion</option>
+                        <option value="supplies">Gym Supplies</option>
+                        <option value="tax">Licensing & Taxes</option>
+                        <option value="other">Other Overhead</option>
+                      </select>
+                    </div>
+
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 700 }}>
+                        Amount (ETB) <span style={{ color: '#ef4444' }}>*</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="1"
+                        className="form-control"
+                        placeholder="e.g. 1500.00"
+                        value={expenseForm.amount}
+                        onChange={(e) => setExpenseForm(prev => ({ ...prev, amount: e.target.value }))}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 700 }}>
+                        Payment Method <span style={{ color: '#ef4444' }}>*</span>
+                      </label>
+                      <select
+                        className="form-control"
+                        value={expenseForm.payment_method}
+                        onChange={(e) => setExpenseForm(prev => ({ ...prev, payment_method: e.target.value }))}
+                        required
+                      >
+                        <option value="cash">Petty Cash</option>
+                        <option value="bank_transfer">Bank Transfer (CBE/Telebirr)</option>
+                        <option value="check">Check</option>
+                        <option value="card">Debit Card</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </div>
+
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 700 }}>
+                        Date of Expense <span style={{ color: '#ef4444' }}>*</span>
+                      </label>
+                      <input
+                        type="date"
+                        className="form-control"
+                        value={expenseForm.expense_date}
+                        onChange={(e) => setExpenseForm(prev => ({ ...prev, expense_date: e.target.value }))}
+                        required
+                      />
+                    </div>
+                  </div>
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 600 }}>
-                    Amount (ETB) <span style={{ color: '#ef4444' }}>*</span>
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="1"
-                    className="form-control"
-                    placeholder="e.g. 1500.00"
-                    value={expenseForm.amount}
-                    onChange={(e) => setExpenseForm(prev => ({ ...prev, amount: e.target.value }))}
-                    required
-                  />
+                <div className="modal-col">
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 700 }}>
+                      Recipient / Vendor Name
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="e.g. Utility & Electricity Authority, Vendor"
+                      value={expenseForm.recipient}
+                      onChange={(e) => setExpenseForm(prev => ({ ...prev, recipient: e.target.value }))}
+                    />
+                  </div>
+
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 700 }}>
+                      Description / Notes
+                    </label>
+                    <textarea
+                      className="form-control"
+                      rows={3}
+                      style={{ minHeight: 92, resize: 'none' }}
+                      placeholder="Additional expense details..."
+                      value={expenseForm.description}
+                      onChange={(e) => setExpenseForm(prev => ({ ...prev, description: e.target.value }))}
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
-                <div className="form-group">
-                  <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 600 }}>
-                    Payment Method <span style={{ color: '#ef4444' }}>*</span>
-                  </label>
-                  <select
-                    className="form-control"
-                    value={expenseForm.payment_method}
-                    onChange={(e) => setExpenseForm(prev => ({ ...prev, payment_method: e.target.value }))}
-                    required
-                  >
-                    <option value="cash">Petty Cash</option>
-                    <option value="bank_transfer">Bank Transfer (CBE/Telebirr)</option>
-                    <option value="check">Check</option>
-                    <option value="card">Debit Card</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 600 }}>
-                    Date of Expense <span style={{ color: '#ef4444' }}>*</span>
-                  </label>
-                  <input
-                    type="date"
-                    className="form-control"
-                    value={expenseForm.expense_date}
-                    onChange={(e) => setExpenseForm(prev => ({ ...prev, expense_date: e.target.value }))}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="form-group" style={{ marginBottom: 14 }}>
-                <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 600 }}>
-                  Recipient / Vendor Name
-                </label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. Utility & Electricity Authority, Vendor"
-                  value={expenseForm.recipient}
-                  onChange={(e) => setExpenseForm(prev => ({ ...prev, recipient: e.target.value }))}
-                />
-              </div>
-
-              <div className="form-group" style={{ marginBottom: 20 }}>
-                <label className="form-label" style={{ display: 'block', marginBottom: 4, fontSize: 12, fontWeight: 600 }}>
-                  Description / Notes
-                </label>
-                <textarea
-                  className="form-control"
-                  rows={2}
-                  placeholder="Additional expense details..."
-                  value={expenseForm.description}
-                  onChange={(e) => setExpenseForm(prev => ({ ...prev, description: e.target.value }))}
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <div className="renew-modal-footer">
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -2164,9 +2214,8 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="renew-btn-primary"
                   disabled={isSubmitting || !expenseForm.title || !expenseForm.amount}
-                  style={{ fontWeight: 700 }}
                 >
                   {isSubmitting ? 'Recording...' : 'Record Operating Expense'}
                 </button>

@@ -355,4 +355,56 @@ class SubscriptionManagementTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.subscription_number', 'SUB-0101');
     }
+
+    public function test_cancelling_all_member_passes_updates_member_resource_latest_status(): void
+    {
+        [$owner, $ownerToken] = $this->createUserWithRole('owner');
+        [$memberUser, $profile] = $this->createMemberWithProfile('Cancelled Member');
+        $plan = $this->createPlan();
+
+        $sub1 = Subscription::create([
+            'member_id' => $memberUser->id,
+            'membership_plan_id' => $plan->id,
+            'subscription_number' => 'SUB-0201',
+            'start_date' => Carbon::today()->toDateString(),
+            'end_date' => Carbon::today()->addDays(20)->toDateString(),
+            'status' => 'active',
+            'price' => $plan->price,
+            'discount' => 0,
+            'total_amount' => $plan->price,
+            'currency' => 'ETB',
+        ]);
+
+        $sub2 = Subscription::create([
+            'member_id' => $memberUser->id,
+            'membership_plan_id' => $plan->id,
+            'subscription_number' => 'SUB-0202',
+            'start_date' => Carbon::today()->addDays(21)->toDateString(),
+            'end_date' => Carbon::today()->addDays(50)->toDateString(),
+            'status' => 'active',
+            'price' => $plan->price,
+            'discount' => 0,
+            'total_amount' => $plan->price,
+            'currency' => 'ETB',
+        ]);
+
+        $cancelRes = $this->withHeader('Authorization', 'Bearer ' . $ownerToken)
+            ->postJson("/api/subscriptions/{$sub2->id}/cancel", [
+                'cancellation_reason' => 'Member relocated permanently',
+                'cancel_all_member_passes' => true,
+            ]);
+
+        $cancelRes->assertStatus(200)
+            ->assertJsonPath('data.status', 'cancelled');
+
+        $this->assertDatabaseHas('subscriptions', ['id' => $sub1->id, 'status' => 'cancelled']);
+        $this->assertDatabaseHas('subscriptions', ['id' => $sub2->id, 'status' => 'cancelled']);
+
+        $memberRes = $this->withHeader('Authorization', 'Bearer ' . $ownerToken)
+            ->getJson("/api/members/{$profile->id}");
+
+        $memberRes->assertStatus(200)
+            ->assertJsonPath('member.active_subscription', null)
+            ->assertJsonPath('member.latest_subscription.status', 'cancelled');
+    }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Equipment;
 use App\Rules\ValidMoneyAmount;
+use App\Services\AppCache;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -123,6 +124,7 @@ class EquipmentController extends Controller
             auditable: $equipment,
             notes: "Registered equipment {$equipment->name} ({$code})"
         );
+        AppCache::bumpLanding();
 
         return response()->json([
             'status' => 'success',
@@ -192,6 +194,7 @@ class EquipmentController extends Controller
 
         $oldStatus = $equipment->status;
         $equipment->update($validated);
+        AppCache::bumpLanding();
 
         AuditLogger::log(
             action: 'equipment.updated',
@@ -219,6 +222,7 @@ class EquipmentController extends Controller
         $name = $equipment->name;
 
         $equipment->delete();
+        AppCache::bumpLanding();
 
         AuditLogger::log(
             action: 'equipment.deleted',

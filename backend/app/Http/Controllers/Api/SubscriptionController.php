@@ -10,15 +10,21 @@ use App\Models\Subscription;
 use App\Models\TrainerAssignment;
 use App\Models\User;
 use App\Rules\ValidMoneyAmount;
+use App\Services\AppCache;
 use App\Services\AuditLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 class SubscriptionController extends Controller
 {
+    private function clearDashboardStatsCache(): void
+    {
+        AppCache::bumpDashboard();
+    }
     /**
      * Display a listing of subscriptions.
      */
@@ -168,6 +174,7 @@ class SubscriptionController extends Controller
         });
 
         $subscription->load(['member.memberProfile', 'plan', 'createdBy']);
+        $this->clearDashboardStatsCache();
 
         return response()->json([
             'status' => 'success',
@@ -266,6 +273,7 @@ class SubscriptionController extends Controller
         });
 
         $renewedSubscription->load(['member.memberProfile', 'plan', 'createdBy']);
+        $this->clearDashboardStatsCache();
 
         return response()->json([
             'status' => 'success',
@@ -314,6 +322,7 @@ class SubscriptionController extends Controller
         );
 
         $subscription->load(['member.memberProfile', 'plan', 'createdBy']);
+        $this->clearDashboardStatsCache();
 
         return response()->json([
             'status' => 'success',
@@ -348,6 +357,7 @@ class SubscriptionController extends Controller
         );
 
         $subscription->load(['member.memberProfile', 'plan', 'createdBy']);
+        $this->clearDashboardStatsCache();
 
         return response()->json([
             'status' => 'success',
@@ -372,21 +382,49 @@ class SubscriptionController extends Controller
 
         $validated = $request->validate([
             'cancellation_reason' => ['required', 'string', 'min:5', 'max:500'],
+            'cancel_all_member_passes' => ['nullable', 'boolean'],
         ]);
 
-        $subscription->status = 'cancelled';
-        $subscription->cancellation_reason = $validated['cancellation_reason'];
-        $subscription->cancelled_at = now();
-        $subscription->save();
+        $now = now();
+        $cancelAll = (bool) ($validated['cancel_all_member_passes'] ?? false);
 
-        AuditLogger::log(
-            action: 'subscription.cancelled',
-            auditable: $subscription,
-            newValues: ['cancellation_reason' => $validated['cancellation_reason']],
-            notes: "Cancelled subscription {$subscription->subscription_number}: {$validated['cancellation_reason']}"
-        );
+        DB::transaction(function () use ($subscription, $validated, $now, $cancelAll) {
+            $subscription->status = 'cancelled';
+            $subscription->cancellation_reason = $validated['cancellation_reason'];
+            $subscription->cancelled_at = $now;
+            $subscription->save();
+
+            AuditLogger::log(
+                action: 'subscription.cancelled',
+                auditable: $subscription,
+                newValues: ['cancellation_reason' => $validated['cancellation_reason']],
+                notes: "Cancelled subscription {$subscription->subscription_number}: {$validated['cancellation_reason']}"
+            );
+
+            if ($cancelAll) {
+                $otherPasses = Subscription::where('member_id', $subscription->member_id)
+                    ->where('id', '!=', $subscription->id)
+                    ->whereIn('status', ['active', 'frozen', 'pending'])
+                    ->get();
+
+                foreach ($otherPasses as $otherSub) {
+                    $otherSub->status = 'cancelled';
+                    $otherSub->cancellation_reason = $validated['cancellation_reason'];
+                    $otherSub->cancelled_at = $now;
+                    $otherSub->save();
+
+                    AuditLogger::log(
+                        action: 'subscription.cancelled',
+                        auditable: $otherSub,
+                        newValues: ['cancellation_reason' => $validated['cancellation_reason'], 'chained_from' => $subscription->id],
+                        notes: "Cancelled overlapping/queued pass {$otherSub->subscription_number} with {$subscription->subscription_number}"
+                    );
+                }
+            }
+        });
 
         $subscription->load(['member.memberProfile', 'plan', 'createdBy']);
+        $this->clearDashboardStatsCache();
 
         return response()->json([
             'status' => 'success',

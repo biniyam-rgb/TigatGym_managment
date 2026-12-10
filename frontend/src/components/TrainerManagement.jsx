@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/useAuth';
+import { useDebounce } from '../hooks/useDebounce';
 import apiClient from '../services/api';
 import './TrainerManagement.css';
+import { CardGridSkeleton, TablePanelSkeleton, ListStreamSkeleton } from './SkeletonUI';
 import {
   validateHumanName,
   validatePhoneNumber,
@@ -211,6 +213,7 @@ export default function TrainerManagement() {
 
   // Filters
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 250);
   const [selectedShift, setSelectedShift] = useState('all'); // all, morning, evening, full_day
   const [statusFilter, setStatusFilter] = useState('all'); // all, active, inactive
   const [sortBy, setSortBy] = useState('name_asc'); // name_asc, fee_desc, fee_asc, clients_desc
@@ -315,25 +318,25 @@ export default function TrainerManagement() {
     };
   }, [isAnyModalOpen]);
 
-  // Load Trainer Roster
+  // Load Trainer Roster (debounced on search)
   const loadTrainers = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await apiClient.getTrainers({ search });
+      const res = await apiClient.getTrainers({ search: debouncedSearch });
       setTrainers(res.data || []);
     } catch (err) {
       setError(err.message || 'Failed to load trainer roster.');
     } finally {
       setIsLoading(false);
     }
-  }, [search]);
+  }, [debouncedSearch]);
 
-  // Load Members
+  // Load Members (lazy-loaded only when Roster tab or assignment/session modal opens)
   const loadMembers = useCallback(async () => {
     if (!canAssignOrBook) return;
     try {
-      const res = await apiClient.getMembers({ per_page: 500 });
+      const res = await apiClient.getMembers({ per_page: 200 });
       setMembers(res.data || []);
     } catch (err) {
       console.warn('Failed to load members for trainer assignment:', err);
@@ -356,10 +359,22 @@ export default function TrainerManagement() {
   useEffect(() => {
     setTimeout(() => {
       loadTrainers();
-      loadMembers();
+    }, 0);
+  }, [loadTrainers]);
+
+  useEffect(() => {
+    setTimeout(() => {
       loadSessions();
     }, 0);
-  }, [loadTrainers, loadMembers, loadSessions]);
+  }, [loadSessions]);
+
+  const needsMembersList = activeTab === 'roster' || isAssignOpen || isChangeOpen || isScheduleSessionOpen;
+  useEffect(() => {
+    if (!canAssignOrBook || !needsMembersList || members.length > 0) return;
+    setTimeout(() => {
+      loadMembers();
+    }, 0);
+  }, [canAssignOrBook, needsMembersList, members.length, loadMembers]);
 
   // Listen for real-time coach/trainer photo updates across the system
   useEffect(() => {
@@ -1266,10 +1281,7 @@ export default function TrainerManagement() {
                     </div>
 
                     {loadingDetailClients ? (
-                      <div style={{ padding: 48, textAlign: 'center', color: '#94a3b8' }}>
-                        <div className="spinner" style={{ margin: '0 auto 12px' }} />
-                        <div>Loading athlete roster...</div>
-                      </div>
+                      <TablePanelSkeleton rows={5} columns={4} compact />
                     ) : detailTrainerClients.length === 0 ? (
                       <div className="relaxed-empty-state">
                         <div style={{ fontSize: 38, marginBottom: 10 }}>👥</div>
@@ -1761,10 +1773,7 @@ export default function TrainerManagement() {
 
             {/* Coach Cards Grid */}
             {isLoading ? (
-              <div style={{ padding: 60, textAlign: 'center', color: '#94a3b8' }}>
-                <div className="spinner" style={{ margin: '0 auto 12px' }} />
-                <div>Loading coaching roster...</div>
-              </div>
+              <CardGridSkeleton count={6} columnsMin={300} heroHeight={116} />
             ) : filteredTrainers.length === 0 ? (
               <div style={{ padding: '60px 20px', textAlign: 'center', background: 'var(--gym-bg-subtle, #f8fafc)', border: '1px dashed var(--gym-card-border, #cbd5e1)', borderRadius: 14 }}>
                 <div style={{ fontSize: 44, marginBottom: 10 }}>🏋️‍♂️</div>
@@ -2381,10 +2390,7 @@ export default function TrainerManagement() {
             </div>
 
             {isLoadingSessions ? (
-              <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>
-                <div className="spinner" style={{ margin: '0 auto 10px' }} />
-                <div>Loading PT sessions...</div>
-              </div>
+              <TablePanelSkeleton rows={5} columns={5} compact />
             ) : sessions.length === 0 ? (
               <div style={{ padding: '50px 20px', textAlign: 'center', background: 'var(--gym-bg-subtle, #f8fafc)', borderRadius: 12 }}>
                 <div style={{ fontSize: 36, marginBottom: 8 }}>⏱️</div>
@@ -2462,7 +2468,7 @@ export default function TrainerManagement() {
       {/* ========================================================================= */}
       {isRegisterOpen && (
         <div className="trainer-modal-backdrop">
-          <div className="trainer-modal-card" style={{ maxWidth: 620 }}>
+          <div className="trainer-modal-card" style={{ maxWidth: 820 }}>
             {/* Modal Header */}
             <div className="trainer-modal-header">
               <div className="trainer-modal-header-left">
@@ -2887,7 +2893,7 @@ export default function TrainerManagement() {
       {/* ========================================================================= */}
       {isEditOpen && (
         <div className="trainer-modal-backdrop">
-          <div className="trainer-modal-card" style={{ maxWidth: 620 }}>
+          <div className="trainer-modal-card" style={{ maxWidth: 820 }}>
             <div className="trainer-modal-header">
               <div className="trainer-modal-header-left">
                 <div className="trainer-modal-icon-badge">
@@ -3318,7 +3324,7 @@ export default function TrainerManagement() {
       {/* ========================================================================= */}
       {isAssignOpen && (
         <div className="trainer-modal-backdrop">
-          <div className="trainer-modal-card" style={{ maxWidth: 560 }}>
+          <div className="trainer-modal-card" style={{ maxWidth: 760 }}>
             <div className="trainer-modal-header">
               <div className="trainer-modal-header-left">
                 <div className="trainer-modal-icon-badge">
@@ -3489,7 +3495,7 @@ export default function TrainerManagement() {
       {/* ========================================================================= */}
       {isChangeOpen && (
         <div className="trainer-modal-backdrop">
-          <div className="trainer-modal-card" style={{ maxWidth: 560 }}>
+          <div className="trainer-modal-card" style={{ maxWidth: 760 }}>
             <div className="trainer-modal-header">
               <div className="trainer-modal-header-left">
                 <div className="trainer-modal-icon-badge">
@@ -3639,10 +3645,7 @@ export default function TrainerManagement() {
 
             <div className="trainer-modal-body" style={{ padding: '16px 20px' }}>
               {loadingClients ? (
-                <div style={{ padding: 30, textAlign: 'center', color: '#94a3b8' }}>
-                  <div className="spinner" style={{ margin: '0 auto 8px' }} />
-                  <div>Loading athlete roster...</div>
-                </div>
+                <ListStreamSkeleton count={4} hasAvatar />
               ) : selectedTrainerClients.length === 0 ? (
                 <div style={{ padding: 30, textAlign: 'center', color: '#64748b', background: 'var(--gym-bg-subtle, #f8fafc)', borderRadius: 10 }}>
                   <div style={{ fontSize: 32, marginBottom: 6 }}>👥</div>
@@ -3752,7 +3755,7 @@ export default function TrainerManagement() {
       {/* ========================================================================= */}
       {isScheduleSessionOpen && (
         <div className="trainer-modal-backdrop">
-          <div className="trainer-modal-card" style={{ maxWidth: 520 }}>
+          <div className="trainer-modal-card" style={{ maxWidth: 720 }}>
             <div className="trainer-modal-header">
               <div className="trainer-modal-header-left">
                 <div className="trainer-modal-icon-badge">

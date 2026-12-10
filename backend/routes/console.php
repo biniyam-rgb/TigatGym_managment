@@ -20,3 +20,10 @@ Artisan::command('classes:cleanup-completed', function () {
 })->purpose('Remove non-recurring classes completed more than 48 hours ago');
 
 \Illuminate\Support\Facades\Schedule::command('classes:cleanup-completed')->hourly();
+
+Artisan::command('attendance:send-absence-reminders', function () {
+    $count = \App\Services\GymMailService::dispatchAbsentMemberReminders(7, 7);
+    $this->info("Dispatched {$count} absent-member reminder email(s).");
+})->purpose('Automatically email active members who have been absent for 7 or more days');
+
+\Illuminate\Support\Facades\Schedule::command('attendance:send-absence-reminders')->dailyAt('09:00');

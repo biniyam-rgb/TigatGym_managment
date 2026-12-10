@@ -227,26 +227,43 @@ export default function MemberMembershipCardView({ onNavigate, initialSubscripti
     return () => clearTimeout(timer);
   }, [fetchSubscriptions]);
 
-  // Find active pass
+  // Find active pass (or fallback to latest historical pass if cancelled/expired/frozen)
+  const todayStr = new Date().toISOString().slice(0, 10);
   const activeSub = useMemo(() => {
     if (initialSubscription) return initialSubscription;
-    return subscriptions.find((s) => s.status === 'active' || s.status === 'expiring_soon') || subscriptions[0] || null;
-  }, [initialSubscription, subscriptions]);
+    const validActive = subscriptions.find(
+      (s) => (s.status === 'active' || s.status === 'expiring_soon') && (!s.end_date || s.end_date >= todayStr)
+    );
+    return validActive || subscriptions[0] || null;
+  }, [initialSubscription, subscriptions, todayStr]);
+
+  const effectivePassStatus = useMemo(() => {
+    if (!activeSub) return 'expired';
+    if (activeSub.status === 'cancelled') return 'cancelled';
+    if (activeSub.status === 'frozen') return 'frozen';
+    const endIso = activeSub.end_date || activeSub.expires_at;
+    if (activeSub.status === 'expired' || (endIso && String(endIso).slice(0, 10) < todayStr)) {
+      return 'expired';
+    }
+    return 'active';
+  }, [activeSub, todayStr]);
 
   const memberCode = user?.member_profile?.member_code || user?.member_code || `TG-${String(user?.id || 1).padStart(4, '0')}`;
-  const planName = activeSub?.plan?.name || activeSub?.plan_name || 'Premium Plan';
-  const startDateStr = formatDisplayDate(activeSub?.start_date || activeSub?.created_at || '2026-11-10');
-  const expiryDateStr = formatDisplayDate(activeSub?.end_date || activeSub?.expires_at || '2026-12-10');
+  const planName = activeSub?.plan?.name || activeSub?.plan_name || 'No Active Plan';
+  const startDateStr = formatDisplayDate(activeSub?.start_date || activeSub?.created_at);
+  const expiryDateStr = formatDisplayDate(activeSub?.end_date || activeSub?.expires_at);
 
   // Remaining days calculation
   const remainingDays = useMemo(() => {
+    if (effectivePassStatus !== 'active') return 0;
+    if (typeof activeSub?.days_remaining === 'number') return Math.max(0, activeSub.days_remaining);
     const expDate = activeSub?.end_date || activeSub?.expires_at;
-    if (!expDate) return 18;
+    if (!expDate) return 0;
     const exp = new Date(expDate);
     const now = new Date();
     const diff = Math.ceil((exp.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
     return diff > 0 ? diff : 0;
-  }, [activeSub]);
+  }, [activeSub, effectivePassStatus]);
 
   // Elapsed / Duration percentage for progress bar
   const progressPercent = useMemo(() => {
@@ -280,9 +297,15 @@ export default function MemberMembershipCardView({ onNavigate, initialSubscripti
       <section className="mem-plan-hero-card">
         {/* Status Badge in Top Left */}
         <div className="mem-plan-badge-row">
-          <span className="mem-status-pill active">
+          <span className={`mem-status-pill ${effectivePassStatus}`}>
             <span className="mem-status-dot" />
-            {activeSub?.status ? activeSub.status.charAt(0).toUpperCase() + activeSub.status.slice(1) : 'Active'}
+            {effectivePassStatus === 'cancelled'
+              ? 'Cancelled'
+              : effectivePassStatus === 'frozen'
+              ? 'Frozen'
+              : effectivePassStatus === 'expired'
+              ? 'Expired'
+              : 'Active'}
           </span>
         </div>
 

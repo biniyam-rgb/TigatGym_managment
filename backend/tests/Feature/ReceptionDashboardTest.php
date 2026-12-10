@@ -307,6 +307,8 @@ class ReceptionDashboardTest extends TestCase
         $this->assertSame('attendance_drop', $retention['attendance_drops'][0]['risk_type']);
         $this->assertSame(3, $retention['attendance_drops'][0]['prior_visits']);
         $this->assertSame(0, $retention['attendance_drops'][0]['recent_visits']);
+        $this->assertSame('0 visits in last 14 days (had 3 before)', $retention['attendance_drops'][0]['risk_label']);
         $this->assertSame('TG-9002', $retention['expiring_members'][0]['member_code']);
+        $this->assertSame('4 days left', $retention['expiring_members'][0]['status_label']);
     }
 }

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import apiClient from '../services/api';
+import { TableSkeletonRows } from './SkeletonUI';
 
 const AUDIT_PAGE_SIZE = 10;
 
@@ -583,11 +584,7 @@ export default function AuditLogViewer() {
           </thead>
           <tbody>
             {isLoading ? (
-              <tr>
-                <td colSpan="6" className="text-center py-4">
-                  <span className="spinner"></span> Loading activity logs...
-                </td>
-              </tr>
+              <TableSkeletonRows rows={8} columns={6} />
             ) : logs.length === 0 ? (
               <tr>
                 <td colSpan="6" className="text-center py-4 text-muted">

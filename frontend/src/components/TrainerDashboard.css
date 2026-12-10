@@ -811,7 +811,8 @@ body.theme-dark .coach-btn-secondary,
 }
 
 .gym-modal-card {
-  width: 100% !important;
+  width: min(94vw, 760px) !important;
+  max-width: 760px !important;
   background: var(--gym-card-bg, #ffffff) !important;
   color: var(--gym-text-primary, #0f172a) !important;
   border: 1px solid var(--gym-card-border, #e2e8f0) !important;
@@ -819,8 +820,8 @@ body.theme-dark .coach-btn-secondary,
   box-shadow: 0 25px 60px rgba(0, 0, 0, 0.35) !important;
   display: flex !important;
   flex-direction: column !important;
-  overflow: hidden !important;
-  max-height: calc(100vh - 40px) !important;
+  overflow: visible !important;
+  max-height: none !important;
   position: relative !important;
   box-sizing: border-box !important;
   animation: gymModalSlideDown 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -859,9 +860,19 @@ body.theme-dark .gym-modal-header,
 }
 
 .gym-modal-body {
-  padding: 18px 20px !important;
-  overflow-y: auto !important;
+  padding: 18px 22px !important;
+  overflow: visible !important;
   box-sizing: border-box !important;
+}
+
+@media (max-width: 768px) {
+  .gym-modal-card {
+    overflow: hidden !important;
+    max-height: calc(100vh - 32px) !important;
+  }
+  .gym-modal-body {
+    overflow-y: auto !important;
+  }
 }
 
 .gym-modal-footer {

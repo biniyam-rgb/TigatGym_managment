@@ -311,4 +311,84 @@ class MemberManagementTest extends TestCase
                 ->assertJsonPath('member.blood_type', $bt);
         }
     }
+
+    public function test_members_index_returns_real_seven_day_attendance_engagement(): void
+    {
+        [$receptionist, $token] = $this->createUserWithRole('receptionist');
+
+        // Member 1: checked in today and 2 days ago, plus one denied scan that must NOT count
+        $activeRes = $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->postJson('/api/members', [
+                'name' => 'Active Attendee',
+                'phone' => '+251911770001',
+            ]);
+        $activeRes->assertStatus(201);
+        $activeUserId = $activeRes->json('member.user_id');
+
+        // Member 2: checked in 5 days ago only
+        $occasionalRes = $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->postJson('/api/members', [
+                'name' => 'Occasional Visitor',
+                'phone' => '+251911770002',
+            ]);
+        $occasionalRes->assertStatus(201);
+        $occasionalUserId = $occasionalRes->json('member.user_id');
+
+        // Member 3: never checked in
+        $neverRes = $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->postJson('/api/members', [
+                'name' => 'Brand New Member',
+                'phone' => '+251911770003',
+            ]);
+        $neverRes->assertStatus(201);
+
+        \App\Models\AttendanceRecord::create([
+            'member_id' => $activeUserId,
+            'check_in_time' => now(),
+            'method' => 'qr_scan',
+            'status' => 'admitted',
+            'verified_by' => $receptionist->id,
+        ]);
+        \App\Models\AttendanceRecord::create([
+            'member_id' => $activeUserId,
+            'check_in_time' => now()->subDays(2),
+            'method' => 'manual_code',
+            'status' => 'admitted',
+            'verified_by' => $receptionist->id,
+        ]);
+        \App\Models\AttendanceRecord::create([
+            'member_id' => $occasionalUserId,
+            'check_in_time' => now()->subDays(5),
+            'method' => 'qr_scan',
+            'status' => 'admitted',
+            'verified_by' => $receptionist->id,
+        ]);
+        \App\Models\AttendanceRecord::create([
+            'member_id' => $occasionalUserId,
+            'check_in_time' => now(),
+            'method' => 'qr_scan',
+            'status' => 'denied',
+            'denial_reason' => 'Expired pass',
+            'verified_by' => $receptionist->id,
+        ]);
+
+        $listRes = $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->getJson('/api/members?per_page=20');
+
+        $listRes->assertStatus(200);
+        $members = collect($listRes->json('data'))->keyBy('name');
+
+        $this->assertEquals([false, false, false, false, true, false, true], $members['Active Attendee']['engagement']['dots']);
+        $this->assertEquals('TODAY', $members['Active Attendee']['engagement']['last_visit_label']);
+        $this->assertEquals(0, $members['Active Attendee']['engagement']['days_since_last_visit']);
+        $this->assertEquals(2, $members['Active Attendee']['engagement']['recent_7d_visits']);
+
+        $this->assertEquals([false, true, false, false, false, false, false], $members['Occasional Visitor']['engagement']['dots']);
+        $this->assertEquals('5D AGO', $members['Occasional Visitor']['engagement']['last_visit_label']);
+        $this->assertEquals(5, $members['Occasional Visitor']['engagement']['days_since_last_visit']);
+
+        $this->assertEquals([false, false, false, false, false, false, false], $members['Brand New Member']['engagement']['dots']);
+        $this->assertEquals('NEVER', $members['Brand New Member']['engagement']['last_visit_label']);
+        $this->assertNull($members['Brand New Member']['engagement']['days_since_last_visit']);
+    }
 }

@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Models\PaymentTransaction;
 use App\Models\User;
 use App\Rules\ValidMoneyAmount;
+use App\Services\AppCache;
 use App\Services\AuditLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -346,6 +347,8 @@ class FitnessClassController extends Controller
         ]);
 
         $class->load('trainer');
+        AppCache::bumpDashboard();
+        AppCache::bumpLanding();
 
         AuditLogger::log(
             action: 'class.scheduled',
@@ -444,6 +447,8 @@ class FitnessClassController extends Controller
 
         $fitnessClass->update($validated);
         $fitnessClass->load('trainer');
+        AppCache::bumpDashboard();
+        AppCache::bumpLanding();
 
         AuditLogger::log(
             action: 'class.updated',
@@ -489,6 +494,8 @@ class FitnessClassController extends Controller
             'cancellation_reason' => $reason,
         ]);
         $fitnessClass->delete();
+        AppCache::bumpDashboard();
+        AppCache::bumpLanding();
 
         AuditLogger::log(
             action: 'class.cancelled',

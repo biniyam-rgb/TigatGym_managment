@@ -148,6 +148,19 @@ body.theme-dark .mem-status-pill.active,
   border: 1px solid rgba(148, 163, 184, 0.25);
 }
 
+.mem-status-pill.cancelled {
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+  border: 1px solid rgba(239, 68, 68, 0.28);
+}
+
+body.theme-dark .mem-status-pill.cancelled,
+[data-theme="dark"] .mem-status-pill.cancelled {
+  background: rgba(239, 68, 68, 0.18) !important;
+  color: #f87171 !important;
+  border-color: rgba(248, 113, 113, 0.32) !important;
+}
+
 .mem-status-pill.frozen {
   background: rgba(59, 130, 246, 0.12);
   color: #2563eb;

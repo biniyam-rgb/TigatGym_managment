@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\AuditLog;
 use App\Models\ClassBooking;
+use App\Models\Expense;
 use App\Models\FitnessClass;
 use App\Models\Payment;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\AppCache;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,13 +42,12 @@ class ReceptionDashboardController extends Controller
         $endOfDay = $today->copy()->endOfDay();
         $nextSevenDays = Carbon::today()->addDays(7)->endOfDay();
 
-        $cacheKey = 'reception_dashboard_stats_'.$today->toDateString();
         if ($request->boolean('refresh')) {
-            Cache::forget($cacheKey);
+            AppCache::bumpDashboard();
         }
 
-        // Cache operational stats for 15s to keep reception page instantaneous on repeat loads
-        $dashboardPayload = Cache::remember($cacheKey, 15, function () use ($now, $today, $startOfDay, $endOfDay, $nextSevenDays) {
+        // Cache operational stats for 30s (invalidated immediately on writes) so repeat dashboard loads are instantaneous
+        $dashboardPayload = AppCache::remember(AppCache::SCOPE_DASHBOARD, 'reception_stats_'.$today->toDateString(), 30, function () use ($now, $today, $startOfDay, $endOfDay, $nextSevenDays) {
             // -------------------------------------------------------------------------
             // 1. Statistics Cards (Actual Database Counts with Index-Optimized Queries)
             // -------------------------------------------------------------------------
@@ -192,7 +193,7 @@ class ReceptionDashboardController extends Controller
                         'expiration_date' => $endDate->format('M d, Y'),
                         'days_remaining' => (int) $daysRemaining,
                         'type' => 'expiring_soon',
-                        'status_label' => $daysRemaining === 0 ? 'Expires Today' : "{$daysRemaining}d remaining",
+                        'status_label' => $daysRemaining === 0 ? 'Expires Today' : ($daysRemaining === 1 ? '1 day left' : "{$daysRemaining} days left"),
                         'severity' => $daysRemaining <= 2 ? 'high' : 'medium',
                     ];
                 });
@@ -508,13 +509,13 @@ class ReceptionDashboardController extends Controller
         $isOwner = $user->hasRole('owner');
         $isAdmin = $user->hasRole('admin');
         $isReceptionist = $user->hasRole('receptionist');
+        $roleKey = $isOwner ? 'owner' : ($isAdmin ? 'admin' : 'receptionist');
 
-        $activityCacheKey = 'reception_act_notifs_'.$user->roles->first()?->name.'_'.$today->toDateString();
-        if ($request->boolean('refresh')) {
-            Cache::forget($activityCacheKey);
-        }
-
-        $activityNotifications = Cache::remember($activityCacheKey, 15, function () use ($isOwner, $isAdmin, $isReceptionist, $user) {
+        $activityNotifications = AppCache::remember(
+            AppCache::SCOPE_DASHBOARD,
+            "reception_act_notifs_{$roleKey}_".$today->toDateString(),
+            30,
+            function () use ($isOwner, $isAdmin, $isReceptionist, $user) {
             $notifications = collect();
 
             $relevantLogs = AuditLog::with(['user:id,name', 'user.roles:id,name'])
@@ -595,6 +596,40 @@ class ReceptionDashboardController extends Controller
         });
 
         $dashboardPayload['activity_notifications'] = $activityNotifications;
+
+        // Consolidated Owner/Admin overview block (eliminates multiple concurrent HTTP roundtrips on dashboard load)
+        if ($isOwner || $isAdmin) {
+            $dashboardPayload['owner_overview'] = AppCache::remember(
+                AppCache::SCOPE_DASHBOARD,
+                'owner_overview_'.$today->toDateString(),
+                30,
+                function () use ($today) {
+                    $trainers = TrainerController::buildTrainerListData();
+                    $activeSubscriptions = Subscription::where('status', 'active')
+                        ->where('end_date', '>=', $today->toDateString())
+                        ->count();
+                    $monthExpenses = (float) Expense::whereIn('status', ['approved', 'paid'])
+                        ->where('expense_date', '>=', $today->copy()->startOfMonth()->toDateString())
+                        ->sum('amount');
+
+                    return [
+                        'stats' => [
+                            'active_subscriptions' => $activeSubscriptions,
+                            'month_expenses' => $monthExpenses,
+                            'total_trainers' => $trainers->count(),
+                        ],
+                        'trainers' => $trainers->values()->all(),
+                        'monthly_summary' => PaymentController::buildMonthlySummaryData(),
+                    ];
+                }
+            );
+        }
+
+        if (Cache::add('absence_reminders_auto_sent_'.$today->toDateString(), true, $today->copy()->endOfDay())) {
+            dispatch(function () {
+                \App\Services\GymMailService::dispatchAbsentMemberReminders(7, 7);
+            })->afterResponse();
+        }
 
         return response()->json([
             'status' => 'success',
@@ -685,12 +720,22 @@ class ReceptionDashboardController extends Controller
 
             if ($isVisitDrop) {
                 $riskType = 'attendance_drop';
-                $riskLabel = "Dropped {$prior14} → {$recent14} visits (14d)";
+                if ($recent14 === 0) {
+                    $riskLabel = "0 visits in last 14 days (had {$prior14} before)";
+                } else {
+                    $recentVisitWord = $recent14 === 1 ? 'visit' : 'visits';
+                    $riskLabel = "Only {$recent14} {$recentVisitWord} in last 14 days (had {$prior14} before)";
+                }
                 $severity = ($recent14 === 0 || ($daysInactive !== null && $daysInactive >= 10)) ? 'high' : 'medium';
                 $sortWeight = 1000 + ($prior14 - $recent14) * 20 + ($daysInactive ?? 15);
             } else {
                 $riskType = 'inactive_streak';
-                $riskLabel = $daysInactive !== null ? "Absent {$daysInactive}d" : 'No check-ins since joining';
+                if ($daysInactive !== null) {
+                    $dayWord = $daysInactive === 1 ? 'day' : 'days';
+                    $riskLabel = "Absent for {$daysInactive} {$dayWord}";
+                } else {
+                    $riskLabel = 'Has not visited yet';
+                }
                 $severity = ($daysInactive === null || $daysInactive >= 14) ? 'high' : 'medium';
                 $sortWeight = $daysInactive !== null ? (500 + $daysInactive) : 700;
             }
@@ -705,7 +750,7 @@ class ReceptionDashboardController extends Controller
                 'plan_name' => $planName,
                 'last_visit_label' => $lastVisitAt
                     ? ($daysInactive === 0 ? 'Today' : ($daysInactive === 1 ? '1 day ago' : "{$daysInactive} days ago"))
-                    : 'Never checked in',
+                    : 'Never visited',
                 'days_inactive' => $daysInactive,
                 'prior_visits' => $prior14,
                 'recent_visits' => $recent14,

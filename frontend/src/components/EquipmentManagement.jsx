@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '../context/useAuth';
 import apiClient from '../services/api';
+import { TablePanelSkeleton } from './SkeletonUI';
 
 const Icons = {
   Camera: ({ size = 16, color = 'currentColor' }) => (
@@ -1915,10 +1916,7 @@ export default function EquipmentManagement() {
         {/* Table Container */}
         <div className="table-responsive" style={{ margin: 0, overflowX: 'auto' }}>
           {isLoading ? (
-            <div style={{ textAlign: 'center', padding: '40px 20px', color: '#94a3b8' }}>
-              <span className="spinner"></span>
-              <p style={{ marginTop: 8, fontSize: 13 }}>Loading equipment assets...</p>
-            </div>
+            <TablePanelSkeleton rows={7} columns={6} />
           ) : equipmentList.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '40px 20px', color: '#94a3b8' }}>
               <div style={{ fontSize: 32, marginBottom: 8 }}>⚙️</div>
@@ -2354,214 +2352,220 @@ export default function EquipmentManagement() {
       {/* Modal 2: Edit & Inspect Asset */}
       {isEditOpen && selectedAsset && (
         <div className="modal-backdrop equip-modal-backdrop-noscroll" onClick={() => !isSubmitting && setIsEditOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
-            <div className="modal-header">
-              <div>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Inspect / Edit Asset</h3>
-                <span style={{ fontSize: 11, color: '#ea580c', fontWeight: 700 }}>
-                  {selectedAsset.equipment_code} • {selectedAsset.name}
-                </span>
+          <div className="modal-card equip-add-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="equip-modal-compact-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div className="equip-modal-icon-badge">
+                  <Icons.Edit size={18} color="#ea580c" />
+                </div>
+                <div>
+                  <h3 className="equip-modal-heading">Inspect / Edit Asset</h3>
+                  <span className="equip-modal-subheading">
+                    {selectedAsset.equipment_code} • {selectedAsset.name}
+                  </span>
+                </div>
               </div>
-              <button type="button" className="btn-close" onClick={() => setIsEditOpen(false)}>×</button>
+              <button type="button" className="equip-modal-close-btn" onClick={() => setIsEditOpen(false)} aria-label="Close">×</button>
             </div>
 
             <form onSubmit={handleEditSubmit}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label style={{ fontSize: 12, fontWeight: 700 }}>Operational Status</label>
-                    <select
-                      value={editForm.status}
-                      onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
-                      className="form-control"
-                      style={{ height: 36, fontSize: 12.5 }}
-                    >
-                      <option value="operational">Active / Operational</option>
-                      <option value="needs_maintenance">Needs Maintenance</option>
-                      <option value="under_repair">Under Repair</option>
-                      <option value="out_of_service">Out of Service</option>
-                    </select>
-                  </div>
-
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label style={{ fontSize: 12, fontWeight: 700 }}>Condition</label>
-                    <select
-                      value={editForm.condition}
-                      onChange={(e) => setEditForm({ ...editForm, condition: e.target.value })}
-                      className="form-control"
-                      style={{ height: 36, fontSize: 12.5 }}
-                    >
-                      <option value="good">Good (100% Operational)</option>
-                      <option value="fair">Fair (Wear & Tear)</option>
-                      <option value="poor">Poor (Needs Urgent Care)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Floor Location Area</label>
-                  <input
-                    type="text"
-                    value={editForm.location_area}
-                    onChange={(e) => setEditForm({ ...editForm, location_area: e.target.value })}
-                    className="form-control"
-                    style={{ height: 36, fontSize: 12.5 }}
-                  />
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label style={{ fontSize: 12, fontWeight: 700 }}>Last Inspected Date</label>
-                    <input
-                      type="date"
-                      value={editForm.last_inspected_at}
-                      onChange={(e) => setEditForm({ ...editForm, last_inspected_at: e.target.value })}
-                      className="form-control"
-                      style={{ height: 36, fontSize: 12.5 }}
-                    />
-                  </div>
-
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label style={{ fontSize: 12, fontWeight: 700 }}>Next Maintenance Due</label>
-                    <input
-                      type="date"
-                      value={editForm.next_maintenance_due}
-                      onChange={(e) => setEditForm({ ...editForm, next_maintenance_due: e.target.value })}
-                      className="form-control"
-                      style={{ height: 36, fontSize: 12.5 }}
-                    />
-                  </div>
-                </div>
-
-                {/* Optional Photo Edit/Upload */}
-                <div className="form-group" style={{ margin: 0 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                    <label style={{ fontSize: 12, fontWeight: 700, margin: 0 }}>Equipment Photo (Optional)</label>
-                    {(editForm.image || editForm.image_url) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditForm((prev) => ({ ...prev, image: null, image_url: null, remove_image: true }));
-                          if (editFileInputRef.current) editFileInputRef.current.value = '';
-                        }}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: '#ef4444',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          padding: 0,
-                        }}
+              <div className="modal-grid-2">
+                <div className="modal-col">
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label style={{ fontSize: 12, fontWeight: 700 }}>Operational Status</label>
+                      <select
+                        value={editForm.status}
+                        onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                        className="form-control"
+                        style={{ height: 36, fontSize: 12.5 }}
                       >
-                        ✕ Remove Photo
-                      </button>
-                    )}
-                  </div>
-
-                  {(editForm.image || editForm.image_url) ? (
-                    <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 12,
-                      padding: '8px 12px',
-                      border: '1px solid #fed7aa',
-                      borderRadius: 8,
-                      background: '#fff7ed',
-                    }}>
-                      <img
-                        src={editForm.image || editForm.image_url}
-                        alt="Preview"
-                        style={{
-                          width: 48,
-                          height: 48,
-                          objectFit: 'cover',
-                          borderRadius: 6,
-                          border: '1px solid #fdba74',
-                        }}
-                      />
-                      <div style={{ flex: 1, fontSize: 12 }}>
-                        <div style={{ fontWeight: 700, color: '#9a3412' }}>{editForm.image ? 'New photo attached' : 'Current photo'}</div>
-                        <div style={{ fontSize: 11, color: '#c2410c' }}>Will be displayed for this equipment</div>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ fontSize: 11, padding: '4px 10px', height: 28 }}
-                        onClick={() => editFileInputRef.current?.click()}
-                      >
-                        Change
-                      </button>
+                        <option value="operational">Active / Operational</option>
+                        <option value="needs_maintenance">Needs Maintenance</option>
+                        <option value="under_repair">Under Repair</option>
+                        <option value="out_of_service">Out of Service</option>
+                      </select>
                     </div>
-                  ) : (
-                    <div
-                      onClick={() => editFileInputRef.current?.click()}
-                      style={{
-                        border: '1.5px dashed #cbd5e1',
-                        borderRadius: 8,
-                        padding: '10px 14px',
+
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label style={{ fontSize: 12, fontWeight: 700 }}>Condition</label>
+                      <select
+                        value={editForm.condition}
+                        onChange={(e) => setEditForm({ ...editForm, condition: e.target.value })}
+                        className="form-control"
+                        style={{ height: 36, fontSize: 12.5 }}
+                      >
+                        <option value="good">Good (100% Operational)</option>
+                        <option value="fair">Fair (Wear & Tear)</option>
+                        <option value="poor">Poor (Needs Urgent Care)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label style={{ fontSize: 12, fontWeight: 700 }}>Floor Location Area</label>
+                    <input
+                      type="text"
+                      value={editForm.location_area}
+                      onChange={(e) => setEditForm({ ...editForm, location_area: e.target.value })}
+                      className="form-control"
+                      style={{ height: 36, fontSize: 12.5 }}
+                    />
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label style={{ fontSize: 12, fontWeight: 700 }}>Last Inspected Date</label>
+                      <input
+                        type="date"
+                        value={editForm.last_inspected_at}
+                        onChange={(e) => setEditForm({ ...editForm, last_inspected_at: e.target.value })}
+                        className="form-control"
+                        style={{ height: 36, fontSize: 12.5 }}
+                      />
+                    </div>
+
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label style={{ fontSize: 12, fontWeight: 700 }}>Next Maintenance Due</label>
+                      <input
+                        type="date"
+                        value={editForm.next_maintenance_due}
+                        onChange={(e) => setEditForm({ ...editForm, next_maintenance_due: e.target.value })}
+                        className="form-control"
+                        style={{ height: 36, fontSize: 12.5 }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="modal-col">
+                  {/* Optional Photo Edit/Upload */}
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <label style={{ fontSize: 12, fontWeight: 700, margin: 0 }}>Equipment Photo (Optional)</label>
+                      {(editForm.image || editForm.image_url) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditForm((prev) => ({ ...prev, image: null, image_url: null, remove_image: true }));
+                            if (editFileInputRef.current) editFileInputRef.current.value = '';
+                          }}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#ef4444',
+                            fontSize: 11,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            padding: 0,
+                          }}
+                        >
+                          ✕ Remove Photo
+                        </button>
+                      )}
+                    </div>
+
+                    {(editForm.image || editForm.image_url) ? (
+                      <div style={{
                         display: 'flex',
                         alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 10,
-                        cursor: 'pointer',
-                        background: '#f8fafc',
-                        transition: 'all 0.15s ease',
-                      }}
-                      onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#ff7a00'; e.currentTarget.style.background = '#fff7ed'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#cbd5e1'; e.currentTarget.style.background = '#f8fafc'; }}
-                    >
-                      <div style={{ width: 28, height: 28, borderRadius: 6, background: '#ffedd5', color: '#ff7a00', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <Icons.Camera size={15} color="#ea580c" />
-                      </div>
-                      <div style={{ textAlign: 'left' }}>
-                        <div style={{ fontSize: 12, fontWeight: 600, color: '#334155' }}>
-                          Upload / replace photo <span style={{ fontWeight: 400, color: '#94a3b8' }}>(Optional)</span>
+                        gap: 12,
+                        padding: '8px 12px',
+                        border: '1px solid #fed7aa',
+                        borderRadius: 8,
+                        background: 'rgba(230, 124, 0, 0.08)',
+                      }}>
+                        <img
+                          src={editForm.image || editForm.image_url}
+                          alt="Preview"
+                          style={{
+                            width: 48,
+                            height: 48,
+                            objectFit: 'cover',
+                            borderRadius: 6,
+                            border: '1px solid #fdba74',
+                          }}
+                        />
+                        <div style={{ flex: 1, fontSize: 12 }}>
+                          <div style={{ fontWeight: 700 }}>{editForm.image ? 'New photo attached' : 'Current photo'}</div>
+                          <div style={{ fontSize: 11, color: '#64748b' }}>Will be displayed for this equipment</div>
                         </div>
-                        <div style={{ fontSize: 10.5, color: '#94a3b8' }}>PNG, JPG or WEBP up to 5MB</div>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ fontSize: 11, padding: '4px 10px', height: 28 }}
+                          onClick={() => editFileInputRef.current?.click()}
+                        >
+                          Change
+                        </button>
                       </div>
-                    </div>
-                  )}
+                    ) : (
+                      <div
+                        onClick={() => editFileInputRef.current?.click()}
+                        style={{
+                          border: '1.5px dashed rgba(148, 163, 184, 0.45)',
+                          borderRadius: 8,
+                          padding: '10px 14px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 10,
+                          cursor: 'pointer',
+                          transition: 'all 0.15s ease',
+                        }}
+                      >
+                        <div style={{ width: 28, height: 28, borderRadius: 6, background: '#ffedd5', color: '#ff7a00', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Icons.Camera size={15} color="#ea580c" />
+                        </div>
+                        <div style={{ textAlign: 'left' }}>
+                          <div style={{ fontSize: 12, fontWeight: 600 }}>
+                            Upload / replace photo <span style={{ fontWeight: 400, color: '#94a3b8' }}>(Optional)</span>
+                          </div>
+                          <div style={{ fontSize: 10.5, color: '#94a3b8' }}>PNG, JPG or WEBP up to 5MB</div>
+                        </div>
+                      </div>
+                    )}
 
-                  <input
-                    ref={editFileInputRef}
-                    type="file"
-                    accept="image/*"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      if (file.size > 5 * 1024 * 1024) {
-                        setNotification({ type: 'warning', message: 'Photo must be under 5MB.' });
-                        return;
-                      }
-                      const reader = new FileReader();
-                      reader.onload = () => {
-                        setEditForm((prev) => ({ ...prev, image: reader.result, remove_image: false }));
-                      };
-                      reader.readAsDataURL(file);
-                    }}
-                  />
-                </div>
+                    <input
+                      ref={editFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (file.size > 5 * 1024 * 1024) {
+                          setNotification({ type: 'warning', message: 'Photo must be under 5MB.' });
+                          return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          setEditForm((prev) => ({ ...prev, image: reader.result, remove_image: false }));
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </div>
 
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Inspection Log & Service Notes</label>
-                  <textarea
-                    rows={3}
-                    value={editForm.maintenance_notes}
-                    onChange={(e) => setEditForm({ ...editForm, maintenance_notes: e.target.value })}
-                    placeholder="Enter technician notes, parts replaced, or service details..."
-                    className="form-control"
-                    style={{ fontSize: 12.5 }}
-                  />
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label style={{ fontSize: 12, fontWeight: 700 }}>Inspection Log & Service Notes</label>
+                    <textarea
+                      rows={3}
+                      style={{ minHeight: 74, resize: 'none', fontSize: 12.5 }}
+                      value={editForm.maintenance_notes}
+                      onChange={(e) => setEditForm({ ...editForm, maintenance_notes: e.target.value })}
+                      placeholder="Enter technician notes, parts replaced, or service details..."
+                      className="form-control"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 16, paddingTop: 12, borderTop: '1px solid #e2e8f0' }}>
+              <div className="equip-modal-footer">
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setIsEditOpen(false)}>
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary btn-sm" disabled={isSubmitting}>
+                <button type="submit" className="renew-btn-primary" disabled={isSubmitting}>
                   {isSubmitting ? 'Updating...' : 'Save Inspection'}
                 </button>
               </div>
@@ -2883,97 +2887,103 @@ export default function EquipmentManagement() {
       {/* Modal 4: Schedule Maintenance */}
       {isScheduleOpen && (
         <div className="modal-backdrop equip-modal-backdrop-noscroll" onClick={() => !isSubmitting && setIsScheduleOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
-            <div className="modal-header">
+          <div className="modal-card equip-add-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="equip-modal-compact-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 34, height: 34, borderRadius: 8, background: 'rgba(245, 158, 11, 0.15)', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div className="equip-modal-icon-badge" style={{ background: 'rgba(245, 158, 11, 0.14)', borderColor: 'rgba(245, 158, 11, 0.3)', color: '#d97706' }}>
                   <Icons.Wrench size={18} color="#d97706" />
                 </div>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Schedule Maintenance</h3>
-                  <span style={{ fontSize: 11, color: '#64748b' }}>Book technical service or inspection</span>
+                  <h3 className="equip-modal-heading">Schedule Maintenance</h3>
+                  <span className="equip-modal-subheading">Book technical service or inspection</span>
                 </div>
               </div>
-              <button type="button" className="btn-close" onClick={() => setIsScheduleOpen(false)}>×</button>
+              <button type="button" className="equip-modal-close-btn" onClick={() => setIsScheduleOpen(false)} aria-label="Close">×</button>
             </div>
 
             <form onSubmit={handleScheduleSubmit}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Select Equipment Asset *</label>
-                  <select
-                    required
-                    value={scheduleForm.equipment_id}
-                    onChange={(e) => setScheduleForm({ ...scheduleForm, equipment_id: e.target.value })}
-                    className="form-control"
-                    style={{ height: 36, fontSize: 12.5 }}
-                  >
-                    <option value="">-- Choose Equipment --</option>
-                    {equipmentList.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.equipment_code} — {item.name} ({item.brand || item.category})
-                      </option>
-                    ))}
-                  </select>
+              <div className="modal-grid-2">
+                <div className="modal-col">
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label style={{ fontSize: 12, fontWeight: 700 }}>Select Equipment Asset *</label>
+                    <select
+                      required
+                      value={scheduleForm.equipment_id}
+                      onChange={(e) => setScheduleForm({ ...scheduleForm, equipment_id: e.target.value })}
+                      className="form-control"
+                      style={{ height: 36, fontSize: 12.5 }}
+                    >
+                      <option value="">-- Choose Equipment --</option>
+                      {equipmentList.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.equipment_code} — {item.name} ({item.brand || item.category})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label style={{ fontSize: 12, fontWeight: 700 }}>Maintenance Date *</label>
+                      <input
+                        type="date"
+                        required
+                        value={scheduleForm.maintenance_date}
+                        onChange={(e) => setScheduleForm({ ...scheduleForm, maintenance_date: e.target.value })}
+                        className="form-control"
+                        style={{ height: 36, fontSize: 12.5 }}
+                      />
+                    </div>
+
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label style={{ fontSize: 12, fontWeight: 700 }}>Service Type</label>
+                      <select
+                        value={scheduleForm.service_type}
+                        onChange={(e) => setScheduleForm({ ...scheduleForm, service_type: e.target.value })}
+                        className="form-control"
+                        style={{ height: 36, fontSize: 12.5 }}
+                      >
+                        <option value="Routine Inspection & Lubrication">Routine Inspection & Lubrication</option>
+                        <option value="Belt & Cable Replacement">Belt & Cable Replacement</option>
+                        <option value="Motor Calibration & Electronics">Motor Calibration & Electronics</option>
+                        <option value="Upholstery & Frame Repair">Upholstery & Frame Repair</option>
+                        <option value="Weight Stack Pin Service">Weight Stack Pin Service</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Maintenance Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={scheduleForm.maintenance_date}
-                    onChange={(e) => setScheduleForm({ ...scheduleForm, maintenance_date: e.target.value })}
-                    className="form-control"
-                    style={{ height: 36, fontSize: 12.5 }}
-                  />
-                </div>
+                <div className="modal-col">
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label style={{ fontSize: 12, fontWeight: 700 }}>Technician / Service Provider</label>
+                    <input
+                      type="text"
+                      value={scheduleForm.technician_name}
+                      onChange={(e) => setScheduleForm({ ...scheduleForm, technician_name: e.target.value })}
+                      className="form-control"
+                      style={{ height: 36, fontSize: 12.5 }}
+                    />
+                  </div>
 
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Service Type</label>
-                  <select
-                    value={scheduleForm.service_type}
-                    onChange={(e) => setScheduleForm({ ...scheduleForm, service_type: e.target.value })}
-                    className="form-control"
-                    style={{ height: 36, fontSize: 12.5 }}
-                  >
-                    <option value="Routine Inspection & Lubrication">Routine Inspection & Lubrication</option>
-                    <option value="Belt & Cable Replacement">Belt & Cable Replacement</option>
-                    <option value="Motor Calibration & Electronics">Motor Calibration & Electronics</option>
-                    <option value="Upholstery & Frame Repair">Upholstery & Frame Repair</option>
-                    <option value="Weight Stack Pin Service">Weight Stack Pin Service</option>
-                  </select>
-                </div>
-
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Technician / Service Provider</label>
-                  <input
-                    type="text"
-                    value={scheduleForm.technician_name}
-                    onChange={(e) => setScheduleForm({ ...scheduleForm, technician_name: e.target.value })}
-                    className="form-control"
-                    style={{ height: 36, fontSize: 12.5 }}
-                  />
-                </div>
-
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Service Instructions / Notes</label>
-                  <textarea
-                    rows={2}
-                    value={scheduleForm.notes}
-                    onChange={(e) => setScheduleForm({ ...scheduleForm, notes: e.target.value })}
-                    placeholder="Specific items to check or replace during service..."
-                    className="form-control"
-                    style={{ fontSize: 12.5 }}
-                  />
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label style={{ fontSize: 12, fontWeight: 700 }}>Service Instructions / Notes</label>
+                    <textarea
+                      rows={2}
+                      style={{ minHeight: 74, resize: 'none', fontSize: 12.5 }}
+                      value={scheduleForm.notes}
+                      onChange={(e) => setScheduleForm({ ...scheduleForm, notes: e.target.value })}
+                      placeholder="Specific items to check or replace during service..."
+                      className="form-control"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 16, paddingTop: 12, borderTop: '1px solid #e2e8f0' }}>
+              <div className="equip-modal-footer">
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setIsScheduleOpen(false)}>
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary btn-sm" disabled={isSubmitting}>
+                <button type="submit" className="renew-btn-primary" disabled={isSubmitting}>
                   {isSubmitting ? 'Scheduling...' : 'Confirm Schedule'}
                 </button>
               </div>

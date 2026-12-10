@@ -279,6 +279,11 @@ export default function ReceptionDashboard({ onNavigate }) {
       desc: `Reason: "${sub.reason || 'Administrative policy hold'}"`,
       meta: `Suspended by ${sub.suspended_by || 'Management'} • ${sub.suspended_at || 'Recently'}`,
       view: 'members',
+      navParams: {
+        search: sub.member_code || sub.member_name || '',
+        memberId: sub.member_id,
+        action: 'followup',
+      },
       actionText: 'Review Member',
     })),
     // 2. Turnstile Entry Denials Today (Anti-passback, inactive pass, security check)
@@ -303,6 +308,11 @@ export default function ReceptionDashboard({ onNavigate }) {
       desc: `${exp.plan_name || 'Membership'} has expired. Access denied at turnstile.`,
       meta: `Expired: ${exp.expiration_date || 'Recently'}`,
       view: 'memberships',
+      navParams: {
+        search: exp.member_code || exp.member_name || '',
+        subscriptionId: exp.id,
+        openRenew: true,
+      },
       actionText: 'Renew Subscription',
     })),
     // 4. Floor Capacity Limit (>80% occupied)
@@ -503,7 +513,7 @@ export default function ReceptionDashboard({ onNavigate }) {
                       className={`urgent-action-btn ${item.severity}`}
                       onClick={() => {
                         markUrgentAsSeen(item.id);
-                        if (item.view && onNavigate) onNavigate(item.view);
+                        if (item.view && onNavigate) onNavigate(item.view, item.navParams || null);
                       }}
                     >
                       {item.actionText} →

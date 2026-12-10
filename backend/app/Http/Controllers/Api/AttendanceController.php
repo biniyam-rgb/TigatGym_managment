@@ -9,6 +9,7 @@ use App\Models\MemberProfile;
 use App\Models\Subscription;
 use App\Models\TrainerAssignment;
 use App\Models\User;
+use App\Services\AppCache;
 use App\Services\AuditLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -525,6 +526,7 @@ class AttendanceController extends Controller
         );
 
         $record->load(['member.memberProfile', 'subscription.plan', 'verifiedBy']);
+        AppCache::bumpDashboard();
 
         return response()->json([
             'status' => 'success',
@@ -609,6 +611,7 @@ class AttendanceController extends Controller
         );
 
         $record->load(['member.memberProfile', 'subscription.plan', 'verifiedBy']);
+        AppCache::bumpDashboard();
 
         return response()->json([
             'status' => 'success',

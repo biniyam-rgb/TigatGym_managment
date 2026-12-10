@@ -5,6 +5,8 @@ import useDebounce from '../hooks/useDebounce';
 import QRCodeDisplay from './QRCodeDisplay';
 import BrandLogo from './BrandLogo';
 import PermanentMemberCard from './PermanentMemberCard';
+import MembershipRenewModal from './MembershipRenewModal';
+import { TableSkeletonRows } from './SkeletonUI';
 import { calculateAge, validateMemberForm, validateSingleField } from '../utils/memberValidators';
 
 // Crisp Lucide-style SVG Icons (replacing emojis)
@@ -176,7 +178,13 @@ const CHAPA_PROVIDERS = [
   { id: 'awash', name: 'AwashBirr', badge: 'Awash Bank', color: '#d97706', icon: '💳' },
 ];
 
-export default function MemberDirectory({ initialOpenRegister = false, initialSearch = '' }) {
+export default function MemberDirectory({
+  initialOpenRegister = false,
+  initialSearch = '',
+  initialAction = '',
+  initialMemberId = null,
+  initialNavToken = 0,
+}) {
   const { user, hasRole, primaryRole } = useAuth();
   const [members, setMembers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -186,15 +194,32 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState('');
   const [genderFilter, setGenderFilter] = useState('');
+  const pendingAutoActionRef = useRef(
+    initialAction && (initialSearch || initialMemberId)
+      ? { action: initialAction, search: initialSearch || '', memberId: initialMemberId }
+      : null
+  );
+  const [sendingReminderId, setSendingReminderId] = useState(null);
 
   useEffect(() => {
-    if (initialSearch) {
-      setTimeout(() => {
+    if (!initialNavToken && !initialSearch && !initialAction) return;
+    const timer = setTimeout(() => {
+      if (initialSearch) {
         setSearch(initialSearch);
+        setStatusFilter('');
+        setGenderFilter('');
         setPage(1);
-      }, 0);
-    }
-  }, [initialSearch]);
+      }
+      if (initialAction && (initialSearch || initialMemberId)) {
+        pendingAutoActionRef.current = {
+          action: initialAction,
+          search: initialSearch || '',
+          memberId: initialMemberId,
+        };
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [initialNavToken, initialSearch, initialAction, initialMemberId]);
   const [totalPages, setTotalPages] = useState(1);
   const [totalMembers, setTotalMembers] = useState(0);
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'cards'
@@ -416,6 +441,25 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
       window.dispatchEvent(new CustomEvent('gymcore:refresh'));
     } catch (err) {
       setNotification({ type: 'danger', message: err.message || 'Failed to reactivate member.' });
+    }
+  };
+
+  const handleSendAbsenceReminder = async (member) => {
+    if (!member?.id) return;
+    setSendingReminderId(member.id);
+    try {
+      const res = await apiClient.sendMemberAbsenceReminder(member.id);
+      setNotification({
+        type: 'success',
+        message: res?.message || `Visit reminder email sent to ${member.name}.`,
+      });
+    } catch (err) {
+      setNotification({
+        type: 'danger',
+        message: err?.data?.message || err.message || 'Could not send absence reminder email.',
+      });
+    } finally {
+      setSendingReminderId(null);
     }
   };
 
@@ -1117,7 +1161,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
   const [isRenewSubmitting, setIsRenewSubmitting] = useState(false);
   const [renewErrors, setRenewErrors] = useState({});
 
-  const handleOpenRenewModal = async (m) => {
+  const handleOpenRenewModal = useCallback(async (m) => {
     setRenewingMember(m);
     setRenewErrors({});
 
@@ -1160,7 +1204,38 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
       start_date: startDate,
       notes: '',
     });
-  };
+  }, [membershipPlans]);
+
+  // Auto-open Follow-Up / Review / Renew modal when jumping from Overview dashboard notifications
+  useEffect(() => {
+    const pending = pendingAutoActionRef.current;
+    if (!pending || isLoading || members.length === 0) return;
+
+    const targetCodeOrName = String(pending.search || '').trim().toLowerCase();
+    const matchedMember =
+      (pending.memberId
+        ? members.find((m) => Number(m.user_id) === Number(pending.memberId) || Number(m.id) === Number(pending.memberId))
+        : null) ||
+      (targetCodeOrName
+        ? members.find(
+            (m) =>
+              m.member_code?.toLowerCase() === targetCodeOrName ||
+              m.name?.toLowerCase() === targetCodeOrName
+          )
+        : null);
+
+    if (!matchedMember) return;
+
+    pendingAutoActionRef.current = null;
+    const timer = setTimeout(() => {
+      if (pending.action === 'renew') {
+        handleOpenRenewModal(matchedMember);
+      } else {
+        setSelectedMember(matchedMember);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [members, isLoading, handleOpenRenewModal]);
 
   const handleRenewSubmit = async (e) => {
     e.preventDefault();
@@ -1468,16 +1543,72 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
     return list;
   }, [members, sortField, sortDir]);
 
+  const getMemberPlanStatusMeta = (m) => {
+    const activeSub = m.active_subscription;
+    const latestSub = m.latest_subscription;
+    const planLabel = activeSub?.plan_name || latestSub?.plan_name || 'No Plan Assigned';
+
+    if (m.status === 'suspended') {
+      return { planLabel, pillClass: 'pill-suspended', pillLabel: 'SUSPENDED' };
+    }
+    if (m.status === 'inactive') {
+      return { planLabel, pillClass: 'pill-at-risk', pillLabel: 'INACTIVE' };
+    }
+    if (activeSub) {
+      return { planLabel: activeSub.plan_name || 'Active Plan', pillClass: 'pill-active', pillLabel: 'ACTIVE' };
+    }
+    if (latestSub?.status === 'cancelled') {
+      return { planLabel: latestSub.plan_name || 'Membership Pass', pillClass: 'pill-cancelled', pillLabel: 'CANCELLED' };
+    }
+    if (latestSub?.status === 'frozen') {
+      return { planLabel: latestSub.plan_name || 'Membership Pass', pillClass: 'pill-at-risk', pillLabel: 'FROZEN' };
+    }
+    if (latestSub) {
+      return { planLabel: latestSub.plan_name || 'Membership Pass', pillClass: 'pill-lost', pillLabel: 'EXPIRED' };
+    }
+    return { planLabel: 'No Plan Assigned', pillClass: 'pill-lost', pillLabel: 'NO PLAN' };
+  };
+
   const getExpiryMeta = (m) => {
-    if (!m.active_subscription?.end_date) {
+    const activeSub = m.active_subscription;
+    const latestSub = m.latest_subscription;
+
+    if (!activeSub?.end_date) {
+      if (latestSub?.status === 'cancelled') {
+        const refDate = latestSub.cancelled_at || latestSub.end_date;
+        const formattedCancel = refDate
+          ? new Date(refDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()
+          : '—';
+        return { text: 'PASS CANCELLED', isExpired: true, date: formattedCancel, color: 'text-red' };
+      }
+      if (latestSub?.status === 'frozen') {
+        const untilStr = latestSub.frozen_until
+          ? new Date(latestSub.frozen_until).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()
+          : '—';
+        return { text: 'PASS FROZEN', isExpired: false, date: untilStr, color: 'text-warning' };
+      }
+      if (latestSub?.end_date) {
+        const end = new Date(latestSub.end_date);
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+        const diffDays = Math.ceil((endDay - today) / 86400000);
+        const formattedDate = end.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
+        return {
+          text: `EXPIRED ${Math.max(1, Math.abs(diffDays))}D AGO`,
+          isExpired: true,
+          date: formattedDate,
+          color: 'text-red',
+        };
+      }
       return { text: 'NO ACTIVE PLAN', isExpired: true, date: '—', color: 'text-muted' };
     }
-    const end = new Date(m.active_subscription.end_date);
+    const end = new Date(activeSub.end_date);
     const formattedDate = end.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
 
     let diffDays;
-    if (typeof m.active_subscription.days_remaining === 'number') {
-      diffDays = m.active_subscription.days_remaining;
+    if (typeof activeSub.days_remaining === 'number') {
+      diffDays = activeSub.days_remaining;
     } else {
       const now = new Date();
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -1921,11 +2052,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
             </thead>
             <tbody>
               {isLoading ? (
-                <tr>
-                  <td colSpan={isTrainer ? 4 : 5} className="text-center py-5">
-                    <span className="spinner"></span> Loading registered members...
-                  </td>
-                </tr>
+                <TableSkeletonRows rows={8} columns={isTrainer ? 4 : 5} />
               ) : members.length === 0 ? (
                 <tr>
                   <td colSpan={isTrainer ? 4 : 5} className="text-center py-5 text-muted">
@@ -1960,33 +2087,53 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                         </div>
                       </td>
 
-                      {/* Engagement: 7 Dots + Relative Days */}
+                      {/* Engagement: Real 7-Day Attendance Dots + Days Since Last Visit */}
                       <td>
-                        <div className="gymflow-engagement-cell">
-                          <div className="engagement-dots">
-                            {[1, 2, 3, 4, 5, 6, 7].map((dotIdx) => {
-                              const isGreen = dotIdx <= 2; // Demo recent activity
-                              return (
-                                <span
-                                  key={dotIdx}
-                                  className={`eng-dot ${isGreen ? 'dot-active' : 'dot-muted'}`}
-                                ></span>
-                              );
-                            })}
-                          </div>
-                          <span className="engagement-label">{idx % 2 === 0 ? '30D AGO' : '28D AGO'}</span>
-                        </div>
+                        {(() => {
+                          const engagement = m.engagement || {};
+                          const dots = Array.isArray(engagement.dots) && engagement.dots.length === 7
+                            ? engagement.dots
+                            : [false, false, false, false, false, false, false];
+                          const visitLabel = engagement.last_visit_label || 'NEVER';
+                          const recentCount = Number(engagement.recent_7d_visits || 0);
+                          const isNever = visitLabel === 'NEVER';
+                          const isToday = visitLabel === 'TODAY';
+                          return (
+                            <div
+                              className="gymflow-engagement-cell"
+                              title={`${recentCount} check-in${recentCount === 1 ? '' : 's'} in the last 7 days • Last visit: ${visitLabel}`}
+                            >
+                              <div className="engagement-dots">
+                                {dots.map((visited, dotIdx) => (
+                                  <span
+                                    key={dotIdx}
+                                    className={`eng-dot ${visited ? 'dot-active' : 'dot-muted'}`}
+                                  ></span>
+                                ))}
+                              </div>
+                              <span
+                                className="engagement-label"
+                                style={isToday ? { color: '#10b981' } : isNever ? { opacity: 0.72 } : undefined}
+                              >
+                                {visitLabel}
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Plan / Status */}
                       <td>
-                        <div className="gymflow-plan-cell">
-                          <span className="plan-name-title">
-                            {m.active_subscription?.plan_name || 'MONTHLY'}
-                          </span>
-                          <span className={`gymflow-status-pill pill-${m.status === 'active' ? 'active' : m.status === 'suspended' ? 'suspended' : m.status === 'inactive' ? 'at-risk' : 'lost'}`}>
-                            • {m.status === 'active' ? 'ACTIVE' : m.status === 'suspended' ? 'SUSPENDED' : m.status === 'inactive' ? 'AT-RISK' : 'LOST'}
-                          </span>
+                        {(() => {
+                          const statusMeta = getMemberPlanStatusMeta(m);
+                          return (
+                            <div className="gymflow-plan-cell">
+                              <span className="plan-name-title">
+                                {statusMeta.planLabel}
+                              </span>
+                              <span className={`gymflow-status-pill ${statusMeta.pillClass}`}>
+                                • {statusMeta.pillLabel}
+                              </span>
                           {/* Personal Coach Status Badge (Staff only - hidden on trainer my athlete dashboard) */}
                           {!isTrainer && (
                             m.assigned_trainer ? (
@@ -2074,6 +2221,8 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                             </span>
                           )}
                         </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Expiry */}
@@ -2270,6 +2419,7 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
           {sortedMembers.map((m, idx) => {
             const expiry = getExpiryMeta(m);
             const initials = m.name?.charAt(0).toLowerCase() || 'm';
+            const statusMeta = getMemberPlanStatusMeta(m);
             const avatarColors = ['#1e293b', '#d97706', '#0f766e', '#4338ca', '#be123c'];
             const avatarBg = avatarColors[idx % avatarColors.length];
 
@@ -2283,14 +2433,14 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                     <h4 className="member-name-text">{m.name}</h4>
                     <span className="member-id-text">{m.member_code}</span>
                   </div>
-                  <span className={`gymflow-status-pill pill-${m.status === 'active' ? 'active' : 'at-risk'}`}>
-                    • {m.status?.toUpperCase()}
+                  <span className={`gymflow-status-pill ${statusMeta.pillClass}`}>
+                    • {statusMeta.pillLabel}
                   </span>
                 </div>
 
                 <div className="card-item-mid">
                   <div><strong>Phone:</strong> {m.phone}</div>
-                  <div><strong>Plan:</strong> {m.active_subscription?.plan_name || 'Standard'}</div>
+                  <div><strong>Plan:</strong> {statusMeta.planLabel}</div>
                   <div className={expiry.color}><strong>Expiry:</strong> {expiry.text}</div>
                   {!isTrainer && (
                     m.assigned_trainer ? (
@@ -3642,10 +3792,10 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
         </div>
       )}
 
-      {/* Modal 2: Edit Member Profile (Non-Scrollable One-Page Layout) */}
+      {/* Modal 2: Edit Member Profile (Wide Non-Scrollable Two-Column Layout) */}
       {editingMember && (
-        <div className="modal-backdrop">
-          <div className="modal-card modal-card-wide modal-card-register-fit" style={{ maxWidth: 780 }}>
+        <div className="modal-backdrop" onClick={() => setEditingMember(null)}>
+          <div className="modal-card modal-card-wide modal-card-register-fit modal-card-register-roomy" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header-compact">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <div style={{ width: 28, height: 28, borderRadius: 7, background: '#fff7ed', color: '#E67C00', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -3880,153 +4030,41 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
       )}
 
       {/* Modal 3: Renew / Assign Membership Plan */}
-      {renewingMember && (
-        <div className="modal-backdrop">
-          <div className="modal-card modal-card-register-fit" style={{ maxWidth: 520 }}>
-            <div className="modal-header-compact">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ width: 28, height: 28, borderRadius: 7, background: '#fff7ed', color: '#E67C00', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Icons.Refresh size={15} />
-                </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'inherit' }}>
-                    Renew / Assign Membership Plan
-                  </h3>
-                  <span style={{ fontSize: 11, color: '#64748b' }}>
-                    {renewingMember.name} • <strong style={{ color: '#E67C00' }}>{renewingMember.member_code}</strong>
-                  </span>
-                </div>
-              </div>
-              <button type="button" className="btn-close" onClick={() => setRenewingMember(null)}>×</button>
-            </div>
-
-            <form onSubmit={handleRenewSubmit} noValidate style={{ margin: 0 }}>
-              <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-                {renewingMember.active_subscription ? (
-                  <div style={{ background: 'rgba(22, 163, 74, 0.08)', border: '1px solid rgba(22, 163, 74, 0.25)', borderRadius: 8, padding: '10px 14px', fontSize: 12 }}>
-                    <span style={{ color: '#16a34a', fontWeight: 700 }}>Current Active Plan: </span>
-                    <strong>{renewingMember.active_subscription.plan_name || 'Active'}</strong>
-                    {renewingMember.active_subscription.end_date && ` (expires ${new Date(renewingMember.active_subscription.end_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })})`}
-                  </div>
-                ) : (
-                  <div style={{ background: 'rgba(230, 124, 0, 0.08)', border: '1px solid rgba(230, 124, 0, 0.25)', borderRadius: 8, padding: '10px 14px', fontSize: 12 }}>
-                    <span style={{ color: '#ea580c', fontWeight: 700 }}>No active subscription on file. </span>
-                    Assign a membership plan below to enable instant workout check-ins.
-                  </div>
-                )}
-
-                <div className="reg-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700, marginBottom: 4, display: 'block' }}>
-                    Select Membership Plan <span style={{ color: '#E67C00' }}>*</span>
-                  </label>
-                  <select
-                    className={`reg-control ${renewErrors.membership_plan_id ? 'input-error' : ''}`}
-                    value={renewForm.membership_plan_id}
-                    onChange={(e) => setRenewForm(prev => ({ ...prev, membership_plan_id: e.target.value }))}
-                    style={{ width: '100%', height: 38, borderRadius: 8, padding: '0 10px', fontSize: 13 }}
-                  >
-                    <option value="">-- Choose Plan --</option>
-                    {membershipPlans.map((plan) => (
-                      <option key={plan.id} value={plan.id}>
-                        {plan.name} — {Number(plan.price).toLocaleString()} ETB ({plan.duration_value} {plan.duration_type}{plan.duration_value > 1 ? 's' : ''})
-                      </option>
-                    ))}
-                  </select>
-                  {renewErrors.membership_plan_id && (
-                    <span className="form-error-text" style={{ fontSize: 11, color: '#ef4444' }}>
-                      <Icons.AlertCircle size={12} /> {renewErrors.membership_plan_id}
-                    </span>
-                  )}
-                </div>
-
-                <div className="reg-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700, marginBottom: 4, display: 'block' }}>
-                    Pass Start Date <span style={{ color: '#E67C00' }}>*</span>
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    className="reg-control"
-                    value={renewForm.start_date}
-                    onChange={(e) => setRenewForm(prev => ({ ...prev, start_date: e.target.value }))}
-                    style={{ width: '100%', height: 38, borderRadius: 8, padding: '0 10px', fontSize: 13 }}
-                  />
-                  <span style={{ fontSize: 10.5, color: '#64748b' }}>
-                    Plan duration begins from this date.
-                  </span>
-                </div>
-
-                <div className="reg-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700, marginBottom: 4, display: 'block' }}>
-                    Front-Desk Renewal Notes
-                  </label>
-                  <input
-                    type="text"
-                    className="reg-control"
-                    value={renewForm.notes}
-                    onChange={(e) => setRenewForm(prev => ({ ...prev, notes: e.target.value }))}
-                    placeholder="e.g. Cash payment received at reception"
-                    style={{ width: '100%', height: 38, borderRadius: 8, padding: '0 10px', fontSize: 13 }}
-                  />
-                </div>
-
-                {(() => {
-                  const selPlan = membershipPlans.find(p => String(p.id) === String(renewForm.membership_plan_id));
-                  if (!selPlan) return null;
-                  const price = Number(selPlan.price) || 0;
-                  return (
-                    <div style={{ background: 'var(--bg-secondary, #f8fafc)', border: '1px solid var(--border-color, #e2e8f0)', borderRadius: 8, padding: '10px 14px', fontSize: 12 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                        <span style={{ color: '#64748b' }}>Plan Fee:</span>
-                        <strong>{price.toLocaleString()} ETB</strong>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 4, borderTop: '1px dashed #cbd5e1', fontWeight: 800 }}>
-                        <span>Total Payable:</span>
-                        <strong style={{ color: '#E67C00' }}>{price.toLocaleString()} ETB</strong>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-
-              <div className="modal-footer" style={{ padding: '12px 20px', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setRenewingMember(null)}
-                  disabled={isRenewSubmitting}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={isRenewSubmitting}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#E67C00', borderColor: '#E67C00', fontWeight: 700 }}
-                >
-                  <Icons.Refresh size={14} />
-                  <span>{isRenewSubmitting ? 'Activating...' : 'Confirm & Activate Plan'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <MembershipRenewModal
+        isOpen={Boolean(renewingMember)}
+        onClose={() => setRenewingMember(null)}
+        onSubmit={handleRenewSubmit}
+        isSubmitting={isRenewSubmitting}
+        title="Renew / Assign Membership Plan"
+        memberName={renewingMember?.name || 'Member'}
+        memberCode={renewingMember?.member_code || ''}
+        currentPlanName={renewingMember?.active_subscription?.plan_name || ''}
+        currentEndDate={renewingMember?.active_subscription?.end_date || ''}
+        isCurrentlyActive={Boolean(renewingMember?.active_subscription)}
+        plans={membershipPlans}
+        selectedPlanId={renewForm.membership_plan_id}
+        onPlanChange={(planId) => setRenewForm((prev) => ({ ...prev, membership_plan_id: planId }))}
+        showStartDateInput
+        startDate={renewForm.start_date}
+        onStartDateChange={(dateVal) => setRenewForm((prev) => ({ ...prev, start_date: dateVal }))}
+        notes={renewForm.notes}
+        onNotesChange={(notesVal) => setRenewForm((prev) => ({ ...prev, notes: notesVal }))}
+        errorMessage={renewErrors.membership_plan_id || ''}
+        submitLabel="Confirm & Activate Plan"
+      />
 
       {/* Modal 4: Official 1-Year Permanent Member Card */}
       {selectedMember && (
         <div className="modal-backdrop" onClick={() => setSelectedMember(null)}>
           <div
-            className="modal-card"
+            className="modal-card modal-wide-md"
             onClick={(e) => e.stopPropagation()}
             style={{
-              maxWidth: 530,
-              width: '100%',
-              maxHeight: '92vh',
-              overflowY: 'auto',
+              maxWidth: 620,
+              width: 'min(94vw, 620px)',
               display: 'flex',
               flexDirection: 'column',
-              padding: '18px 22px 20px',
+              padding: '20px 24px 22px',
               boxSizing: 'border-box',
               margin: 'auto',
             }}
@@ -4049,144 +4087,204 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
               />
             </div>
 
-            {/* High-Contrast Phone & Emergency Contact Strip */}
-            {(selectedMember.phone || selectedMember.emergency_contact_phone) && (
-              <div className="member-pass-phone-strip" style={{ marginTop: 8, marginBottom: 14 }}>
-                {selectedMember.phone && (
-                  <div className="phone-strip-item">
-                    <span className="strip-label">Member Phone:</span>
-                    <strong className="strip-val">{selectedMember.phone}</strong>
+            {/* Follow-Up Contact, Engagement & Quick Actions Bar */}
+            {(() => {
+              const statusMeta = getMemberPlanStatusMeta(selectedMember);
+              const lastVisitLabel = selectedMember.engagement?.last_visit_label || 'NEVER';
+              const hasRealEmail = Boolean(selectedMember.email) && !selectedMember.email.endsWith('@members.tigatgym.com');
+              return (
+                <>
+                  <div className="member-pass-phone-strip" style={{ marginTop: 8, marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+                    <div className="phone-strip-item">
+                      <span className="strip-label">Status & Plan:</span>
+                      <strong className="strip-val">
+                        {statusMeta.pillLabel} • {statusMeta.planLabel}
+                      </strong>
+                    </div>
+                    <div className="phone-strip-item">
+                      <span className="strip-label">Last Visit:</span>
+                      <strong className="strip-val">{lastVisitLabel}</strong>
+                    </div>
+                    {selectedMember.phone && (
+                      <div className="phone-strip-item">
+                        <span className="strip-label">Phone:</span>
+                        <a href={`tel:${selectedMember.phone}`} className="strip-val" style={{ color: '#E67C00', textDecoration: 'none', fontWeight: 800 }}>
+                          {selectedMember.phone}
+                        </a>
+                      </div>
+                    )}
+                    {hasRealEmail && (
+                      <div className="phone-strip-item">
+                        <span className="strip-label">Email:</span>
+                        <strong className="strip-val">{selectedMember.email}</strong>
+                      </div>
+                    )}
+                    {selectedMember.emergency_contact_name && (
+                      <div className="phone-strip-item">
+                        <span className="strip-label">Emergency Contact:</span>
+                        <strong className="strip-val">
+                          {selectedMember.emergency_contact_name} {selectedMember.emergency_contact_phone ? `(${selectedMember.emergency_contact_phone})` : ''}
+                        </strong>
+                      </div>
+                    )}
                   </div>
-                )}
-                {selectedMember.emergency_contact_name && (
-                  <div className="phone-strip-item">
-                    <span className="strip-label">Emergency Contact:</span>
-                    <strong className="strip-val">
-                      {selectedMember.emergency_contact_name} {selectedMember.emergency_contact_phone ? `(${selectedMember.emergency_contact_phone})` : ''}
-                    </strong>
-                  </div>
-                )}
-              </div>
-            )}
 
-            {/* Modal Bottom Actions / Close Button */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 10, borderTop: '1px solid rgba(148, 163, 184, 0.2)' }}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setSelectedMember(null)}
-                style={{ minWidth: 90, fontWeight: 700 }}
-              >
-                Close
-              </button>
-            </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingTop: 10, borderTop: '1px solid rgba(148, 163, 184, 0.2)' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {isStaff && hasRealEmail && selectedMember.status === 'active' && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleSendAbsenceReminder(selectedMember)}
+                          disabled={sendingReminderId === selectedMember.id}
+                          style={{ fontWeight: 700 }}
+                        >
+                          {sendingReminderId === selectedMember.id ? 'Sending Email...' : 'Send Visit Reminder Email'}
+                        </button>
+                      )}
+                      {isStaff && (
+                        <button
+                          type="button"
+                          className="renew-btn-primary"
+                          onClick={() => {
+                            const target = selectedMember;
+                            setSelectedMember(null);
+                            handleOpenRenewModal(target);
+                          }}
+                          style={{ padding: '7px 14px', fontSize: 12.5 }}
+                        >
+                          Renew / Assign Plan
+                        </button>
+                      )}
+                      {isManagement && selectedMember.status === 'suspended' && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={async () => {
+                            const target = selectedMember;
+                            await handleReactivateMember(target);
+                            setSelectedMember(null);
+                          }}
+                          style={{ background: '#10b981', borderColor: '#10b981', fontWeight: 700 }}
+                        >
+                          Reactivate Account
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setSelectedMember(null)}
+                      style={{ minWidth: 84, fontWeight: 700 }}
+                    >
+                      Close
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
 
       {/* Member Suspension Reason Definition Modal */}
       {suspendModalMember && (
-        <div className="modal-backdrop">
-          <div className="modal-dialog" style={{ maxWidth: 520, borderRadius: 16, overflow: 'hidden' }}>
-            <div style={{ background: '#fef2f2', borderBottom: '1px solid #fee2e2', padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 22 }}>⛔</span>
+        <div className="modal-backdrop" onClick={() => !isSuspending && setSuspendModalMember(null)}>
+          <div className="modal-card modal-wide-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div
+                  className="renew-header-icon"
+                  style={{
+                    background: 'rgba(220, 38, 38, 0.14)',
+                    borderColor: 'rgba(220, 38, 38, 0.3)',
+                    color: '#dc2626',
+                  }}
+                >
+                  <Icons.AlertTriangle size={18} />
+                </div>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#991b1b' }}>Suspend Member Account</h3>
-                  <div style={{ fontSize: 12.5, color: '#b91c1c', marginTop: 2 }}>{suspendModalMember.name} ({suspendModalMember.member_code})</div>
+                  <h3 className="renew-header-title" style={{ color: '#ef4444' }}>Suspend Member Account</h3>
+                  <div className="renew-header-sub">
+                    <strong>{suspendModalMember.name}</strong>
+                    <span className="renew-code-pill">{suspendModalMember.member_code}</span>
+                  </div>
                 </div>
               </div>
               <button
                 type="button"
                 className="btn-close"
                 onClick={() => setSuspendModalMember(null)}
-                style={{ background: 'transparent', border: 'none', fontSize: 20, color: '#991b1b', cursor: 'pointer' }}
+                aria-label="Close suspension modal"
               >
                 ×
               </button>
             </div>
 
-            <form onSubmit={handleConfirmSuspendMember} style={{ padding: 20 }}>
-              <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12.5, color: '#9a3412', lineHeight: 1.4 }}>
-                ℹ️ <strong>Reception Notification:</strong> This reason will immediately display on the <strong>Reception Dashboard</strong> and <strong>Attendance Scanner</strong> so receptionists know why access is blocked and can inform the member.
-              </div>
+            <form onSubmit={handleConfirmSuspendMember}>
+              <div className="modal-grid-2">
+                <div className="modal-col">
+                  <div style={{ background: 'rgba(230, 124, 0, 0.08)', border: '1px solid rgba(230, 124, 0, 0.28)', borderRadius: 10, padding: '12px 14px', fontSize: 12.5, lineHeight: 1.45 }}>
+                    <strong>Reception Notification:</strong> Suspending immediately blocks login and turnstile entry, and shows this reason on the <strong>Reception Dashboard</strong> and <strong>Attendance Scanner</strong>.
+                  </div>
 
-              {/* Quick Presets */}
-              <div style={{ marginBottom: 14 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-                  Quick Preset Reasons:
-                </label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {[
-                    'Facility Rule Violation',
-                    'Payment Dispute / Outstanding Fees',
-                    'Misconduct / Conduct Incident',
-                    'Equipment Misuse or Damage',
-                    'Gym Safety Policy Breach',
-                    'Temporary Medical Hold',
-                  ].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setSuspensionReason(preset)}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: 6,
-                        fontSize: 11.5,
-                        fontWeight: 600,
-                        border: '1px solid #e2e8f0',
-                        background: suspensionReason === preset ? '#fee2e2' : '#f8fafc',
-                        color: suspensionReason === preset ? '#991b1b' : '#475569',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {preset}
-                    </button>
-                  ))}
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                      Quick Preset Reasons
+                    </label>
+                    <div className="modal-chip-row">
+                      {[
+                        'Facility Rule Violation',
+                        'Payment Dispute / Outstanding Fees',
+                        'Misconduct / Conduct Incident',
+                        'Equipment Misuse or Damage',
+                        'Gym Safety Policy Breach',
+                        'Temporary Medical Hold',
+                      ].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setSuspensionReason(preset)}
+                          className={`modal-chip danger ${suspensionReason === preset ? 'active' : ''}`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="modal-col">
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 0 }}>
+                    Reason for Suspension <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <textarea
+                    required
+                    rows={4}
+                    className="form-control"
+                    value={suspensionReason}
+                    onChange={(e) => setSuspensionReason(e.target.value)}
+                    placeholder="Explain why this member is being suspended so front desk staff can explain it clearly..."
+                    style={{ width: '100%', minHeight: 112, borderRadius: 9, padding: 10, fontSize: 13, resize: 'none' }}
+                  />
                 </div>
               </div>
 
-              {/* Textarea Reason */}
-              <div style={{ marginBottom: 20 }}>
-                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-                  Reason for Suspension <span style={{ color: '#ef4444' }}>*</span>
-                </label>
-                <textarea
-                  required
-                  rows={4}
-                  className="form-control"
-                  value={suspensionReason}
-                  onChange={(e) => setSuspensionReason(e.target.value)}
-                  placeholder="Explain why this member is being suspended so the front desk can explain it to them (e.g. Non-payment, violation of gym rules, misconduct)..."
-                  style={{ width: '100%', borderRadius: 8, border: '1px solid #cbd5e1', padding: 10, fontSize: 13, boxSizing: 'border-box', background: '#fff' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <div className="renew-modal-footer">
                 <button
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => setSuspendModalMember(null)}
                   disabled={isSuspending}
-                  style={{ height: 38, padding: '0 16px', borderRadius: 8, background: '#f1f5f9', border: '1px solid #e2e8f0', color: '#475569', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSuspending || !suspensionReason.trim()}
-                  style={{
-                    height: 38,
-                    padding: '0 20px',
-                    borderRadius: 8,
-                    background: isSuspending || !suspensionReason.trim() ? '#fca5a5' : '#dc2626',
-                    border: 'none',
-                    color: '#ffffff',
-                    fontWeight: 700,
-                    fontSize: 13,
-                    cursor: isSuspending || !suspensionReason.trim() ? 'not-allowed' : 'pointer',
-                    boxShadow: '0 2px 8px rgba(220, 38, 38, 0.25)',
-                  }}
+                  className="btn btn-danger"
+                  style={{ fontWeight: 700 }}
                 >
                   {isSuspending ? 'Suspending...' : 'Confirm Suspension'}
                 </button>
@@ -4203,8 +4301,8 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
             className="modal-card"
             onClick={(e) => e.stopPropagation()}
             style={{
-              maxWidth: 440,
-              width: '100%',
+              maxWidth: 560,
+              width: 'min(94vw, 560px)',
               borderRadius: 16,
               padding: 0,
               overflow: 'hidden',
@@ -4346,165 +4444,174 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
 
       {/* ==================== MODAL: ASSIGN PERSONAL COACH (NORMAL GYMER) ==================== */}
       {assignCoachModalMember && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 520, width: '100%' }}>
-            <div className="modal-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--gym-border, #e2e8f0)' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Assign Personal Coach</h3>
-                <span style={{ fontSize: 11, color: '#64748b' }}>
-                  Member: <strong style={{ color: '#0f172a' }}>{assignCoachModalMember.name}</strong> ({assignCoachModalMember.member_code})
-                </span>
+        <div className="modal-backdrop" onClick={() => setAssignCoachModalMember(null)}>
+          <div className="modal-card modal-wide-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div className="renew-header-icon">
+                  <Icons.Users size={18} />
+                </div>
+                <div>
+                  <h3 className="renew-header-title">Assign Personal Coach</h3>
+                  <div className="renew-header-sub">
+                    <strong>{assignCoachModalMember.name}</strong>
+                    <span className="renew-code-pill">{assignCoachModalMember.member_code}</span>
+                  </div>
+                </div>
               </div>
-              <button type="button" className="btn-close" onClick={() => setAssignCoachModalMember(null)}>×</button>
+              <button type="button" className="btn-close" onClick={() => setAssignCoachModalMember(null)} aria-label="Close">×</button>
             </div>
 
-            <form onSubmit={handleAssignCoachSubmit} style={{ padding: '18px 20px' }}>
-              {/* Notice that existing member only pays trainer fee */}
-              <div style={{
-                background: '#fff7ed',
-                border: '1px solid #fed7aa',
-                borderRadius: 8,
-                padding: '10px 14px',
-                marginBottom: 16,
-                fontSize: 12,
-                color: '#9a3412',
-                lineHeight: 1.45,
-              }}>
-                💡 <strong>Fee Policy:</strong> Since {assignCoachModalMember.name} already holds an active gym membership, they <strong>only pay the personal trainer fee</strong>. Coach salary/payout is covered by the gym owner.
-              </div>
-
-              {/* Coach Selector */}
-              <div className="form-group" style={{ marginBottom: 14 }}>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 6 }}>
-                  Select Coach <span style={{ color: '#ea580c' }}>*</span>
-                </label>
-                <select
-                  className="form-control"
-                  value={assignCoachForm.trainer_id}
-                  onChange={(e) => setAssignCoachForm((prev) => ({ ...prev, trainer_id: e.target.value }))}
-                  required
-                  style={{ fontWeight: 600 }}
-                >
-                  <option value="">-- Choose a Personal Coach --</option>
-                  {availableTrainers.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      Coach {t.name} — {t.specialization || 'Personal Trainer'} ({t.shift === 'morning' ? '🌅 Morning' : t.shift === 'evening' ? '🌆 Evening' : '☀️ Full Day'}) — {Number(t.monthly_fee || 0).toLocaleString()} ETB/mo
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Selected Coach Card Preview */}
-              {assignCoachForm.trainer_id && (() => {
-                const coach = availableTrainers.find((t) => String(t.id) === String(assignCoachForm.trainer_id));
-                const coachFee = Number(coach?.monthly_fee || 0);
-                return (
+            <form onSubmit={handleAssignCoachSubmit}>
+              <div className="modal-grid-2">
+                <div className="modal-col">
+                  {/* Notice that existing member only pays trainer fee */}
                   <div style={{
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 8,
-                    padding: '12px 14px',
-                    marginBottom: 16,
+                    background: 'rgba(230, 124, 0, 0.08)',
+                    border: '1px solid rgba(230, 124, 0, 0.25)',
+                    borderRadius: 10,
+                    padding: '10px 14px',
+                    fontSize: 12,
+                    lineHeight: 1.45,
                   }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                      {coach?.avatar ? (
-                        <img src={coach.avatar} alt={coach.name} style={{ width: 36, height: 36, borderRadius: '50%', objectFit: 'cover' }} />
-                      ) : (
-                        <div style={{ width: 36, height: 36, borderRadius: '50%', background: '#ffedd5', color: '#ea580c', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>
-                          {coach?.name?.charAt(0) || 'C'}
+                    <strong>Fee Policy:</strong> Since {assignCoachModalMember.name} already holds an active gym membership, they <strong>only pay the personal trainer fee</strong>.
+                  </div>
+
+                  {/* Coach Selector */}
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                      Select Coach <span style={{ color: '#ea580c' }}>*</span>
+                    </label>
+                    <select
+                      className="form-control"
+                      value={assignCoachForm.trainer_id}
+                      onChange={(e) => setAssignCoachForm((prev) => ({ ...prev, trainer_id: e.target.value }))}
+                      required
+                      style={{ fontWeight: 600 }}
+                    >
+                      <option value="">-- Choose a Personal Coach --</option>
+                      {availableTrainers.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          Coach {t.name} — {t.specialization || 'Personal Trainer'} ({t.shift === 'morning' ? 'Morning' : t.shift === 'evening' ? 'Evening' : 'Full Day'}) — {Number(t.monthly_fee || 0).toLocaleString()} ETB/mo
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Selected Coach Card Preview */}
+                  {assignCoachForm.trainer_id && (() => {
+                    const coach = availableTrainers.find((t) => String(t.id) === String(assignCoachForm.trainer_id));
+                    const coachFee = Number(coach?.monthly_fee || 0);
+                    return (
+                      <div style={{
+                        background: 'rgba(148, 163, 184, 0.08)',
+                        border: '1px solid rgba(148, 163, 184, 0.24)',
+                        borderRadius: 10,
+                        padding: '12px 14px',
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                          {coach?.avatar ? (
+                            <img src={coach.avatar} alt={coach.name} style={{ width: 36, height: 36, borderRadius: '50%', objectFit: 'cover' }} />
+                          ) : (
+                            <div style={{ width: 36, height: 36, borderRadius: '50%', background: '#ffedd5', color: '#ea580c', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>
+                              {coach?.name?.charAt(0) || 'C'}
+                            </div>
+                          )}
+                          <div style={{ flex: 1 }}>
+                            <div style={{ fontWeight: 800, fontSize: 13 }}>Coach {coach?.name}</div>
+                            <div style={{ fontSize: 11, color: '#64748b' }}>
+                              {coach?.specialization || 'Personal Trainer'} • {coach?.shift === 'morning' ? 'Morning' : coach?.shift === 'evening' ? 'Evening' : 'Full Day'}
+                            </div>
+                          </div>
+                          <div style={{ textAlign: 'right' }}>
+                            <div style={{ fontSize: 10, color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Trainer Fee Only</div>
+                            <div style={{ fontSize: 16, fontWeight: 900, color: '#ea580c' }}>{coachFee.toLocaleString()} ETB</div>
+                          </div>
                         </div>
-                      )}
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 800, fontSize: 13, color: '#0f172a' }}>Coach {coach?.name}</div>
-                        <div style={{ fontSize: 11, color: '#64748b' }}>
-                          {coach?.specialization || 'Personal Trainer'} • Shift: {coach?.shift === 'morning' ? '🌅 Morning' : coach?.shift === 'evening' ? '🌆 Evening' : '☀️ Full Day'}
+                        <div style={{ fontSize: 11, color: '#64748b', borderTop: '1px dashed rgba(148, 163, 184, 0.35)', paddingTop: 6 }}>
+                          Duration: <strong>1 Month (30 Days)</strong> synchronized coaching pass.
                         </div>
                       </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontSize: 10, color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Trainer Fee Only</div>
-                        <div style={{ fontSize: 16, fontWeight: 900, color: '#ea580c' }}>{coachFee.toLocaleString()} ETB</div>
-                      </div>
-                    </div>
-                    <div style={{ fontSize: 11, color: '#64748b', borderTop: '1px dashed #e2e8f0', paddingTop: 6 }}>
-                      Duration: <strong>1 Month (30 Days)</strong> synchronized coaching pass.
+                    );
+                  })()}
+                </div>
+
+                <div className="modal-col">
+                  {/* Payment Method */}
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                      Payment Method for Trainer Fee <span style={{ color: '#ea580c' }}>*</span>
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                      {[
+                        { id: 'cash', label: 'Cash' },
+                        { id: 'chapa', label: 'Chapa / Telebirr' },
+                        { id: 'cbe', label: 'CBE / Bank' },
+                      ].map((m) => (
+                        <label
+                          key={m.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: '9px 10px',
+                            borderRadius: 8,
+                            border: assignCoachForm.payment_method === m.id ? '2px solid #ea580c' : '1px solid rgba(148, 163, 184, 0.3)',
+                            background: assignCoachForm.payment_method === m.id ? 'rgba(230, 124, 0, 0.12)' : 'transparent',
+                            color: assignCoachForm.payment_method === m.id ? '#ea580c' : 'inherit',
+                            fontWeight: 700,
+                            fontSize: 12,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <input
+                            type="radio"
+                            name="assign_coach_payment_method"
+                            value={m.id}
+                            checked={assignCoachForm.payment_method === m.id}
+                            onChange={(e) => setAssignCoachForm((prev) => ({ ...prev, payment_method: e.target.value }))}
+                            style={{ display: 'none' }}
+                          />
+                          {m.label}
+                        </label>
+                      ))}
                     </div>
                   </div>
-                );
-              })()}
 
-              {/* Payment Method */}
-              <div className="form-group" style={{ marginBottom: 14 }}>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 6 }}>
-                  Payment Method for Trainer Fee <span style={{ color: '#ea580c' }}>*</span>
-                </label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-                  {[
-                    { id: 'cash', label: '💵 Cash' },
-                    { id: 'chapa', label: '⚡ Chapa / Telebirr' },
-                    { id: 'cbe', label: '🏦 CBE / Bank' },
-                  ].map((m) => (
-                    <label
-                      key={m.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        padding: '8px 10px',
-                        borderRadius: 6,
-                        border: assignCoachForm.payment_method === m.id ? '2px solid #ea580c' : '1px solid #cbd5e1',
-                        background: assignCoachForm.payment_method === m.id ? '#fff7ed' : '#ffffff',
-                        color: assignCoachForm.payment_method === m.id ? '#ea580c' : '#475569',
-                        fontWeight: 700,
-                        fontSize: 11.5,
-                        cursor: 'pointer',
-                      }}
-                    >
+                  {/* Payment Reference (if electronic) */}
+                  {assignCoachForm.payment_method !== 'cash' && (
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                        Payment Reference / Txn ID
+                      </label>
                       <input
-                        type="radio"
-                        name="assign_coach_payment_method"
-                        value={m.id}
-                        checked={assignCoachForm.payment_method === m.id}
-                        onChange={(e) => setAssignCoachForm((prev) => ({ ...prev, payment_method: e.target.value }))}
-                        style={{ display: 'none' }}
+                        type="text"
+                        className="form-control"
+                        placeholder="Enter transaction code or transfer reference"
+                        value={assignCoachForm.payment_reference}
+                        onChange={(e) => setAssignCoachForm((prev) => ({ ...prev, payment_reference: e.target.value }))}
                       />
-                      {m.label}
+                    </div>
+                  )}
+
+                  {/* Notes */}
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                      Coaching Goals / Notes (Optional)
                     </label>
-                  ))}
+                    <textarea
+                      className="form-control"
+                      rows={3}
+                      placeholder="e.g. Weight loss focus, evening sessions requested..."
+                      value={assignCoachForm.notes}
+                      onChange={(e) => setAssignCoachForm((prev) => ({ ...prev, notes: e.target.value }))}
+                    />
+                  </div>
                 </div>
-              </div>
-
-              {/* Payment Reference (if electronic) */}
-              {assignCoachForm.payment_method !== 'cash' && (
-                <div className="form-group" style={{ marginBottom: 14 }}>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 6 }}>
-                    Payment Reference / Txn ID
-                  </label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    placeholder="Enter transaction code or transfer reference"
-                    value={assignCoachForm.payment_reference}
-                    onChange={(e) => setAssignCoachForm((prev) => ({ ...prev, payment_reference: e.target.value }))}
-                  />
-                </div>
-              )}
-
-              {/* Notes */}
-              <div className="form-group" style={{ marginBottom: 20 }}>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 6 }}>
-                  Coaching Goals / Notes (Optional)
-                </label>
-                <textarea
-                  className="form-control"
-                  rows={2}
-                  placeholder="e.g. Weight loss focus, evening sessions requested..."
-                  value={assignCoachForm.notes}
-                  onChange={(e) => setAssignCoachForm((prev) => ({ ...prev, notes: e.target.value }))}
-                />
               </div>
 
               {/* Modal Actions */}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <div className="renew-modal-footer">
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -4515,13 +4622,8 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="renew-btn-primary"
                   disabled={isProcessingCoach || !assignCoachForm.trainer_id}
-                  style={{
-                    background: '#ea580c',
-                    borderColor: '#ea580c',
-                    fontWeight: 700,
-                  }}
                 >
                   {isProcessingCoach ? 'Processing...' : 'Confirm Coach & Record Fee'}
                 </button>
@@ -4533,89 +4635,101 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
 
       {/* ==================== MODAL: SWITCH / CHANGE PERSONAL COACH ==================== */}
       {changeCoachModalMember && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 520, width: '100%' }}>
-            <div className="modal-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--gym-border, #e2e8f0)' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Switch Personal Coach</h3>
-                <span style={{ fontSize: 11, color: '#64748b' }}>
-                  Member: <strong style={{ color: '#0f172a' }}>{changeCoachModalMember.name}</strong>
-                </span>
+        <div className="modal-backdrop" onClick={() => setChangeCoachModalMember(null)}>
+          <div className="modal-card modal-wide-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div className="renew-header-icon">
+                  <Icons.Refresh size={18} />
+                </div>
+                <div>
+                  <h3 className="renew-header-title">Switch Personal Coach</h3>
+                  <div className="renew-header-sub">
+                    <strong>{changeCoachModalMember.name}</strong>
+                    <span className="renew-code-pill">{changeCoachModalMember.member_code}</span>
+                  </div>
+                </div>
               </div>
-              <button type="button" className="btn-close" onClick={() => setChangeCoachModalMember(null)}>×</button>
+              <button type="button" className="btn-close" onClick={() => setChangeCoachModalMember(null)} aria-label="Close">×</button>
             </div>
 
-            <form onSubmit={handleChangeCoachSubmit} style={{ padding: '18px 20px' }}>
-              {/* Current Coach Strip */}
-              <div style={{
-                background: '#f1f5f9',
-                border: '1px solid #cbd5e1',
-                borderRadius: 8,
-                padding: '10px 14px',
-                marginBottom: 16,
-                fontSize: 12,
-              }}>
-                <div style={{ color: '#475569', marginBottom: 2 }}>Current Assigned Coach:</div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong style={{ fontSize: 13, color: '#0f172a' }}>
-                    🏋️ Coach {changeCoachModalMember.assigned_trainer?.name || 'Assigned Coach'}
-                  </strong>
-                  <span style={{
-                    background: 'rgba(230, 124, 0, 0.12)',
-                    color: '#ea580c',
-                    fontWeight: 800,
-                    fontSize: 11,
-                    padding: '2px 8px',
-                    borderRadius: 6,
+            <form onSubmit={handleChangeCoachSubmit}>
+              <div className="modal-grid-2">
+                <div className="modal-col">
+                  {/* Current Coach Strip */}
+                  <div style={{
+                    background: 'rgba(148, 163, 184, 0.08)',
+                    border: '1px solid rgba(148, 163, 184, 0.25)',
+                    borderRadius: 10,
+                    padding: '12px 14px',
+                    fontSize: 12,
                   }}>
-                    {changeCoachModalMember.assigned_trainer?.days_remaining ?? 30} days remaining
-                  </span>
-                </div>
-                <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-                  ✓ All remaining days will transfer to the new coach automatically with no extra charge.
-                </div>
-              </div>
+                    <div style={{ color: '#64748b', marginBottom: 4 }}>Current Assigned Coach</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <strong style={{ fontSize: 13.5 }}>
+                        Coach {changeCoachModalMember.assigned_trainer?.name || 'Assigned Coach'}
+                      </strong>
+                      <span style={{
+                        background: 'rgba(230, 124, 0, 0.14)',
+                        color: '#E67C00',
+                        fontWeight: 800,
+                        fontSize: 11,
+                        padding: '2px 8px',
+                        borderRadius: 6,
+                      }}>
+                        {changeCoachModalMember.assigned_trainer?.days_remaining ?? 30} days remaining
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}>
+                      All remaining days will transfer to the new coach automatically with no extra charge.
+                    </div>
+                  </div>
 
-              {/* Select New Coach */}
-              <div className="form-group" style={{ marginBottom: 14 }}>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 6 }}>
-                  Select New Coach <span style={{ color: '#ea580c' }}>*</span>
-                </label>
-                <select
-                  className="form-control"
-                  value={changeCoachForm.new_trainer_id}
-                  onChange={(e) => setChangeCoachForm((prev) => ({ ...prev, new_trainer_id: e.target.value }))}
-                  required
-                  style={{ fontWeight: 600 }}
-                >
-                  <option value="">-- Choose New Coach --</option>
-                  {availableTrainers
-                    .filter((t) => t.id !== changeCoachModalMember.assigned_trainer?.trainer_id)
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        Coach {t.name} — {t.specialization || 'Personal Trainer'} ({t.shift === 'morning' ? '🌅 Morning' : t.shift === 'evening' ? '🌆 Evening' : '☀️ Full Day'})
-                      </option>
-                    ))}
-                </select>
-              </div>
+                  {/* Select New Coach */}
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                      Select New Coach <span style={{ color: '#ea580c' }}>*</span>
+                    </label>
+                    <select
+                      className="form-control"
+                      value={changeCoachForm.new_trainer_id}
+                      onChange={(e) => setChangeCoachForm((prev) => ({ ...prev, new_trainer_id: e.target.value }))}
+                      required
+                      style={{ fontWeight: 600 }}
+                    >
+                      <option value="">-- Choose New Coach --</option>
+                      {availableTrainers
+                        .filter((t) => t.id !== changeCoachModalMember.assigned_trainer?.trainer_id)
+                        .map((t) => (
+                          <option key={t.id} value={t.id}>
+                            Coach {t.name} — {t.specialization || 'Personal Trainer'} ({t.shift === 'morning' ? 'Morning' : t.shift === 'evening' ? 'Evening' : 'Full Day'})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </div>
 
-              {/* Reason for Switch */}
-              <div className="form-group" style={{ marginBottom: 20 }}>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 6 }}>
-                  Reason for Transfer / Note <span style={{ color: '#ea580c' }}>*</span>
-                </label>
-                <textarea
-                  className="form-control"
-                  rows={3}
-                  required
-                  placeholder="e.g. Schedule adjustment, client preferred morning sessions, coach availability..."
-                  value={changeCoachForm.reason}
-                  onChange={(e) => setChangeCoachForm((prev) => ({ ...prev, reason: e.target.value }))}
-                />
+                <div className="modal-col">
+                  {/* Reason for Switch */}
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                      Reason for Transfer / Note <span style={{ color: '#ea580c' }}>*</span>
+                    </label>
+                    <textarea
+                      className="form-control"
+                      rows={4}
+                      style={{ minHeight: 112, resize: 'none' }}
+                      required
+                      placeholder="e.g. Schedule adjustment, client preferred morning sessions, coach availability..."
+                      value={changeCoachForm.reason}
+                      onChange={(e) => setChangeCoachForm((prev) => ({ ...prev, reason: e.target.value }))}
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* Modal Actions */}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <div className="renew-modal-footer">
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -4626,13 +4740,8 @@ export default function MemberDirectory({ initialOpenRegister = false, initialSe
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="renew-btn-primary"
                   disabled={isProcessingCoach || !changeCoachForm.new_trainer_id}
-                  style={{
-                    background: '#ea580c',
-                    borderColor: '#ea580c',
-                    fontWeight: 700,
-                  }}
                 >
                   {isProcessingCoach ? 'Transferring...' : 'Transfer to New Coach'}
                 </button>

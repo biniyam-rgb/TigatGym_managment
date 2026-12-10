@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import apiClient from '../services/api';
 import { useAuth } from '../context/useAuth';
 import useDebounce from '../hooks/useDebounce';
+import MembershipRenewModal from './MembershipRenewModal';
+import { TableSkeletonRows, CardGridSkeleton } from './SkeletonUI';
 
 const Icons = {
   Refresh: ({ size = 14 }) => (
@@ -120,7 +122,12 @@ const Icons = {
   ),
 };
 
-export default function SubscriptionManagement() {
+export default function SubscriptionManagement({
+  initialSearch = '',
+  initialSubscriptionId = null,
+  initialOpenRenew = false,
+  initialNavToken = 0,
+}) {
   const { hasRole } = useAuth();
   const isStaff = hasRole('owner') || hasRole('admin') || hasRole('receptionist');
   const isOwnerOrAdmin = hasRole('owner') || hasRole('admin');
@@ -131,12 +138,17 @@ export default function SubscriptionManagement() {
   // Subscriptions state
   const [subscriptions, setSubscriptions] = useState([]);
   const [isLoadingSubs, setIsLoadingSubs] = useState(true);
-  const [subsSearch, setSubsSearch] = useState('');
+  const [subsSearch, setSubsSearch] = useState(initialSearch || '');
   const debouncedSubsSearch = useDebounce(subsSearch, 250);
   const [subsStatusFilter, setSubsStatusFilter] = useState('');
   const [subsPlanFilter, setSubsPlanFilter] = useState('');
   const [subsPage, setSubsPage] = useState(1);
   const [subsMeta, setSubsMeta] = useState({ current_page: 1, last_page: 1, total: 0 });
+  const pendingRenewTargetRef = useRef({
+    active: Boolean(initialOpenRenew && (initialSearch || initialSubscriptionId)),
+    subscriptionId: initialSubscriptionId,
+    search: initialSearch || '',
+  });
 
   // Membership plans state
   const [plans, setPlans] = useState([]);
@@ -185,6 +197,7 @@ export default function SubscriptionManagement() {
   // Cancel Form
   const [cancelForm, setCancelForm] = useState({
     cancellation_reason: '',
+    cancel_all_member_passes: true,
   });
 
   // Plan Form (Create/Edit)
@@ -244,7 +257,7 @@ export default function SubscriptionManagement() {
     }
   }, [subsPage, subsSearch, subsStatusFilter, subsPlanFilter]);
 
-  // Load plans & members once on mount
+  // Load plans once on mount (member picker loads lazily only when Assign Plan modal opens)
   useEffect(() => {
     let ignore = false;
 
@@ -262,18 +275,10 @@ export default function SubscriptionManagement() {
         }
       });
 
-    if (isStaff) {
-      apiClient.getMembers({ per_page: 100 })
-        .then((res) => {
-          if (!ignore) setMembersList(res.data || []);
-        })
-        .catch(console.error);
-    }
-
     return () => {
       ignore = true;
     };
-  }, [isStaff]);
+  }, []);
 
   // Load subscriptions on search / filter / page changes
   useEffect(() => {
@@ -383,7 +388,7 @@ export default function SubscriptionManagement() {
 
   // --- Handlers ---
 
-  // 1. Assign Subscription
+  // 1. Assign Subscription (lazy-loads compact member list only when modal opens)
   const handleOpenAssignModal = () => {
     setFormErrors({});
     setAssignForm({
@@ -394,6 +399,18 @@ export default function SubscriptionManagement() {
       notes: '',
     });
     setIsAssignModalOpen(true);
+
+    if (isStaff && membersList.length === 0) {
+      apiClient.getMembers({ compact: 1, per_page: 200 })
+        .then((res) => {
+          const list = res.data || [];
+          setMembersList(list);
+          if (list.length > 0) {
+            setAssignForm((prev) => (prev.member_id ? prev : { ...prev, member_id: list[0].user_id }));
+          }
+        })
+        .catch(console.error);
+    }
   };
 
   const handleAssignSubmit = async (e) => {
@@ -427,7 +444,7 @@ export default function SubscriptionManagement() {
   };
 
   // 2. Renew Subscription
-  const handleOpenRenewModal = (sub) => {
+  const handleOpenRenewModal = useCallback((sub) => {
     setSelectedSub(sub);
     setFormErrors({});
     setRenewForm({
@@ -436,7 +453,55 @@ export default function SubscriptionManagement() {
       notes: '',
     });
     setIsRenewModalOpen(true);
-  };
+  }, []);
+
+  // Direct targeted navigation from dashboard alerts / watchlist (pre-filters & opens renew modal)
+  useEffect(() => {
+    if (!initialNavToken && !initialSearch && !initialOpenRenew) return;
+    const timer = setTimeout(() => {
+      if (initialSearch) {
+        setActiveTab('subscriptions');
+        setSubsSearch(initialSearch);
+        setSubsStatusFilter('');
+        setSubsPlanFilter('');
+        setSubsPage(1);
+      }
+      if (initialOpenRenew && (initialSearch || initialSubscriptionId)) {
+        pendingRenewTargetRef.current = {
+          active: true,
+          subscriptionId: initialSubscriptionId,
+          search: initialSearch || '',
+        };
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [initialNavToken, initialSearch, initialSubscriptionId, initialOpenRenew]);
+
+  useEffect(() => {
+    const target = pendingRenewTargetRef.current;
+    if (!target.active || isLoadingSubs || subscriptions.length === 0) return;
+
+    const targetCodeOrName = String(target.search || '').trim().toLowerCase();
+    const matchedSub =
+      (target.subscriptionId
+        ? subscriptions.find((s) => Number(s.id) === Number(target.subscriptionId))
+        : null) ||
+      (targetCodeOrName
+        ? subscriptions.find(
+            (s) =>
+              s.member?.member_code?.toLowerCase() === targetCodeOrName ||
+              s.member?.name?.toLowerCase() === targetCodeOrName
+          )
+        : null);
+
+    if (!matchedSub) return;
+
+    pendingRenewTargetRef.current.active = false;
+    const timer = setTimeout(() => {
+      handleOpenRenewModal(matchedSub);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [subscriptions, isLoadingSubs, handleOpenRenewModal]);
 
   const handleRenewSubmit = async (e) => {
     e.preventDefault();
@@ -533,7 +598,7 @@ export default function SubscriptionManagement() {
   const handleOpenCancelModal = (sub) => {
     setSelectedSub(sub);
     setFormErrors({});
-    setCancelForm({ cancellation_reason: '' });
+    setCancelForm({ cancellation_reason: '', cancel_all_member_passes: true });
     setIsCancelModalOpen(true);
   };
 
@@ -935,14 +1000,7 @@ export default function SubscriptionManagement() {
                 </thead>
                 <tbody>
                   {isLoadingSubs ? (
-                    <tr>
-                      <td colSpan="8" style={{ textAlign: 'center', padding: '40px 0' }}>
-                        <span className="spinner" style={{ margin: '0 auto', display: 'block' }}></span>
-                        <div style={{ color: '#94a3b8', marginTop: 12, fontSize: 13 }}>
-                          Loading subscriptions ledger...
-                        </div>
-                      </td>
-                    </tr>
+                    <TableSkeletonRows rows={7} columns={8} />
                   ) : subscriptions.length === 0 ? (
                     <tr>
                       <td colSpan="8" style={{ textAlign: 'center', padding: '48px 0' }}>
@@ -960,6 +1018,7 @@ export default function SubscriptionManagement() {
                       const isActive = sub.status === 'active';
                       const isFrozen = sub.status === 'frozen';
                       const isExpired = sub.status === 'expired';
+                      const isCancelled = sub.status === 'cancelled';
 
                       return (
                         <tr key={sub.id}>
@@ -1064,8 +1123,8 @@ export default function SubscriptionManagement() {
                           {/* Actions */}
                           <td style={{ textAlign: 'right' }}>
                             <div className="subs-table-actions">
-                              {/* Renew Button (for Active or Expired) */}
-                              {isStaff && (isActive || isExpired) && (
+                              {/* Renew Button (for Active, Expired, or Cancelled) */}
+                              {isStaff && (isActive || isExpired || isCancelled) && (
                                 <button
                                   type="button"
                                   className="subs-btn-action subs-btn-renew"
@@ -1117,7 +1176,7 @@ export default function SubscriptionManagement() {
                                 </button>
                               )}
 
-                              {!isActive && !isFrozen && (
+                              {!isActive && !isFrozen && !isExpired && !isCancelled && (
                                 <span style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', paddingRight: 6 }}>
                                   —
                                 </span>
@@ -1175,12 +1234,7 @@ export default function SubscriptionManagement() {
       {activeTab === 'plans' && (
         <div>
           {isLoadingPlans ? (
-            <div className="dashboard-card" style={{ textAlign: 'center', padding: '60px 0' }}>
-              <span className="spinner" style={{ margin: '0 auto', display: 'block' }}></span>
-              <div style={{ color: '#94a3b8', marginTop: 12, fontSize: 14 }}>
-                Loading membership packages...
-              </div>
-            </div>
+            <CardGridSkeleton count={6} columnsMin={290} heroHeight={0} />
           ) : plans.length === 0 ? (
             <div className="dashboard-card" style={{ textAlign: 'center', padding: '60px 0' }}>
               <div style={{ fontSize: 44, marginBottom: 12 }}>📦</div>
@@ -1335,132 +1389,146 @@ export default function SubscriptionManagement() {
 
       {/* --- MODAL 1: Assign Subscription --- */}
       {isAssignModalOpen && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 540 }}>
-            <div className="modal-header">
-              <h3 style={{ fontSize: 18, fontWeight: 700 }}>Assign Membership Pass</h3>
+        <div className="modal-backdrop" onClick={() => setIsAssignModalOpen(false)}>
+          <div className="modal-card modal-wide-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div className="renew-header-icon">
+                  <Icons.Plus size={18} />
+                </div>
+                <div>
+                  <h3 className="renew-header-title">Assign Membership Pass</h3>
+                  <div className="renew-header-sub">
+                    Issue an active membership subscription & turnstile access
+                  </div>
+                </div>
+              </div>
               <button
                 type="button"
                 className="modal-close-btn"
                 onClick={() => setIsAssignModalOpen(false)}
+                disabled={isSubmitting}
+                aria-label="Close assign modal"
               >
-                ✕
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
               </button>
             </div>
 
             <form onSubmit={handleAssignSubmit}>
-              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {/* Member Selector */}
-                <div>
-                  <label className="form-label">Gym Member *</label>
-                  <select
-                    className="form-input"
-                    value={assignForm.member_id}
-                    onChange={(e) => setAssignForm({ ...assignForm, member_id: e.target.value })}
-                    required
-                  >
-                    <option value="">-- Choose Member --</option>
-                    {membersList.map((m) => (
-                      <option key={m.user_id} value={m.user_id}>
-                        {m.name} ({m.member_code}) — {m.phone || 'No Phone'}
-                      </option>
-                    ))}
-                  </select>
-                  {formErrors.member_id && (
-                    <div style={{ color: '#f87171', fontSize: 12, marginTop: 4 }}>
-                      {formErrors.member_id[0]}
-                    </div>
-                  )}
-                </div>
-
-                {/* Membership Plan Selector */}
-                <div>
-                  <label className="form-label">Package Plan *</label>
-                  <select
-                    className="form-input"
-                    value={assignForm.membership_plan_id}
-                    onChange={(e) => setAssignForm({ ...assignForm, membership_plan_id: e.target.value })}
-                    required
-                  >
-                    <option value="">-- Choose Plan --</option>
-                    {plans.filter(p => p.is_active).map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} — {Number(p.price).toLocaleString()} {p.currency} ({p.duration_label})
-                      </option>
-                    ))}
-                  </select>
-                  {formErrors.membership_plan_id && (
-                    <div style={{ color: '#f87171', fontSize: 12, marginTop: 4 }}>
-                      {formErrors.membership_plan_id[0]}
-                    </div>
-                  )}
-                </div>
-
-                {/* Start Date */}
-                <div>
-                  <label className="form-label">Start Date *</label>
-                  <input
-                    type="date"
-                    className="form-input"
-                    value={assignForm.start_date}
-                    onChange={(e) => setAssignForm({ ...assignForm, start_date: e.target.value })}
-                    required
-                  />
-                </div>
-
-                {/* Price Breakdown Banner */}
-                {selectedAssignPlan && (
-                  <div
-                    style={{
-                      background: 'rgba(255, 138, 0, 0.08)',
-                      border: '1px solid rgba(255, 138, 0, 0.25)',
-                      borderRadius: 8,
-                      padding: '12px 16px',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: 12, color: '#94a3b8' }}>Package Price</div>
-                      <div className="subs-modal-val" style={{ fontSize: 15, fontWeight: 700 }}>
-                        {Number(selectedAssignPlan.price).toLocaleString()} ETB
+              <div className="modal-grid-2">
+                <div className="modal-col">
+                  {/* Member Selector */}
+                  <div>
+                    <label className="form-label">Gym Member *</label>
+                    <select
+                      className="form-input"
+                      value={assignForm.member_id}
+                      onChange={(e) => setAssignForm({ ...assignForm, member_id: e.target.value })}
+                      required
+                    >
+                      <option value="">-- Choose Member --</option>
+                      {membersList.map((m) => (
+                        <option key={m.user_id} value={m.user_id}>
+                          {m.name} ({m.member_code}) — {m.phone || 'No Phone'}
+                        </option>
+                      ))}
+                    </select>
+                    {formErrors.member_id && (
+                      <div style={{ color: '#ef4444', fontSize: 12, marginTop: 4 }}>
+                        {formErrors.member_id[0]}
                       </div>
-                    </div>
-
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: 12, color: '#ff8a00' }}>Net Payable Total</div>
-                      <div style={{ fontSize: 18, color: '#ff8a00', fontWeight: 800 }}>
-                        {assignTotalAmount.toLocaleString()} ETB
-                      </div>
-                    </div>
+                    )}
                   </div>
-                )}
 
-                {/* Internal Notes */}
-                <div>
-                  <label className="form-label">Notes (Optional)</label>
-                  <textarea
-                    className="form-input"
-                    rows="2"
-                    placeholder="Promotion code, special requests, desk receipt notes..."
-                    value={assignForm.notes}
-                    onChange={(e) => setAssignForm({ ...assignForm, notes: e.target.value })}
-                  ></textarea>
+                  {/* Membership Plan Selector */}
+                  <div>
+                    <label className="form-label">Package Plan *</label>
+                    <select
+                      className="form-input"
+                      value={assignForm.membership_plan_id}
+                      onChange={(e) => setAssignForm({ ...assignForm, membership_plan_id: e.target.value })}
+                      required
+                    >
+                      <option value="">-- Choose Plan --</option>
+                      {plans.filter(p => p.is_active).map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} — {Number(p.price).toLocaleString()} {p.currency} ({p.duration_label})
+                        </option>
+                      ))}
+                    </select>
+                    {formErrors.membership_plan_id && (
+                      <div style={{ color: '#ef4444', fontSize: 12, marginTop: 4 }}>
+                        {formErrors.membership_plan_id[0]}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Start Date */}
+                  <div>
+                    <label className="form-label">Start Date *</label>
+                    <input
+                      type="date"
+                      className="form-input"
+                      value={assignForm.start_date}
+                      onChange={(e) => setAssignForm({ ...assignForm, start_date: e.target.value })}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="modal-col">
+                  {/* Internal Notes */}
+                  <div>
+                    <label className="form-label">Notes (Optional)</label>
+                    <textarea
+                      className="form-input"
+                      rows="3"
+                      placeholder="Promotion code, special requests, desk receipt notes..."
+                      value={assignForm.notes}
+                      onChange={(e) => setAssignForm({ ...assignForm, notes: e.target.value })}
+                    ></textarea>
+                  </div>
+
+                  {/* Price Breakdown Banner */}
+                  {selectedAssignPlan ? (
+                    <div className="renew-summary-strip" style={{ marginTop: 'auto' }}>
+                      <div>
+                        <div style={{ fontSize: 11.5, color: '#64748b' }}>Package Price</div>
+                        <div style={{ fontSize: 16, fontWeight: 700 }}>
+                          {Number(selectedAssignPlan.price).toLocaleString()} ETB
+                        </div>
+                      </div>
+
+                      <div className="renew-summary-total">
+                        <div className="renew-summary-total-lbl">Net Payable Total</div>
+                        <div className="renew-summary-total-val">
+                          {assignTotalAmount.toLocaleString()} ETB
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="freeze-policy-note" style={{ marginTop: 'auto' }}>
+                      Select a member and package tier on the left to preview the pass fee and net payable amount.
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="modal-footer">
+              <div className="renew-modal-footer">
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() => setIsAssignModalOpen(false)}
+                  style={{ padding: '8px 16px', fontSize: 13 }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-primary btn-sm"
+                  className="renew-btn-primary"
                   disabled={isSubmitting}
                 >
                   {isSubmitting ? 'Assigning...' : 'Confirm & Assign Pass'}
@@ -1472,103 +1540,47 @@ export default function SubscriptionManagement() {
       )}
 
       {/* --- MODAL 2: Renew Subscription --- */}
-      {isRenewModalOpen && selectedSub && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 500 }}>
-            <div className="modal-header">
-              <h3 style={{ fontSize: 18, fontWeight: 700 }}>
-                Renew Membership: {selectedSub.member?.name || 'Member'} ({selectedSub.member?.member_code || 'ID'})
-              </h3>
-              <button
-                type="button"
-                className="modal-close-btn"
-                onClick={() => setIsRenewModalOpen(false)}
-              >
-                ✕
-              </button>
-            </div>
+      <MembershipRenewModal
+        isOpen={Boolean(isRenewModalOpen && selectedSub)}
+        onClose={() => setIsRenewModalOpen(false)}
+        onSubmit={handleRenewSubmit}
+        isSubmitting={isSubmitting}
+        title="Renew Membership Pass"
+        memberName={selectedSub?.member?.name || 'Member'}
+        memberCode={selectedSub?.member?.member_code || `ID: ${selectedSub?.member_id || ''}`}
+        currentPlanName={selectedSub?.plan?.name || ''}
+        currentEndDate={selectedSub?.end_date || ''}
+        isCurrentlyActive={Boolean(selectedSub?.is_active)}
+        plans={plans.filter((p) => p.is_active !== false || String(p.id) === String(renewForm.membership_plan_id))}
+        selectedPlanId={renewForm.membership_plan_id}
+        onPlanChange={(planId) => setRenewForm({ ...renewForm, membership_plan_id: planId })}
+        showDiscountInput
+        discount={renewForm.discount}
+        onDiscountChange={(discount) => setRenewForm({ ...renewForm, discount })}
+        notes={renewForm.notes}
+        onNotesChange={(notes) => setRenewForm({ ...renewForm, notes })}
+        errorMessage={formErrors.membership_plan_id?.[0] || formErrors.discount?.[0] || ''}
+        submitLabel="Confirm Renewal"
+      />
 
-            <form onSubmit={handleRenewSubmit}>
-              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {/* Member Summary */}
-                <div className="subs-modal-summary-box" style={{ padding: 12, borderRadius: 8 }}>
-                  <div className="subs-modal-val" style={{ fontWeight: 700 }}>{selectedSub.member?.name}</div>
-                  <div style={{ color: '#94a3b8', fontSize: 12, marginTop: 2 }}>
-                    Current Expiration: <strong style={{ color: '#ff8a00' }}>{selectedSub.end_date}</strong>
-                  </div>
-                  <div style={{ color: '#10b981', fontSize: 12, marginTop: 4 }}>
-                    {selectedSub.is_active
-                      ? '✓ Active coverage: Renewal will seamlessly append to current end date + 1 day.'
-                      : '⚡ Expired: Renewal will begin coverage starting from today.'}
-                  </div>
-                </div>
-
-                {/* Plan Selection */}
-                <div>
-                  <label className="form-label">Renew Package</label>
-                  <select
-                    className="form-input"
-                    value={renewForm.membership_plan_id}
-                    onChange={(e) => setRenewForm({ ...renewForm, membership_plan_id: e.target.value })}
-                    required
-                  >
-                    {plans.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} — {Number(p.price).toLocaleString()} {p.currency} ({p.duration_label})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-
-                {/* Renewal Notes */}
-                <div>
-                  <label className="form-label">Notes</label>
-                  <textarea
-                    className="form-input"
-                    rows="2"
-                    placeholder="Renewal payment reference or remarks..."
-                    value={renewForm.notes}
-                    onChange={(e) => setRenewForm({ ...renewForm, notes: e.target.value })}
-                  ></textarea>
-                </div>
-              </div>
-
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setIsRenewModalOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary btn-sm"
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? 'Renewing...' : 'Confirm Renewal'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* --- MODAL 3: Compact Modern Freeze Subscription Pass --- */}
+      {/* --- MODAL 3: Wide Non-Scrollable Freeze Subscription Pass --- */}
       {isFreezeModalOpen && selectedSub && (
-        <div className="modal-backdrop">
-          <div className="modal-card freeze-modal-card">
+        <div className="modal-backdrop" onClick={() => setIsFreezeModalOpen(false)}>
+          <div className="modal-card freeze-modal-card" onClick={(e) => e.stopPropagation()}>
             {/* Header */}
-            <div className="modal-header" style={{ marginBottom: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
                 <div className="freeze-header-badge">
-                  <Icons.Snowflake size={16} />
+                  <Icons.Snowflake size={18} />
                 </div>
                 <div>
-                  <h3 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>Freeze Membership Pass</h3>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>
-                    {selectedSub.member?.name || 'Member'} ({selectedSub.member?.member_code || 'ID'}) • Temporary Suspension
+                  <h3 className="renew-header-title">Freeze Membership Pass</h3>
+                  <div className="renew-header-sub">
+                    <strong>{selectedSub.member?.name || 'Member'}</strong>
+                    <span className="renew-code-pill">
+                      {selectedSub.member?.member_code || `ID: ${selectedSub.member_id}`}
+                    </span>
+                    <span>• Temporary Hold</span>
                   </div>
                 </div>
               </div>
@@ -1576,142 +1588,155 @@ export default function SubscriptionManagement() {
                 type="button"
                 className="modal-close-btn"
                 onClick={() => setIsFreezeModalOpen(false)}
+                disabled={isSubmitting}
+                aria-label="Close freeze modal"
                 title="Close"
               >
-                ✕
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
               </button>
             </div>
 
             <form onSubmit={handleFreezeSubmit}>
-              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 9, padding: 0 }}>
-                {/* 1-Line Member & Plan Info Bar */}
-                <div className="freeze-member-bar">
-                  <span>Pass for: <strong>{selectedSub.member?.name || 'Member'}</strong> <span style={{ color: '#E67C00', fontWeight: 700 }}>({selectedSub.member?.member_code || `ID: ${selectedSub.member_id}`})</span></span>
-                  <span style={{ fontWeight: 600 }}>{selectedSub.plan?.name || 'Package'}</span>
-                </div>
+              {/* 1-Line Member & Plan Info Bar */}
+              <div className="freeze-member-bar">
+                <span>
+                  Active Package: <strong>{selectedSub.plan?.name || 'Membership Package'}</strong>
+                </span>
+                <span>
+                  Current Expiry: <strong style={{ color: '#E67C00' }}>{selectedSub.end_date || '—'}</strong>
+                </span>
+              </div>
 
-                {/* Date Selector with Inline Duration Presets */}
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                    <label className="freeze-input-label">Freeze Until (Date) *</label>
-                    <div className="freeze-presets-row">
-                      {[
-                        { label: '7d', days: 7 },
-                        { label: '14d', days: 14 },
-                        { label: '21d', days: 21 },
-                        { label: '30d', days: 30 },
-                      ].map(preset => (
-                        <button
-                          key={preset.days}
-                          type="button"
-                          className={`freeze-preset-btn ${freezeCalculation.days === preset.days ? 'active' : ''}`}
-                          onClick={() => handleApplyFreezePreset(preset.days)}
-                        >
-                          +{preset.label}
-                        </button>
-                      ))}
+              <div className="freeze-layout-grid">
+                {/* Left Column: Freeze Schedule & Extension Preview */}
+                <div className="freeze-col">
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <label className="freeze-input-label" style={{ marginBottom: 0 }}>Freeze Until (Date) *</label>
+                      <div className="freeze-presets-row">
+                        {[
+                          { label: '7d', days: 7 },
+                          { label: '14d', days: 14 },
+                          { label: '21d', days: 21 },
+                          { label: '30d', days: 30 },
+                        ].map((preset) => (
+                          <button
+                            key={preset.days}
+                            type="button"
+                            className={`freeze-preset-btn ${freezeCalculation.days === preset.days ? 'active' : ''}`}
+                            onClick={() => handleApplyFreezePreset(preset.days)}
+                          >
+                            +{preset.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
+
+                    <div className="freeze-date-input-wrap" onClick={handleOpenFreezeDatePicker}>
+                      <span className="freeze-calendar-icon">
+                        <Icons.Calendar size={15} />
+                      </span>
+                      <input
+                        ref={freezeDateInputRef}
+                        type="date"
+                        className="freeze-date-input"
+                        style={{ height: 42 }}
+                        min={freezeMinDate}
+                        value={freezeForm.frozen_until}
+                        onChange={(e) => setFreezeForm({ ...freezeForm, frozen_until: e.target.value })}
+                        required
+                      />
+                    </div>
+
+                    <div className="freeze-date-hint" style={{ marginTop: 6 }}>
+                      <Icons.Calendar size={12} />
+                      <span>Access pauses until <strong>{freezeCalculation.formattedUntil}</strong></span>
+                    </div>
+
+                    {formErrors.frozen_until && (
+                      <div style={{ color: '#ef4444', fontSize: 11.5, marginTop: 4, fontWeight: 600 }}>
+                        {formErrors.frozen_until[0]}
+                      </div>
+                    )}
                   </div>
 
-                  <div className="freeze-date-input-wrap" onClick={handleOpenFreezeDatePicker}>
-                    <span className="freeze-calendar-icon">
-                      <Icons.Calendar size={15} />
-                    </span>
-                    <input
-                      ref={freezeDateInputRef}
-                      type="date"
-                      className="freeze-date-input"
-                      min={freezeMinDate}
-                      value={freezeForm.frozen_until}
-                      onChange={(e) => setFreezeForm({ ...freezeForm, frozen_until: e.target.value })}
+                  {/* Extension Visualizer */}
+                  <div className="renew-timeline-box" style={{ marginTop: 'auto' }}>
+                    <div className="renew-timeline-col">
+                      <span className="renew-timeline-lbl">Current Expiry</span>
+                      <span className="renew-timeline-date">{selectedSub.end_date || '—'}</span>
+                    </div>
+                    <span className="freeze-ext-pill">+{freezeCalculation.days}d Extended</span>
+                    <div className="renew-timeline-col end">
+                      <span className="renew-timeline-lbl">New Expiry</span>
+                      <span className="renew-timeline-date" style={{ color: '#10b981' }}>
+                        {freezeCalculation.newEnd}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: Freeze Reason & Policy */}
+                <div className="freeze-col">
+                  <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <label className="freeze-input-label" style={{ marginBottom: 0 }}>Freeze Reason *</label>
+                      <div className="freeze-reasons-wrap">
+                        {['Medical', 'Travel', 'Study', 'Personal'].map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            className="freeze-reason-chip"
+                            onClick={() => handleApplyReasonChip(chip)}
+                          >
+                            {chip}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <textarea
+                      className="freeze-textarea"
+                      rows="4"
+                      placeholder="Work travel abroad, medical recovery, personal request..."
+                      value={freezeForm.reason}
+                      onChange={(e) => setFreezeForm({ ...freezeForm, reason: e.target.value })}
                       required
-                    />
+                    ></textarea>
+
+                    {formErrors.reason && (
+                      <div style={{ color: '#ef4444', fontSize: 11.5, marginTop: 4, fontWeight: 600 }}>
+                        {formErrors.reason[0]}
+                      </div>
+                    )}
                   </div>
 
-                  <div className="freeze-date-hint">
-                    <span>🗓️ Access pauses until <strong>{freezeCalculation.formattedUntil}</strong></span>
+                  <div className="freeze-policy-note">
+                    Turnstile entry is temporarily paused while frozen, and the unused pass validity automatically extends by <strong>{freezeCalculation.days} days</strong>.
                   </div>
-
-                  {formErrors.frozen_until && (
-                    <div style={{ color: '#ef4444', fontSize: 11, marginTop: 2, fontWeight: 600 }}>
-                      {formErrors.frozen_until[0]}
-                    </div>
-                  )}
-                </div>
-
-                {/* 1-Line Extension Visualizer */}
-                <div className="freeze-extension-visualizer">
-                  <span>Expiry: <strong>{selectedSub.end_date || '—'}</strong></span>
-                  <span className="freeze-ext-pill">+{freezeCalculation.days}d Extends</span>
-                  <span>New: <strong style={{ color: '#16a34a' }}>{freezeCalculation.newEnd}</strong></span>
-                </div>
-
-                {/* Reason with Inline Chips */}
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                    <label className="freeze-input-label">Reason *</label>
-                    <div className="freeze-reasons-wrap">
-                      {['Medical', 'Travel', 'Study', 'Personal'].map(chip => (
-                        <button
-                          key={chip}
-                          type="button"
-                          className="freeze-reason-chip"
-                          onClick={() => handleApplyReasonChip(chip)}
-                        >
-                          {chip}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <textarea
-                    className="freeze-textarea"
-                    rows="2"
-                    placeholder="Work travel abroad, medical recovery, personal request..."
-                    value={freezeForm.reason}
-                    onChange={(e) => setFreezeForm({ ...freezeForm, reason: e.target.value })}
-                    required
-                  ></textarea>
-
-                  {formErrors.reason && (
-                    <div style={{ color: '#ef4444', fontSize: 11, marginTop: 2, fontWeight: 600 }}>
-                      {formErrors.reason[0]}
-                    </div>
-                  )}
                 </div>
               </div>
 
-              {/* Compact Footer */}
-              <div className="modal-footer" style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(226, 232, 240, 0.8)', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              {/* Footer */}
+              <div className="renew-modal-footer">
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() => setIsFreezeModalOpen(false)}
                   disabled={isSubmitting}
-                  style={{ borderRadius: 6, padding: '6px 14px', fontSize: 12, fontWeight: 600 }}
+                  style={{ padding: '8px 16px', fontSize: 13 }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-sm"
-                  style={{
-                    background: '#E67C00',
-                    color: '#ffffff',
-                    border: 'none',
-                    fontWeight: 700,
-                    borderRadius: 6,
-                    padding: '6px 16px',
-                    fontSize: 12,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    cursor: 'pointer',
-                    boxShadow: '0 2px 8px rgba(230, 124, 0, 0.3)',
-                  }}
+                  className="renew-btn-primary"
                   disabled={isSubmitting}
                 >
-                  <Icons.Pause size={12} />
+                  <Icons.Pause size={13} />
                   <span>{isSubmitting ? 'Freezing...' : `Freeze Pass (+${freezeCalculation.days}d)`}</span>
                 </button>
               </div>
@@ -1722,58 +1747,144 @@ export default function SubscriptionManagement() {
 
       {/* --- MODAL 4: Cancel Subscription --- */}
       {isCancelModalOpen && selectedSub && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 460 }}>
-            <div className="modal-header">
-              <h3 style={{ color: '#f87171', fontSize: 18, fontWeight: 600 }}>Cancel Membership Pass</h3>
+        <div className="modal-backdrop" onClick={() => setIsCancelModalOpen(false)}>
+          <div className="modal-card modal-wide-md" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div
+                  className="renew-header-icon"
+                  style={{
+                    background: 'rgba(239, 68, 68, 0.14)',
+                    borderColor: 'rgba(239, 68, 68, 0.3)',
+                    color: '#ef4444',
+                  }}
+                >
+                  <Icons.AlertTriangle size={18} />
+                </div>
+                <div>
+                  <h3 className="renew-header-title" style={{ color: '#ef4444' }}>Cancel Membership Pass</h3>
+                  <div className="renew-header-sub">
+                    <strong>{selectedSub.member?.name || 'Member'}</strong>
+                    <span className="renew-code-pill">
+                      {selectedSub.member?.member_code || selectedSub.subscription_number}
+                    </span>
+                    <span>• Revokes Pass Access Only</span>
+                  </div>
+                </div>
+              </div>
               <button
                 type="button"
                 className="modal-close-btn"
                 onClick={() => setIsCancelModalOpen(false)}
+                disabled={isSubmitting}
+                aria-label="Close cancel modal"
               >
-                ✕
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
               </button>
             </div>
 
             <form onSubmit={handleCancelSubmit}>
-              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <div
-                  style={{
-                    background: 'rgba(239, 68, 68, 0.1)',
-                    border: '1px solid rgba(239, 68, 68, 0.3)',
-                    borderRadius: 8,
-                    padding: 12,
-                    fontSize: 13,
-                    color: '#f87171',
-                  }}
-                >
-                  ⚠️ Warning: This will immediately revoke membership privileges for{' '}
-                  <strong>{selectedSub.member?.name}</strong>. This action is permanently audited.
+              <div className="modal-grid-2">
+                <div className="modal-col">
+                  <div
+                    style={{
+                      background: 'rgba(239, 68, 68, 0.08)',
+                      border: '1px solid rgba(239, 68, 68, 0.28)',
+                      borderRadius: 10,
+                      padding: '12px 14px',
+                      fontSize: 12.5,
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, color: '#ef4444', marginBottom: 4 }}>
+                      Immediate Pass Termination (Audited)
+                    </div>
+                    This ends active pass <strong>{selectedSub.subscription_number}</strong> ({selectedSub.plan?.name || 'Membership'}) and blocks turnstile check-in. The member&apos;s profile and history stay intact for future renewal.
+                  </div>
+
+                  <div>
+                    <label className="form-label" style={{ fontSize: 12, fontWeight: 700, marginBottom: 6, display: 'block' }}>
+                      Quick Cancellation Reasons
+                    </label>
+                    <div className="modal-chip-row">
+                      {['Relocation', 'Refund requested', 'Schedule change', 'Duplicate pass', 'Policy violation'].map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          className={`modal-chip danger ${cancelForm.cancellation_reason === chip ? 'active' : ''}`}
+                          onClick={() => setCancelForm({ ...cancelForm, cancellation_reason: chip })}
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="form-label">Audit Cancellation Reason *</label>
+                <div className="modal-col">
+                  <label className="form-label" style={{ fontSize: 12, fontWeight: 700, marginBottom: 0 }}>
+                    Audit Cancellation Reason *
+                  </label>
                   <textarea
                     className="form-input"
-                    rows="3"
-                    placeholder="Relocation, refund requested, policy violation..."
+                    rows="4"
+                    style={{ minHeight: 112, resize: 'none' }}
+                    placeholder="Relocation, refund requested, policy violation (min 5 characters)..."
                     value={cancelForm.cancellation_reason}
                     onChange={(e) => setCancelForm({ ...cancelForm, cancellation_reason: e.target.value })}
                     required
                   ></textarea>
                   {formErrors.cancellation_reason && (
-                    <div style={{ color: '#f87171', fontSize: 12, marginTop: 4 }}>
+                    <div style={{ color: '#ef4444', fontSize: 12 }}>
                       {formErrors.cancellation_reason[0]}
                     </div>
                   )}
+
+                  {(() => {
+                    const otherMemberPasses = subscriptions.filter(
+                      (s) => s.id !== selectedSub.id && s.member_id === selectedSub.member_id && (s.status === 'active' || s.status === 'frozen')
+                    );
+                    if (otherMemberPasses.length === 0) return null;
+                    return (
+                      <label
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: 9,
+                          padding: '10px 12px',
+                          borderRadius: 9,
+                          background: 'rgba(239, 68, 68, 0.08)',
+                          border: '1px solid rgba(239, 68, 68, 0.25)',
+                          fontSize: 12,
+                          lineHeight: 1.4,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(cancelForm.cancel_all_member_passes)}
+                          onChange={(e) => setCancelForm({ ...cancelForm, cancel_all_member_passes: e.target.checked })}
+                          style={{ marginTop: 2 }}
+                        />
+                        <span>
+                          Also cancel <strong>{otherMemberPasses.length}</strong> other active pass
+                          {otherMemberPasses.length > 1 ? 'es' : ''} for this member ({otherMemberPasses.map((p) => p.subscription_number).join(', ')}) so their account immediately becomes inactive.
+                        </span>
+                      </label>
+                    );
+                  })()}
                 </div>
               </div>
 
-              <div className="modal-footer">
+              <div className="renew-modal-footer">
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() => setIsCancelModalOpen(false)}
+                  style={{ padding: '8px 16px', fontSize: 13 }}
                 >
                   Back
                 </button>
@@ -1781,6 +1892,7 @@ export default function SubscriptionManagement() {
                   type="submit"
                   className="btn btn-danger btn-sm"
                   disabled={isSubmitting}
+                  style={{ padding: '9px 18px', fontSize: 13, fontWeight: 700, borderRadius: 9 }}
                 >
                   {isSubmitting ? 'Terminating...' : 'Terminate Pass'}
                 </button>
@@ -1792,168 +1904,188 @@ export default function SubscriptionManagement() {
 
       {/* --- MODAL 5: Create / Edit Package Plan --- */}
       {isPlanModalOpen && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 540 }}>
-            <div className="modal-header">
-              <h3 style={{ fontSize: 18, fontWeight: 700 }}>
-                {selectedPlanForEdit ? `Edit Package: ${selectedPlanForEdit.name}` : 'Create Membership Package'}
-              </h3>
+        <div className="modal-backdrop" onClick={() => setIsPlanModalOpen(false)}>
+          <div className="modal-card modal-wide-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div className="renew-header-icon">
+                  <Icons.Edit size={18} />
+                </div>
+                <div>
+                  <h3 className="renew-header-title">
+                    {selectedPlanForEdit ? `Edit Package: ${selectedPlanForEdit.name}` : 'Create Membership Package'}
+                  </h3>
+                  <div className="renew-header-sub">
+                    Configure pricing, duration cycle, facility access hours, and member perks
+                  </div>
+                </div>
+              </div>
               <button
                 type="button"
                 className="modal-close-btn"
                 onClick={() => setIsPlanModalOpen(false)}
+                disabled={isSubmitting}
+                aria-label="Close package modal"
               >
-                ✕
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
               </button>
             </div>
 
             <form onSubmit={handlePlanSubmit}>
-              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                {/* Name */}
-                <div>
-                  <label className="form-label">Package Name *</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="e.g. Monthly Standard, VIP Black Annual"
-                    value={planForm.name}
-                    onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
-                    required
-                  />
-                  {formErrors.name && (
-                    <div style={{ color: '#f87171', fontSize: 12, marginTop: 4 }}>
-                      {formErrors.name[0]}
+              <div className="modal-grid-2">
+                <div className="modal-col">
+                  {/* Name */}
+                  <div>
+                    <label className="form-label">Package Name *</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="e.g. Monthly Standard, VIP Black Annual"
+                      value={planForm.name}
+                      onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
+                      required
+                    />
+                    {formErrors.name && (
+                      <div style={{ color: '#ef4444', fontSize: 12, marginTop: 4 }}>
+                        {formErrors.name[0]}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Price & Duration */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 0.8fr', gap: 10 }}>
+                    <div>
+                      <label className="form-label">Price (ETB) *</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        className="form-input"
+                        placeholder="2500"
+                        value={planForm.price}
+                        onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })}
+                        required
+                      />
                     </div>
-                  )}
-                </div>
 
-                {/* Price & Duration */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-                  <div>
-                    <label className="form-label">Price (ETB) *</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      className="form-input"
-                      placeholder="2500"
-                      value={planForm.price}
-                      onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })}
-                      required
-                    />
-                  </div>
+                    <div>
+                      <label className="form-label">Duration Type *</label>
+                      <select
+                        className="form-input"
+                        value={planForm.duration_type}
+                        onChange={(e) => setPlanForm({ ...planForm, duration_type: e.target.value })}
+                        required
+                      >
+                        <option value="day">Days</option>
+                        <option value="week">Weeks</option>
+                        <option value="month">Months</option>
+                        <option value="year">Years</option>
+                      </select>
+                    </div>
 
-                  <div>
-                    <label className="form-label">Duration Type *</label>
-                    <select
-                      className="form-input"
-                      value={planForm.duration_type}
-                      onChange={(e) => setPlanForm({ ...planForm, duration_type: e.target.value })}
-                      required
-                    >
-                      <option value="day">Days</option>
-                      <option value="week">Weeks</option>
-                      <option value="month">Months</option>
-                      <option value="year">Years</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="form-label">Value *</label>
-                    <input
-                      type="number"
-                      min="1"
-                      className="form-input"
-                      value={planForm.duration_value}
-                      onChange={(e) => setPlanForm({ ...planForm, duration_value: e.target.value })}
-                      required
-                    />
-                  </div>
-                </div>
-
-                {/* Access Hours */}
-                <div>
-                  <label className="form-label">Access Hours</label>
-                  <select
-                    className="form-input"
-                    value={planForm.access_hours_type}
-                    onChange={(e) => setPlanForm({ ...planForm, access_hours_type: e.target.value })}
-                  >
-                    <option value="all_day">All Day (Full Facility Hours)</option>
-                    <option value="off_peak">Off-Peak Hours (9:00 AM - 4:00 PM)</option>
-                    <option value="morning">Morning Only (6:00 AM - 12:00 PM)</option>
-                    <option value="evening">Evening Only (4:00 PM - 10:00 PM)</option>
-                  </select>
-                </div>
-
-                {/* Description */}
-                <div>
-                  <label className="form-label">Description</label>
-                  <textarea
-                    className="form-input"
-                    rows="2"
-                    placeholder="Package details and equipment access..."
-                    value={planForm.description}
-                    onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })}
-                  ></textarea>
-                </div>
-
-                {/* Perks Checkboxes */}
-                <div className="subs-checkbox-box" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, borderRadius: 8 }}>
-                  <label className="subs-checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13 }}>
-                    <input
-                      type="checkbox"
-                      checked={planForm.has_trainer_access}
-                      onChange={(e) => setPlanForm({ ...planForm, has_trainer_access: e.target.checked })}
-                    />
-                    Includes Trainer Consultation & Coaching
-                  </label>
-
-                  <label className="subs-checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13 }}>
-                    <input
-                      type="checkbox"
-                      checked={planForm.has_class_access}
-                      onChange={(e) => setPlanForm({ ...planForm, has_class_access: e.target.checked })}
-                    />
-                    Includes Group Workout Classes
-                  </label>
-
-                  {planForm.has_class_access && (
-                    <div style={{ paddingLeft: 24 }}>
-                      <label className="form-label">Max Class Bookings (Leave blank for unlimited)</label>
+                    <div>
+                      <label className="form-label">Value *</label>
                       <input
                         type="number"
                         min="1"
                         className="form-input"
-                        placeholder="e.g. 12"
-                        value={planForm.max_class_bookings}
-                        onChange={(e) => setPlanForm({ ...planForm, max_class_bookings: e.target.value })}
+                        value={planForm.duration_value}
+                        onChange={(e) => setPlanForm({ ...planForm, duration_value: e.target.value })}
+                        required
                       />
                     </div>
-                  )}
+                  </div>
 
-                  <label className="subs-checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13 }}>
-                    <input
-                      type="checkbox"
-                      checked={planForm.is_active}
-                      onChange={(e) => setPlanForm({ ...planForm, is_active: e.target.checked })}
-                    />
-                    Package Is Active & Available For Enrollment
-                  </label>
+                  {/* Access Hours */}
+                  <div>
+                    <label className="form-label">Access Hours</label>
+                    <select
+                      className="form-input"
+                      value={planForm.access_hours_type}
+                      onChange={(e) => setPlanForm({ ...planForm, access_hours_type: e.target.value })}
+                    >
+                      <option value="all_day">All Day (Full Facility Hours)</option>
+                      <option value="off_peak">Off-Peak Hours (9:00 AM - 4:00 PM)</option>
+                      <option value="morning">Morning Only (6:00 AM - 12:00 PM)</option>
+                      <option value="evening">Evening Only (4:00 PM - 10:00 PM)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="modal-col">
+                  {/* Description */}
+                  <div>
+                    <label className="form-label">Description</label>
+                    <textarea
+                      className="form-input"
+                      rows="2"
+                      placeholder="Package details and equipment access..."
+                      value={planForm.description}
+                      onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })}
+                    ></textarea>
+                  </div>
+
+                  {/* Perks Checkboxes */}
+                  <div className="subs-checkbox-box" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, borderRadius: 10 }}>
+                    <label className="subs-checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13 }}>
+                      <input
+                        type="checkbox"
+                        checked={planForm.has_trainer_access}
+                        onChange={(e) => setPlanForm({ ...planForm, has_trainer_access: e.target.checked })}
+                      />
+                      Includes Trainer Consultation & Coaching
+                    </label>
+
+                    <label className="subs-checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13 }}>
+                      <input
+                        type="checkbox"
+                        checked={planForm.has_class_access}
+                        onChange={(e) => setPlanForm({ ...planForm, has_class_access: e.target.checked })}
+                      />
+                      Includes Group Workout Classes
+                    </label>
+
+                    {planForm.has_class_access && (
+                      <div style={{ paddingLeft: 24 }}>
+                        <label className="form-label">Max Class Bookings (Blank = Unlimited)</label>
+                        <input
+                          type="number"
+                          min="1"
+                          className="form-input"
+                          placeholder="e.g. 12"
+                          value={planForm.max_class_bookings}
+                          onChange={(e) => setPlanForm({ ...planForm, max_class_bookings: e.target.value })}
+                        />
+                      </div>
+                    )}
+
+                    <label className="subs-checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13 }}>
+                      <input
+                        type="checkbox"
+                        checked={planForm.is_active}
+                        onChange={(e) => setPlanForm({ ...planForm, is_active: e.target.checked })}
+                      />
+                      Package Is Active & Available For Enrollment
+                    </label>
+                  </div>
                 </div>
               </div>
 
-              <div className="modal-footer">
+              <div className="renew-modal-footer">
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() => setIsPlanModalOpen(false)}
+                  style={{ padding: '8px 16px', fontSize: 13 }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-primary btn-sm"
+                  className="renew-btn-primary"
                   disabled={isSubmitting}
                 >
                   {isSubmitting ? 'Saving...' : 'Save Package'}

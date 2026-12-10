@@ -75,6 +75,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::apiResource('members', MemberController::class);
     Route::post('/members/{member}/regenerate-qr', [MemberController::class, 'regenerateQr']);
     Route::post('/members/{member}/send-card-email', [MemberController::class, 'sendCardEmail']);
+    Route::post('/members/{member}/send-absence-reminder', [MemberController::class, 'sendAbsenceReminder']);
 
     // Module C: Membership Plans & Subscriptions
     Route::apiResource('membership-plans', MembershipPlanController::class);

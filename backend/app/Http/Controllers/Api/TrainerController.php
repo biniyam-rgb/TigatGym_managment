@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Rules\ValidHumanName;
 use App\Rules\ValidMoneyAmount;
 use App\Rules\ValidPhone;
+use App\Services\AppCache;
 use App\Services\AuditLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -69,16 +70,16 @@ class TrainerController extends Controller
     }
 
     /**
-     * List all trainers with profiles, pricing, shifts & active client counts.
+     * Build trainer roster payload with a single grouped active-client count query.
      */
-    public function index(Request $request): JsonResponse
+    public static function buildTrainerListData(?string $status = null, ?string $search = null): \Illuminate\Support\Collection
     {
         $query = User::withTrashed()->role('trainer')->with(['trainerProfile' => function ($q) {
             $q->withTrashed();
         }]);
 
-        if ($request->filled('status') && $request->status !== 'all') {
-            if ($request->status === 'active') {
+        if ($status !== null && $status !== '' && $status !== 'all') {
+            if ($status === 'active') {
                 $query->where('status', 'active')->whereNull('deleted_at');
             } else {
                 $query->where(function ($sq) {
@@ -87,29 +88,36 @@ class TrainerController extends Controller
             }
         }
 
-        if ($request->filled('search')) {
-            $search = trim($request->search);
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('phone', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%")
-                  ->orWhereHas('trainerProfile', function ($tpq) use ($search) {
-                      $tpq->where('specialization', 'like', "%{$search}%")
-                          ->orWhere('shift', 'like', "%{$search}%")
-                          ->orWhere('trainer_code', 'like', "%{$search}%");
+        if ($search !== null && trim($search) !== '') {
+            $term = trim($search);
+            $query->where(function ($q) use ($term) {
+                $q->where('name', 'like', "%{$term}%")
+                  ->orWhere('phone', 'like', "%{$term}%")
+                  ->orWhere('email', 'like', "%{$term}%")
+                  ->orWhereHas('trainerProfile', function ($tpq) use ($term) {
+                      $tpq->where('specialization', 'like', "%{$term}%")
+                          ->orWhere('shift', 'like', "%{$term}%")
+                          ->orWhere('trainer_code', 'like', "%{$term}%");
                   });
             });
         }
 
-        $trainers = $query->orderBy('name')->get()->map(function ($t) {
-            $activeClientsCount = TrainerAssignment::where('trainer_id', $t->id)
+        $trainerUsers = $query->orderBy('name')->get();
+        $trainerIds = $trainerUsers->pluck('id')->all();
+
+        $activeClientCounts = empty($trainerIds)
+            ? collect()
+            : TrainerAssignment::whereIn('trainer_id', $trainerIds)
                 ->where('status', 'active')
                 ->where(function ($q) {
                     $q->whereNull('end_date')
                       ->orWhere('end_date', '>=', now()->toDateString());
                 })
-                ->count();
+                ->selectRaw('trainer_id, COUNT(*) as cnt')
+                ->groupBy('trainer_id')
+                ->pluck('cnt', 'trainer_id');
 
+        return $trainerUsers->map(function ($t) use ($activeClientCounts) {
             $monthlyFee = $t->trainerProfile?->monthly_fee !== null && (float) $t->trainerProfile->monthly_fee > 0
                 ? (float) $t->trainerProfile->monthly_fee
                 : (float) ($t->trainerProfile?->hourly_rate ?? 0);
@@ -137,9 +145,20 @@ class TrainerController extends Controller
                     'is_available' => (bool) $t->trainerProfile->is_available,
                     'joined_at' => $t->trainerProfile->joined_at?->toDateString(),
                 ] : null,
-                'active_clients_count' => $activeClientsCount,
+                'active_clients_count' => (int) ($activeClientCounts->get($t->id) ?? 0),
             ];
         });
+    }
+
+    /**
+     * List all trainers with profiles, pricing, shifts & active client counts.
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $trainers = self::buildTrainerListData(
+            $request->input('status'),
+            $request->input('search')
+        );
 
         return response()->json([
             'status' => 'success',
@@ -230,6 +249,9 @@ class TrainerController extends Controller
 
             return $user;
         });
+
+        AppCache::bumpDashboard();
+        AppCache::bumpLanding();
 
         return response()->json([
             'status' => 'success',
@@ -384,6 +406,9 @@ class TrainerController extends Controller
             );
         });
 
+        AppCache::bumpDashboard();
+        AppCache::bumpLanding();
+
         return response()->json([
             'status' => 'success',
             'message' => "Coach {$trainer->name} updated successfully.",
@@ -419,6 +444,9 @@ class TrainerController extends Controller
                 notes: "Turned off (deactivated) coach {$trainer->name}"
             );
         });
+
+        AppCache::bumpDashboard();
+        AppCache::bumpLanding();
 
         return response()->json([
             'status' => 'success',
@@ -459,6 +487,9 @@ class TrainerController extends Controller
             auditable: $trainer,
             notes: "Toggled coach {$trainer->name} status to {$newStatus}"
         );
+
+        AppCache::bumpDashboard();
+        AppCache::bumpLanding();
 
         return response()->json([
             'status' => 'success',
@@ -756,6 +787,8 @@ class TrainerController extends Controller
                 'payment' => $payment,
             ];
         });
+
+        AppCache::bumpDashboard();
 
         return response()->json([
             'status' => 'success',

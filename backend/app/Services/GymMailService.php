@@ -2,10 +2,14 @@
 
 namespace App\Services;
 
+use App\Mail\MemberAbsenceReminderMail;
 use App\Mail\MemberCardMail;
 use App\Mail\PaymentReceiptMail;
+use App\Models\AttendanceRecord;
+use App\Models\AuditLog;
 use App\Models\MemberProfile;
 use App\Models\Payment;
+use App\Models\Subscription;
 use App\Models\User;
 use Carbon\Carbon;
 use chillerlan\QRCode\QRCode;
@@ -269,5 +273,161 @@ class GymMailService
             Log::warning("Could not dispatch payment receipt email to {$user->email}: {$e->getMessage()}");
             return false;
         }
+    }
+
+    /**
+     * Send an encouraging check-in reminder email to a member who has been absent for many days.
+     */
+    public static function sendAbsenceReminderEmail(
+        User $user,
+        MemberProfile $profile,
+        ?int $daysAbsent = null,
+        ?string $planName = null,
+        ?string $validUntilFormatted = null,
+        bool $logAudit = true
+    ): bool {
+        if (empty($user->email) || str_ends_with($user->email, '@members.tigatgym.com')) {
+            return false;
+        }
+
+        try {
+            $gymContact = self::resolveGymContact();
+
+            Mail::to($user->email)->send(
+                new MemberAbsenceReminderMail(
+                    user: $user,
+                    profile: $profile,
+                    daysAbsent: $daysAbsent,
+                    planName: $planName,
+                    validUntilFormatted: $validUntilFormatted,
+                    gymContact: $gymContact,
+                )
+            );
+
+            if ($logAudit) {
+                AuditLogger::log(
+                    action: 'member.absence_reminder_sent',
+                    auditable: $profile,
+                    newValues: [
+                        'member_code' => $profile->member_code,
+                        'email' => $user->email,
+                        'days_absent' => $daysAbsent,
+                    ],
+                    notes: $daysAbsent !== null
+                        ? "Sent absence check-in reminder email to {$user->name} ({$profile->member_code}) after {$daysAbsent} days absent"
+                        : "Sent absence check-in reminder email to {$user->name} ({$profile->member_code})"
+                );
+            }
+
+            Log::info("Sent absence reminder email to {$user->email} ({$profile->member_code})");
+            return true;
+        } catch (Throwable $e) {
+            Log::warning("Could not dispatch absence reminder email to {$user->email}: {$e->getMessage()}");
+            return false;
+        }
+    }
+
+    /**
+     * Automatically find active members absent >= $minDaysAbsent days and send check-in reminder emails (with cooldown).
+     */
+    public static function dispatchAbsentMemberReminders(int $minDaysAbsent = 7, int $cooldownDays = 7): int
+    {
+        $today = Carbon::today();
+        $cutoffDate = $today->copy()->subDays($minDaysAbsent)->endOfDay();
+
+        $activeSubMemberIds = Subscription::query()
+            ->where('status', 'active')
+            ->where('end_date', '>=', $today->toDateString())
+            ->pluck('member_id')
+            ->unique()
+            ->values();
+
+        if ($activeSubMemberIds->isEmpty()) {
+            return 0;
+        }
+
+        $members = User::query()
+            ->whereIn('id', $activeSubMemberIds)
+            ->where('status', 'active')
+            ->whereNotNull('email')
+            ->where('email', '!=', '')
+            ->where('email', 'not like', '%@members.tigatgym.com')
+            ->with([
+                'memberProfile',
+                'subscriptions' => function ($q) use ($today) {
+                    $q->where('status', 'active')
+                        ->where('end_date', '>=', $today->toDateString())
+                        ->with('plan:id,name')
+                        ->orderByDesc('end_date');
+                },
+            ])
+            ->get();
+
+        if ($members->isEmpty()) {
+            return 0;
+        }
+
+        $lastVisits = AttendanceRecord::query()
+            ->where('status', 'admitted')
+            ->whereIn('member_id', $members->pluck('id'))
+            ->selectRaw('member_id, MAX(check_in_time) as last_visit_at')
+            ->groupBy('member_id')
+            ->pluck('last_visit_at', 'member_id');
+
+        $profileIds = $members->pluck('memberProfile.id')->filter()->values();
+        $recentlyRemindedProfileIds = $profileIds->isEmpty()
+            ? collect()
+            : AuditLog::query()
+                ->where('action', 'member.absence_reminder_sent')
+                ->where('auditable_type', MemberProfile::class)
+                ->whereIn('auditable_id', $profileIds)
+                ->where('created_at', '>=', Carbon::now()->subDays($cooldownDays))
+                ->pluck('auditable_id')
+                ->flip();
+
+        $sentCount = 0;
+
+        foreach ($members as $member) {
+            $profile = $member->memberProfile;
+            if (! $profile || $recentlyRemindedProfileIds->has($profile->id)) {
+                continue;
+            }
+
+            $lastVisitRaw = $lastVisits->get($member->id);
+            $daysAbsent = null;
+            $shouldRemind = false;
+
+            if ($lastVisitRaw) {
+                $lastVisit = Carbon::parse($lastVisitRaw);
+                if ($lastVisit->lte($cutoffDate)) {
+                    $daysAbsent = max($minDaysAbsent, (int) $lastVisit->copy()->startOfDay()->diffInDays($today));
+                    $shouldRemind = true;
+                }
+            } else {
+                $joinedAt = $profile->joined_at
+                    ? Carbon::parse($profile->joined_at)
+                    : Carbon::parse($member->created_at);
+                if ($joinedAt && $joinedAt->lte($cutoffDate)) {
+                    $daysAbsent = null;
+                    $shouldRemind = true;
+                }
+            }
+
+            if (! $shouldRemind) {
+                continue;
+            }
+
+            $activeSub = $member->subscriptions->first();
+            $planName = $activeSub?->plan?->name;
+            $validUntilFormatted = $activeSub?->end_date
+                ? self::formatDate(Carbon::parse($activeSub->end_date))
+                : null;
+
+            if (self::sendAbsenceReminderEmail($member, $profile, $daysAbsent, $planName, $validUntilFormatted, true)) {
+                $sentCount++;
+            }
+        }
+
+        return $sentCount;
     }
 }

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/useAuth';
 import apiClient from '../services/api';
+import { TablePanelSkeleton, CardGridSkeleton } from './SkeletonUI';
 
 const Icons = {
   CheckCircle: ({ size = 16, color = 'currentColor' }) => (
@@ -1553,9 +1554,8 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
 
           {/* Attendee Executive Table */}
           {isRosterLoading ? (
-            <div style={{ padding: '50px 0', textAlign: 'center', background: '#ffffff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
-              <span className="spinner"></span>
-              <p style={{ marginTop: 10, fontSize: 13, color: '#94a3b8' }}>Loading member reservations...</p>
+            <div style={{ background: 'var(--gym-card-bg, #ffffff)', borderRadius: 12, border: '1px solid var(--gym-card-border, #e2e8f0)' }}>
+              <TablePanelSkeleton rows={5} columns={4} compact />
             </div>
           ) : filteredRosterBookings.length === 0 ? (
             <div style={{ padding: '60px 20px', textAlign: 'center', background: '#ffffff', borderRadius: 12, border: '1px solid #e2e8f0', color: '#94a3b8' }}>
@@ -3023,10 +3023,7 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
           {/* MAIN TIMETABLE DISPLAY (GRID OR TABLE)                                    */}
           {/* ========================================================================= */}
           {isLoading ? (
-            <div className="loading-state" style={{ padding: '70px 0', textAlign: 'center' }}>
-              <span className="spinner"></span>
-              <p style={{ marginTop: 12, color: '#94a3b8' }}>Loading Tigat Gym timetable & classes...</p>
-            </div>
+            <CardGridSkeleton count={6} columnsMin={300} heroHeight={132} />
           ) : filteredClasses.length === 0 ? (
             <div className="empty-state-box" style={{ padding: '70px 20px', textAlign: 'center' }}>
               <div className="empty-state-icon-wrap" style={{ display: 'flex', justifyContent: 'center', marginBottom: 14, color: '#ff7a00' }}>

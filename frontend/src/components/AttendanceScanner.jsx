@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import apiClient from '../services/api';
 import { useAuth } from '../context/useAuth';
+import { useDebounce } from '../hooks/useDebounce';
 import { decodeQRFromImageData } from '../utils/qrCodeDecoder';
 import PermanentMemberCard from './PermanentMemberCard';
+import { SkeletonBox, TablePanelSkeleton, ListStreamSkeleton } from './SkeletonUI';
 
 // Crisp, theme-aware Lucide-style SVG Icons (replacing all emojis)
 const AttendanceIcons = {
@@ -191,6 +193,7 @@ export default function AttendanceScanner({ onNavigateToMemberships }) {
   const [records, setRecords] = useState([]);
   const [isLoadingRecords, setIsLoadingRecords] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearch = useDebounce(searchQuery, 250);
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState({ current_page: 1, last_page: 1, total: 0 });
 
@@ -259,7 +262,7 @@ export default function AttendanceScanner({ onNavigateToMemberships }) {
       .finally(() => setIsLoadingRecords(false));
   }, [page, activeFilter, searchQuery]);
 
-  // Initial & periodic loading
+  // One-time reference loading + 60s summary sync on mount (never re-fired on search/page)
   useEffect(() => {
     let ignore = false;
 
@@ -268,6 +271,32 @@ export default function AttendanceScanner({ onNavigateToMemberships }) {
         if (!ignore && res?.data) setSummary(res.data);
       })
       .catch(err => console.error('Failed to load attendance summary:', err));
+
+    apiClient.getMembers({ compact: 1, per_page: 50 })
+      .then(res => {
+        if (!ignore && res?.data) {
+          setMembersQuickList(res.data);
+        }
+      })
+      .catch(err => console.error('Failed to load members for scanner:', err));
+
+    const interval = setInterval(() => {
+      fetchSummary();
+    }, 60000);
+
+    return () => {
+      ignore = true;
+      clearInterval(interval);
+      if (scanIntervalRef.current) clearInterval(scanIntervalRef.current);
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, [fetchSummary]);
+
+  // Fetch attendance records when pagination, filter, or debounced search changes
+  useEffect(() => {
+    let ignore = false;
 
     const params = {
       page,
@@ -279,8 +308,8 @@ export default function AttendanceScanner({ onNavigateToMemberships }) {
       params.currently_inside = '1';
     }
 
-    if (searchQuery.trim()) {
-      params.search = searchQuery.trim();
+    if (debouncedSearch.trim()) {
+      params.search = debouncedSearch.trim();
     }
 
     apiClient.getAttendance(params)
@@ -298,28 +327,10 @@ export default function AttendanceScanner({ onNavigateToMemberships }) {
         }
       });
 
-    apiClient.getMembers({ per_page: 50 })
-      .then(res => {
-        if (!ignore && res?.data) {
-          setMembersQuickList(res.data);
-        }
-      })
-      .catch(err => console.error('Failed to load members for scanner:', err));
-
-    // Auto-refresh summary every 30 seconds
-    const interval = setInterval(() => {
-      fetchSummary();
-    }, 30000);
-
     return () => {
       ignore = true;
-      clearInterval(interval);
-      if (scanIntervalRef.current) clearInterval(scanIntervalRef.current);
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
-      }
     };
-  }, [page, activeFilter, searchQuery, fetchSummary]);
+  }, [page, activeFilter, debouncedSearch]);
 
   // Start Camera QR Scanner (Supports native BarcodeDetector + Pure JS Canvas fallback for all PC browsers)
   const startCamera = async () => {
@@ -882,14 +893,17 @@ export default function AttendanceScanner({ onNavigateToMemberships }) {
                 }}
               />
               {isLookingUp && (
-                <span className="spinner" style={{
-                  position: 'absolute',
-                  right: 14,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  width: 18,
-                  height: 18,
-                }}></span>
+                <SkeletonBox
+                  width={56}
+                  height={16}
+                  radius={999}
+                  style={{
+                    position: 'absolute',
+                    right: 12,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                  }}
+                />
               )}
             </div>
 
@@ -901,7 +915,7 @@ export default function AttendanceScanner({ onNavigateToMemberships }) {
             >
               {isProcessingScan ? (
                 <>
-                  <span className="spinner" style={{ width: 16, height: 16 }}></span>
+                  <SkeletonBox width={16} height={16} radius={999} />
                   <span>Verifying...</span>
                 </>
               ) : (
@@ -1167,10 +1181,7 @@ export default function AttendanceScanner({ onNavigateToMemberships }) {
 
         {/* Attendance Records Table */}
         {isLoadingRecords ? (
-          <div style={{ textAlign: 'center', padding: 48, color: '#a1a1aa' }}>
-            <span className="spinner" style={{ width: 28, height: 28, display: 'inline-block', marginBottom: 12 }}></span>
-            <p>Loading attendance registers...</p>
-          </div>
+          <TablePanelSkeleton rows={7} columns={6} />
         ) : records.length === 0 ? (
           <div className="att-empty-state">
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
@@ -1406,70 +1417,80 @@ export default function AttendanceScanner({ onNavigateToMemberships }) {
 
       {/* ==================== AUDITED CORRECTION MODAL ==================== */}
       {isCorrectionModalOpen && selectedRecordForCorrection && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 480 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <div>
-                <h3 style={{ margin: 0, color: '#ff8a00', fontSize: 18, fontWeight: 700 }}>
-                  Correct Attendance Entry
-                </h3>
-                <p style={{ margin: '4px 0 0 0', color: '#a1a1aa', fontSize: 12 }}>
-                  Member: {selectedRecordForCorrection.member?.name} ({selectedRecordForCorrection.member?.member_code})
-                </p>
+        <div className="modal-backdrop" onClick={() => setIsCorrectionModalOpen(false)}>
+          <div className="modal-card modal-wide-md" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div className="renew-header-icon">
+                  <AttendanceIcons.Clock size={18} />
+                </div>
+                <div>
+                  <h3 className="renew-header-title">Correct Attendance Entry</h3>
+                  <div className="renew-header-sub">
+                    <strong>{selectedRecordForCorrection.member?.name}</strong>
+                    <span className="renew-code-pill">{selectedRecordForCorrection.member?.member_code}</span>
+                  </div>
+                </div>
               </div>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="modal-close-btn"
                 onClick={() => setIsCorrectionModalOpen(false)}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '6px' }}
                 aria-label="Close"
               >
-                <AttendanceIcons.X size={15} />
+                <AttendanceIcons.X size={16} />
               </button>
             </div>
 
             <form onSubmit={handleCorrectionSubmit}>
-              <div className="form-group" style={{ marginBottom: 14 }}>
-                <label className="form-label" style={{ display: 'block', fontSize: 12, marginBottom: 4, fontWeight: 600 }}>
-                  Check-in Time
-                </label>
-                <input
-                  type="datetime-local"
-                  className="form-control"
-                  value={correctionForm.check_in_time}
-                  onChange={(e) => setCorrectionForm(prev => ({ ...prev, check_in_time: e.target.value }))}
-                  required
-                />
+              <div className="modal-grid-2">
+                <div className="modal-col">
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ display: 'block', fontSize: 12, marginBottom: 4, fontWeight: 700 }}>
+                      Check-in Time *
+                    </label>
+                    <input
+                      type="datetime-local"
+                      className="form-control"
+                      value={correctionForm.check_in_time}
+                      onChange={(e) => setCorrectionForm(prev => ({ ...prev, check_in_time: e.target.value }))}
+                      required
+                    />
+                  </div>
+
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ display: 'block', fontSize: 12, marginBottom: 4, fontWeight: 700 }}>
+                      Check-out Time (Optional)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      className="form-control"
+                      value={correctionForm.check_out_time}
+                      onChange={(e) => setCorrectionForm(prev => ({ ...prev, check_out_time: e.target.value }))}
+                    />
+                  </div>
+                </div>
+
+                <div className="modal-col">
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ display: 'block', fontSize: 12, marginBottom: 4, fontWeight: 700 }}>
+                      Mandatory Correction Reason <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <textarea
+                      className="form-control"
+                      rows={4}
+                      style={{ minHeight: 96, resize: 'none' }}
+                      placeholder="Explain reason for adjusting the check-in/out timestamp..."
+                      value={correctionForm.notes}
+                      onChange={(e) => setCorrectionForm(prev => ({ ...prev, notes: e.target.value }))}
+                      required
+                      minLength={5}
+                    />
+                  </div>
+                </div>
               </div>
 
-              <div className="form-group" style={{ marginBottom: 14 }}>
-                <label className="form-label" style={{ display: 'block', fontSize: 12, marginBottom: 4, fontWeight: 600 }}>
-                  Check-out Time (Optional)
-                </label>
-                <input
-                  type="datetime-local"
-                  className="form-control"
-                  value={correctionForm.check_out_time}
-                  onChange={(e) => setCorrectionForm(prev => ({ ...prev, check_out_time: e.target.value }))}
-                />
-              </div>
-
-              <div className="form-group" style={{ marginBottom: 20 }}>
-                <label className="form-label" style={{ display: 'block', fontSize: 12, marginBottom: 4, fontWeight: 600 }}>
-                  Mandatory Correction Reason <span style={{ color: '#ef4444' }}>*</span>
-                </label>
-                <textarea
-                  className="form-control"
-                  rows={3}
-                  placeholder="Explain reason for adjusting the check-in/out timestamp..."
-                  value={correctionForm.notes}
-                  onChange={(e) => setCorrectionForm(prev => ({ ...prev, notes: e.target.value }))}
-                  required
-                  minLength={5}
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <div className="renew-modal-footer">
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -1479,9 +1500,8 @@ export default function AttendanceScanner({ onNavigateToMemberships }) {
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="renew-btn-primary"
                   disabled={correctionForm.notes.trim().length < 5}
-                  style={{ fontWeight: 700 }}
                 >
                   Save Audited Correction
                 </button>
@@ -1495,13 +1515,9 @@ export default function AttendanceScanner({ onNavigateToMemberships }) {
       {isMemberDetailModalOpen && detailMember && (
         <div className="modal-backdrop" onClick={() => setIsMemberDetailModalOpen(false)}>
           <div
-            className="modal-card"
+            className="modal-card modal-wide-lg"
             onClick={(e) => e.stopPropagation()}
             style={{
-              maxWidth: 680,
-              width: '95%',
-              maxHeight: '90vh',
-              overflowY: 'auto',
               padding: 0,
               borderRadius: 16,
               background: 'var(--gym-card-bg, #141822)',
@@ -1603,10 +1619,7 @@ export default function AttendanceScanner({ onNavigateToMemberships }) {
             {/* Tab Contents */}
             <div style={{ padding: 24 }}>
               {isLoadingDetail ? (
-                <div style={{ textAlign: 'center', padding: 36, color: 'var(--gym-text-muted, #94a3b8)' }}>
-                  <span className="spinner" style={{ width: 26, height: 26, display: 'inline-block', marginBottom: 10 }}></span>
-                  <p>Loading member data & records...</p>
-                </div>
+                <ListStreamSkeleton count={4} hasAvatar={false} />
               ) : (
                 <>
                   {/* TAB 1: PASS & CARD */}

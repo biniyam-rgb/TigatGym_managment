@@ -5,6 +5,7 @@ import AuditLogViewer from './AuditLogViewer';
 import ReceptionDashboard from './ReceptionDashboard';
 import TrainerDashboard from './TrainerDashboard';
 import MemberDashboard from './MemberDashboard';
+import { SkeletonBox, ChartSkeleton, ListStreamSkeleton } from './SkeletonUI';
 import './TrainerManagement.css';
 
 // ─── SVG Icon Library ────────────────────────────────────────────────────────
@@ -288,60 +289,126 @@ function ClassScheduleItem({ cls }) {
   );
 }
 
+const OWNER_DASHBOARD_CACHE_KEY = 'gymcore_owner_dashboard_cache';
+
+function readOwnerDashboardSnapshot() {
+  try {
+    const raw = localStorage.getItem(OWNER_DASHBOARD_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  const peeked = apiClient.peek('/reception/dashboard');
+  if (peeked?.data) return peeked.data;
+  return null;
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function RoleDashboard({ onNavigate }) {
   const { hasRole, primaryRole } = useAuth();
   const [activeTab, setActiveTab] = useState('finance');
+  const [initialSnapshot] = useState(() => readOwnerDashboardSnapshot());
+  const lastFetchAtRef = useRef(0);
 
   const isOwner = hasRole('owner');
   const isAdmin = hasRole('admin');
 
-  // ── Operational Metrics ───────────────────────────────────────────────────
-  const [metrics, setMetrics] = useState({
-    totalMembers: 0,
-    activeSubscriptions: 0,
-    totalTrainers: 0,
-    todayCheckIns: 0,
-    upcomingClasses: 0,
-    monthRevenue: 0,
-    monthExpenses: 0,
-    expiringMemberships: 0,
-    signupsLast30Days: 0,
-    currentlyInside: 0,
-    capacityLimit: 100,
-    isLoading: true,
+  // ── Operational Metrics (instant SWR hydration from cached snapshot) ───────
+  const [metrics, setMetrics] = useState(() => {
+    const s = initialSnapshot?.stats;
+    const o = initialSnapshot?.owner_overview?.stats;
+    if (s) {
+      return {
+        totalMembers: Number(s.active_members ?? 0),
+        activeSubscriptions: Number(o?.active_subscriptions ?? 0),
+        totalTrainers: Number(o?.total_trainers ?? 0),
+        todayCheckIns: Number(s.today_check_ins ?? 0),
+        upcomingClasses: Number(s.upcoming_classes ?? safeArray(initialSnapshot?.today_classes).length),
+        monthRevenue: Number(s.revenue_this_month ?? 0),
+        monthExpenses: Number(o?.month_expenses ?? 0),
+        expiringMemberships: Number(s.expiring_memberships ?? 0),
+        signupsLast30Days: Number(s.signups_last_30_days ?? 0),
+        currentlyInside: Number(s.currently_inside ?? 0),
+        capacityLimit: Number(s.capacity_limit ?? 100),
+        isLoading: false,
+      };
+    }
+    return {
+      totalMembers: 0,
+      activeSubscriptions: 0,
+      totalTrainers: 0,
+      todayCheckIns: 0,
+      upcomingClasses: 0,
+      monthRevenue: 0,
+      monthExpenses: 0,
+      expiringMemberships: 0,
+      signupsLast30Days: 0,
+      currentlyInside: 0,
+      capacityLimit: 100,
+      isLoading: true,
+    };
   });
 
-  // Real trend values from monthly-summary endpoint
-  const [trends, setTrends] = useState({
-    revenue: null,
-    expenses: null,
-    checkIns: null,
-    signups: null,
-    isLoading: true,
+  // Real trend values from consolidated owner_overview / monthly-summary
+  const [trends, setTrends] = useState(() => {
+    const t = initialSnapshot?.owner_overview?.monthly_summary?.trends;
+    if (t) {
+      return {
+        revenue: t.revenue_vs_last_month ?? null,
+        expenses: t.expenses_vs_last_month ?? null,
+        checkIns: t.checkins_vs_yesterday ?? null,
+        signups: t.signups_vs_prior_30d ?? null,
+        isLoading: false,
+      };
+    }
+    return {
+      revenue: null,
+      expenses: null,
+      checkIns: null,
+      signups: null,
+      isLoading: true,
+    };
   });
 
   // Real monthly chart series from API
-  const [monthlyData, setMonthlyData] = useState([]);
-  const [chartLoading, setChartLoading] = useState(true);
+  const [monthlyData, setMonthlyData] = useState(() => safeArray(initialSnapshot?.owner_overview?.monthly_summary?.series));
+  const [chartLoading, setChartLoading] = useState(() => !initialSnapshot?.owner_overview?.monthly_summary?.series);
+  const [chartRange, setChartRange] = useState('8m');
+  const [hoveredMonthKey, setHoveredMonthKey] = useState(null);
 
-  const [trainersList, setTrainersList] = useState([]);
-  const [alerts, setAlerts] = useState([]);
-  const [activityNotifications, setActivityNotifications] = useState([]);
-  const [systemNotifications, setSystemNotifications] = useState([]);
+  const [trainersList, setTrainersList] = useState(() => safeArray(initialSnapshot?.owner_overview?.trainers).slice(0, 3));
+  const [failedCoachAvatars, setFailedCoachAvatars] = useState(() => new Set());
+  const [alerts, setAlerts] = useState(() => safeArray(initialSnapshot?.membership_alerts));
+  const [activityNotifications, setActivityNotifications] = useState(() => safeArray(initialSnapshot?.activity_notifications));
+  const [systemNotifications, setSystemNotifications] = useState(() => safeArray(initialSnapshot?.notifications));
 
   // Today's activities for the feed
-  const [todayActivities, setTodayActivities] = useState([]);
+  const [todayActivities, setTodayActivities] = useState(() => safeArray(initialSnapshot?.today_activities));
   // Today's classes for schedule widget
-  const [todayClasses, setTodayClasses] = useState([]);
+  const [todayClasses, setTodayClasses] = useState(() => safeArray(initialSnapshot?.today_classes));
   // Member retention watchlist (attendance drops + expiring memberships)
-  const [retention, setRetention] = useState({
-    expiring_count: 0,
-    attendance_drop_count: 0,
-    at_risk_total: 0,
-    expiring_members: [],
-    attendance_drops: [],
+  const [retention, setRetention] = useState(() => {
+    const r = initialSnapshot?.retention;
+    if (r) {
+      return {
+        expiring_count: Number(r.expiring_count ?? 0),
+        attendance_drop_count: Number(r.attendance_drop_count ?? 0),
+        at_risk_total: Number(r.at_risk_total ?? 0),
+        expiring_members: safeArray(r.expiring_members),
+        attendance_drops: safeArray(r.attendance_drops),
+      };
+    }
+    return {
+      expiring_count: 0,
+      attendance_drop_count: 0,
+      at_risk_total: 0,
+      expiring_members: [],
+      attendance_drops: [],
+    };
   });
   const [retentionTab, setRetentionTab] = useState('drops');
 
@@ -386,6 +453,9 @@ export default function RoleDashboard({ onNavigate }) {
       desc: `Reason: "${sub.reason || 'Administrative policy hold'}"`,
       meta: `Suspended by ${sub.suspended_by || 'Management'} • ${sub.suspended_at || 'Recently'}`,
       view: 'members',
+      navParams: sub.member_code
+        ? { search: sub.member_code, memberId: sub.member_id, action: 'followup' }
+        : (sub.member_name ? { search: sub.member_name, memberId: sub.member_id, action: 'followup' } : null),
       actionText: 'Review Member',
     })),
     ...systemList
@@ -410,6 +480,11 @@ export default function RoleDashboard({ onNavigate }) {
       desc: `${exp.plan_name || 'Membership'} has expired. Access denied at turnstile.`,
       meta: `Expired: ${exp.expiration_date || 'Recently'}`,
       view: 'memberships',
+      navParams: {
+        search: exp.member_code || exp.member_name || '',
+        subscriptionId: exp.id,
+        openRenew: true,
+      },
       actionText: 'Renew Subscription',
     })),
     ...systemList
@@ -459,15 +534,7 @@ export default function RoleDashboard({ onNavigate }) {
     };
   }, []);
 
-  // ── Default Trainers Backfill ─────────────────────────────────────────────
-  const defaultTrainers = [
-    { id: 1, name: 'Zelalem Bekele', specialization: 'Strength & Conditioning', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80', initials: 'ZB', status: 'Active', rating: '4.9' },
-    { id: 2, name: 'Biniyam Amir', specialization: 'Hypertrophy & Physique', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80', initials: 'BA', status: 'Active', rating: '5.0' },
-    { id: 3, name: 'Kalkidan Ashenafi', specialization: 'High Intensity & HIIT', avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80', initials: 'KA', status: 'Active', rating: '4.8' },
-    { id: 4, name: 'Fitsum Abel', specialization: 'Mobility & Rehab', avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80', initials: 'FA', status: 'Active', rating: '4.9' },
-  ];
-
-  // ── Main Data Fetch ───────────────────────────────────────────────────────
+  // ── Main Data Fetch (Single Consolidated Dashboard Call) ──────────────────
   useEffect(() => {
     if (
       primaryRole === 'receptionist' ||
@@ -480,70 +547,127 @@ export default function RoleDashboard({ onNavigate }) {
 
     let ignore = false;
 
-    const fetchAllData = () => {
-      Promise.allSettled([
-        apiClient.getPaymentSummary(),
-        apiClient.getMembers({ per_page: 1 }),
-        apiClient.getSubscriptions({ status: 'active', per_page: 1 }),
-        apiClient.getTrainers(),
-        apiClient.getReceptionDashboard({ refresh: 1 }),
-      ]).then(([payRes, memRes, subRes, trainRes, recRes]) => {
+    const applyDashboardPayload = (rec, extra = {}) => {
+      const ownerOverview = rec?.owner_overview || null;
+      const trainers = ownerOverview?.trainers ?? extra.trainers;
+      const monthly = ownerOverview?.monthly_summary ?? extra.monthly;
+      const pay = extra.pay || {};
+      const mem = extra.mem || {};
+      const sub = extra.sub || {};
+
+      if (Array.isArray(trainers)) {
+        setTrainersList(trainers.slice(0, 3));
+      }
+
+      if (rec?.membership_alerts) setAlerts(safeArray(rec.membership_alerts));
+      if (rec?.activity_notifications) setActivityNotifications(safeArray(rec.activity_notifications));
+      if (rec?.notifications) setSystemNotifications(safeArray(rec.notifications));
+      if (rec?.today_activities) setTodayActivities(safeArray(rec.today_activities));
+      if (rec?.today_classes) setTodayClasses(safeArray(rec.today_classes));
+      if (rec?.retention) {
+        setRetention({
+          expiring_count: Number(rec.retention.expiring_count ?? 0),
+          attendance_drop_count: Number(rec.retention.attendance_drop_count ?? 0),
+          at_risk_total: Number(rec.retention.at_risk_total ?? 0),
+          expiring_members: safeArray(rec.retention.expiring_members),
+          attendance_drops: safeArray(rec.retention.attendance_drops),
+        });
+      }
+
+      if (monthly) {
+        if (Array.isArray(monthly.series) && monthly.series.length > 0) {
+          setMonthlyData(monthly.series);
+        }
+        if (monthly.trends) {
+          setTrends({
+            revenue: monthly.trends.revenue_vs_last_month ?? null,
+            expenses: monthly.trends.expenses_vs_last_month ?? null,
+            checkIns: monthly.trends.checkins_vs_yesterday ?? null,
+            signups: monthly.trends.signups_vs_prior_30d ?? null,
+            isLoading: false,
+          });
+        }
+        setChartLoading(false);
+      }
+
+      setMetrics((prev) => ({
+        ...prev,
+        totalMembers: rec?.stats?.active_members ?? (mem?.total || prev.totalMembers),
+        activeSubscriptions: ownerOverview?.stats?.active_subscriptions ?? (sub?.total || prev.activeSubscriptions),
+        totalTrainers: ownerOverview?.stats?.total_trainers ?? (Array.isArray(trainers) ? trainers.length : prev.totalTrainers),
+        todayCheckIns: rec?.stats?.today_check_ins ?? prev.todayCheckIns,
+        upcomingClasses: rec?.stats?.upcoming_classes ?? (Array.isArray(rec?.today_classes) ? rec.today_classes.length : prev.upcomingClasses),
+        monthRevenue: rec?.stats?.revenue_this_month ?? (pay?.month_revenue || pay?.total_revenue || prev.monthRevenue),
+        monthExpenses: ownerOverview?.stats?.month_expenses ?? pay?.month_expenses ?? prev.monthExpenses,
+        expiringMemberships: rec?.stats?.expiring_memberships ?? prev.expiringMemberships,
+        signupsLast30Days: rec?.stats?.signups_last_30_days ?? prev.signupsLast30Days,
+        currentlyInside: rec?.stats?.currently_inside ?? prev.currentlyInside,
+        capacityLimit: rec?.stats?.capacity_limit ?? prev.capacityLimit,
+        isLoading: false,
+      }));
+    };
+
+    const fetchAllData = async (force = false) => {
+      lastFetchAtRef.current = Date.now();
+      try {
+        const recRes = await apiClient.getReceptionDashboard(force ? { refresh: 1 } : {});
+        if (ignore) return;
+
+        const rec = recRes?.data || recRes || {};
+
+        if (rec?.owner_overview) {
+          applyDashboardPayload(rec);
+          try {
+            localStorage.setItem(OWNER_DASHBOARD_CACHE_KEY, JSON.stringify(rec));
+          } catch {
+            // ignore quota errors
+          }
+          return;
+        }
+
+        // Backward-compatible fallback if older backend does not include owner_overview
+        const [payRes, memRes, subRes, trainRes, monthRes] = await Promise.allSettled([
+          apiClient.getPaymentSummary(),
+          apiClient.getMembers({ compact: 1, per_page: 1 }),
+          apiClient.getSubscriptions({ status: 'active', per_page: 1 }),
+          apiClient.getTrainers(),
+          apiClient.getPaymentMonthlySummary(),
+        ]);
         if (ignore) return;
 
         const pay = payRes.status === 'fulfilled' ? (payRes.value?.data || payRes.value || {}) : {};
         const mem = memRes.status === 'fulfilled' ? (memRes.value?.meta || memRes.value || {}) : {};
         const sub = subRes.status === 'fulfilled' ? (subRes.value?.meta || subRes.value || {}) : {};
         const trainers = trainRes.status === 'fulfilled' ? (trainRes.value?.data || trainRes.value || []) : [];
-        const rec = recRes.status === 'fulfilled' ? (recRes.value?.data || recRes.value || {}) : {};
+        const monthly = monthRes.status === 'fulfilled' ? (monthRes.value?.data || monthRes.value || {}) : {};
 
-        if (Array.isArray(trainers) && trainers.length > 0) {
-          setTrainersList(trainers.slice(0, 4));
+        applyDashboardPayload(rec, { pay, mem, sub, trainers, monthly });
+      } catch {
+        if (!ignore) {
+          setMetrics((prev) => ({ ...prev, isLoading: false }));
+          setTrends((prev) => ({ ...prev, isLoading: false }));
+          setChartLoading(false);
         }
-
-        if (rec?.membership_alerts) setAlerts(safeArray(rec.membership_alerts));
-        if (rec?.activity_notifications) setActivityNotifications(safeArray(rec.activity_notifications));
-        if (rec?.notifications) setSystemNotifications(safeArray(rec.notifications));
-        if (rec?.today_activities) setTodayActivities(safeArray(rec.today_activities));
-        if (rec?.today_classes) setTodayClasses(safeArray(rec.today_classes));
-        if (rec?.retention) {
-          setRetention({
-            expiring_count: Number(rec.retention.expiring_count ?? 0),
-            attendance_drop_count: Number(rec.retention.attendance_drop_count ?? 0),
-            at_risk_total: Number(rec.retention.at_risk_total ?? 0),
-            expiring_members: safeArray(rec.retention.expiring_members),
-            attendance_drops: safeArray(rec.retention.attendance_drops),
-          });
-        }
-
-        setMetrics((prev) => ({
-          ...prev,
-          totalMembers: rec?.stats?.active_members ?? (mem?.total || prev.totalMembers),
-          activeSubscriptions: sub?.total || prev.activeSubscriptions,
-          totalTrainers: Array.isArray(trainers) ? trainers.length : prev.totalTrainers,
-          todayCheckIns: rec?.stats?.today_check_ins ?? prev.todayCheckIns,
-          upcomingClasses: rec?.stats?.upcoming_classes ?? (Array.isArray(rec?.today_classes) ? rec.today_classes.length : prev.upcomingClasses),
-          monthRevenue: rec?.stats?.revenue_this_month ?? (pay?.month_revenue || pay?.total_revenue || prev.monthRevenue),
-          monthExpenses: pay?.month_expenses || prev.monthExpenses,
-          expiringMemberships: rec?.stats?.expiring_memberships ?? prev.expiringMemberships,
-          signupsLast30Days: rec?.stats?.signups_last_30_days ?? prev.signupsLast30Days,
-          currentlyInside: rec?.stats?.currently_inside ?? prev.currentlyInside,
-          capacityLimit: rec?.stats?.capacity_limit ?? prev.capacityLimit,
-          isLoading: false,
-        }));
-      }).catch(() => {
-        if (!ignore) setMetrics((prev) => ({ ...prev, isLoading: false }));
-      });
+      }
     };
 
-    fetchAllData();
-    const intervalId = setInterval(fetchAllData, 15000);
-    const handleFocus = () => fetchAllData();
-    window.addEventListener('gymcore:refresh', fetchAllData);
+    fetchAllData(false);
+    const intervalId = setInterval(() => fetchAllData(false), 60000);
+    const handleFocus = () => {
+      if (Date.now() - lastFetchAtRef.current > 30000) {
+        fetchAllData(false);
+      }
+    };
+    const handleCustomRefresh = (event) => {
+      fetchAllData(Boolean(event?.detail?.force));
+    };
+
+    window.addEventListener('gymcore:refresh', handleCustomRefresh);
     window.addEventListener('focus', handleFocus);
     return () => {
       ignore = true;
       clearInterval(intervalId);
-      window.removeEventListener('gymcore:refresh', fetchAllData);
+      window.removeEventListener('gymcore:refresh', handleCustomRefresh);
       window.removeEventListener('focus', handleFocus);
     };
   }, [primaryRole, hasRole]);
@@ -561,93 +685,30 @@ export default function RoleDashboard({ onNavigate }) {
     return () => window.removeEventListener('gymcore:trainer-updated', handleTrainerUpdated);
   }, []);
 
-  // ── Monthly Summary (chart + trends) ─────────────────────────────────────
-  useEffect(() => {
-    if (primaryRole === 'receptionist' || primaryRole === 'trainer' || hasRole('trainer') || hasRole('receptionist')) return;
-    let ignore = false;
+  const getInitials = (name = '') => {
+    const parts = String(name).trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'PT';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  };
 
-    const fetchMonthlySummary = () => {
-      setChartLoading(true);
-      apiClient.getPaymentMonthlySummary()
-        .then((res) => {
-          if (ignore) return;
-          const data = res?.data || res || {};
-          if (Array.isArray(data.series) && data.series.length > 0) {
-            setMonthlyData(data.series);
-          }
-          if (data.trends) {
-            setTrends({
-              revenue: data.trends.revenue_vs_last_month ?? null,
-              expenses: data.trends.expenses_vs_last_month ?? null,
-              checkIns: data.trends.checkins_vs_yesterday ?? null,
-              signups: data.trends.signups_vs_prior_30d ?? null,
-              isLoading: false,
-            });
-          }
-          setChartLoading(false);
-        })
-        .catch(() => {
-          if (!ignore) {
-            setTrends((prev) => ({ ...prev, isLoading: false }));
-            setChartLoading(false);
-          }
-        });
-    };
-
-    fetchMonthlySummary();
-    return () => { ignore = true; };
-  }, [primaryRole, hasRole]);
-
-  const defaultAvatars = [
-    'https://images.unsplash.com/photo-1567013127542-490d757e51fc?w=600&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=600&auto=format&fit=crop&q=80',
-  ];
-
-  const displayTrainers = (() => {
-    const mappedReal = trainersList.map((t, idx) => ({
-      ...t,
-      id: t.id || `coach_${idx}`,
-      name: t.name || 'Personal Trainer',
-      specialization: t.profile?.specialization || t.specialization || 'Strength & Conditioning',
-      avatar: t.avatar || defaultAvatars[idx % defaultAvatars.length],
-      rating: t.rating || '4.9',
-      active_clients: t.active_clients_count ?? t.clients ?? 14,
-      status: t.status || 'active',
-      profile: t.profile || {},
-      monthly_fee: Number(t.profile?.monthly_fee || 1500),
-      shift: t.profile?.shift || 'full_day',
-      trainer_code: t.profile?.trainer_code || `TR-${String(t.id).padStart(3, '0')}`,
-      bio: t.profile?.bio || 'Certified Tigat Gym coach specialized in strength & athlete conditioning.',
-      phone: t.phone || '',
-      email: t.email || '',
-    }));
-    if (mappedReal.length >= 4) return mappedReal.slice(0, 4);
-    const needed = 4 - mappedReal.length;
-    const realNames = new Set(mappedReal.map((m) => (m.name || '').toLowerCase()));
-    const backfill = defaultTrainers
-      .filter((d) => !realNames.has((d.name || '').toLowerCase()))
-      .slice(0, needed)
-      .map((d, idx) => ({
-        ...d,
-        avatar: d.avatar || defaultAvatars[(mappedReal.length + idx) % defaultAvatars.length],
-        active_clients: 12 + idx * 3,
-        status: 'active',
-        profile: {
-          specialization: d.specialization,
-          monthly_fee: 1500,
-          shift: idx % 2 === 0 ? 'morning' : 'evening',
-          trainer_code: `TR-00${mappedReal.length + idx + 1}`,
-          bio: 'Certified Tigat Gym coach specialized in strength & athlete conditioning.',
-        },
-        monthly_fee: 1500,
-        shift: idx % 2 === 0 ? 'morning' : 'evening',
-        trainer_code: `TR-00${mappedReal.length + idx + 1}`,
-        bio: 'Certified Tigat Gym coach specialized in strength & athlete conditioning.',
-      }));
-    return [...mappedReal, ...backfill];
-  })();
+  const displayTrainers = trainersList.slice(0, 3).map((t, idx) => ({
+    ...t,
+    id: t.id || `coach_${idx}`,
+    name: t.name || 'Personal Trainer',
+    initials: getInitials(t.name || 'PT'),
+    specialization: t.profile?.specialization || t.specialization || 'Strength & Conditioning',
+    avatar: t.avatar || null,
+    active_clients: Number(t.active_clients_count ?? t.active_clients ?? t.clients ?? 0),
+    status: t.status || 'active',
+    profile: t.profile || {},
+    monthly_fee: Number(t.profile?.monthly_fee ?? t.monthly_fee ?? 0),
+    shift: t.profile?.shift || t.shift || 'full_day',
+    trainer_code: t.profile?.trainer_code || `TR-${String(t.id || idx + 1).padStart(3, '0')}`,
+    bio: t.profile?.bio || 'Certified Tigat Gym coach specialized in strength & athlete conditioning.',
+    phone: t.phone || '',
+    email: t.email || '',
+  }));
 
   // Computed profit
   const netProfit = Number(metrics.monthRevenue || 0) - Number(metrics.monthExpenses || 0);
@@ -659,10 +720,37 @@ export default function RoleDashboard({ onNavigate }) {
     : 0;
   const occupancyColor = occupancyPct >= 80 ? '#ef4444' : occupancyPct >= 60 ? '#f59e0b' : '#10b981';
 
-  // Chart scale
-  const maxChartVal = monthlyData.length > 0
-    ? Math.max(...monthlyData.map((d) => Math.max(d.rev, d.exp)), 1)
-    : 1600;
+  // Chart helpers & visible series calculation
+  const formatCompactEtb = (val) => {
+    const n = Number(val || 0);
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(n % 1000 >= 100 ? 1 : 0).replace(/\.0$/, '')}k`;
+    return Math.round(n).toLocaleString();
+  };
+
+  const visibleChartData = (() => {
+    const base = monthlyData.length > 0 ? monthlyData : Array(8).fill({ month: '—', rev: 0, exp: 0 });
+    if (chartRange === '4m') return base.slice(-4);
+    if (chartRange === 'active') {
+      const nonZero = base.filter((d) => Number(d.rev || 0) > 0 || Number(d.exp || 0) > 0);
+      return nonZero.length > 0 ? nonZero : base.slice(-4);
+    }
+    return base;
+  })();
+
+  const rawChartPeak = Math.max(...visibleChartData.map((d) => Math.max(Number(d.rev || 0), Number(d.exp || 0))), 0);
+  const maxChartVal = (() => {
+    if (rawChartPeak <= 0) return 10000;
+    const rawStep = rawChartPeak / 4;
+    const mag = 10 ** Math.floor(Math.log10(rawStep));
+    const norm = rawStep / mag;
+    const niceUnit = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+    return Math.ceil(niceUnit * mag) * 4;
+  })();
+
+  const periodRevenue = visibleChartData.reduce((sum, d) => sum + Number(d.rev || 0), 0);
+  const periodExpense = visibleChartData.reduce((sum, d) => sum + Number(d.exp || 0), 0);
+  const periodNet = periodRevenue - periodExpense;
 
   // Receptionist view
   if (primaryRole === 'receptionist' || hasRole('receptionist')) {
@@ -780,7 +868,14 @@ export default function RoleDashboard({ onNavigate }) {
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                           <div className="urgent-item-meta">{item.meta}</div>
-                          <button type="button" className={`urgent-action-btn ${item.severity}`} onClick={() => { markUrgentAsSeen(item.id); if (item.view && onNavigate) onNavigate(item.view); }}>
+                          <button
+                            type="button"
+                            className={`urgent-action-btn ${item.severity}`}
+                            onClick={() => {
+                              markUrgentAsSeen(item.id);
+                              if (item.view && onNavigate) onNavigate(item.view, item.navParams || null);
+                            }}
+                          >
                             {item.actionText} →
                           </button>
                           <button type="button" className="urgent-dismiss-btn" onClick={() => markUrgentAsSeen(item.id)} aria-label="Dismiss alert">
@@ -804,7 +899,9 @@ export default function RoleDashboard({ onNavigate }) {
                 <span className="kpi-label">Total Active Members</span>
                 <div className="clean-kpi-icon"><UsersIcon size={16} /></div>
               </div>
-              <div className="kpi-value">{metrics.totalMembers ?? 0}</div>
+              <div className="kpi-value">
+                {metrics.isLoading ? <SkeletonBox width={64} height={26} radius={6} /> : (metrics.totalMembers ?? 0)}
+              </div>
               <TrendBadge value={trends.signups} suffix="% sign-ups vs prior 30d" zeroLabel="Stable growth" />
             </div>
 
@@ -814,7 +911,9 @@ export default function RoleDashboard({ onNavigate }) {
                 <span className="kpi-label">Checked-In Today</span>
                 <div className="clean-kpi-icon"><CheckCircleIcon size={16} /></div>
               </div>
-              <div className="kpi-value">{metrics.todayCheckIns ?? 0}</div>
+              <div className="kpi-value">
+                {metrics.isLoading ? <SkeletonBox width={54} height={26} radius={6} /> : (metrics.todayCheckIns ?? 0)}
+              </div>
               <TrendBadge value={trends.checkIns} suffix="% vs yesterday" zeroLabel="Same as yesterday" />
             </div>
 
@@ -824,7 +923,9 @@ export default function RoleDashboard({ onNavigate }) {
                 <span className="kpi-label">Upcoming Classes</span>
                 <div className="clean-kpi-icon"><CalendarIcon size={16} /></div>
               </div>
-              <div className="kpi-value">{metrics.upcomingClasses ?? 0}</div>
+              <div className="kpi-value">
+                {metrics.isLoading ? <SkeletonBox width={54} height={26} radius={6} /> : (metrics.upcomingClasses ?? 0)}
+              </div>
               <span className="kpi-trend" style={{ color: '#94a3b8', fontSize: 12 }}>Scheduled today</span>
             </div>
 
@@ -834,7 +935,9 @@ export default function RoleDashboard({ onNavigate }) {
                 <span className="kpi-label">Revenue This Month</span>
                 <div className="clean-kpi-icon"><CreditCardIcon size={16} /></div>
               </div>
-              <div className="kpi-value">{Number(metrics.monthRevenue || 0).toLocaleString()} ETB</div>
+              <div className="kpi-value">
+                {metrics.isLoading ? <SkeletonBox width={110} height={26} radius={6} /> : `${Number(metrics.monthRevenue || 0).toLocaleString()} ETB`}
+              </div>
               <TrendBadge value={trends.revenue} suffix="% vs last month" zeroLabel="Same as last month" />
             </div>
           </section>
@@ -851,10 +954,16 @@ export default function RoleDashboard({ onNavigate }) {
                 </div>
               </div>
               <div className="kpi-value" style={{ color: isProfit ? '#10b981' : '#ef4444' }}>
-                {isProfit ? '+' : '-'}{Math.abs(netProfit).toLocaleString()} ETB
+                {metrics.isLoading ? (
+                  <SkeletonBox width={118} height={26} radius={6} />
+                ) : (
+                  <>{isProfit ? '+' : '-'}{Math.abs(netProfit).toLocaleString()} ETB</>
+                )}
               </div>
               <span className="kpi-trend" style={{ color: '#94a3b8', fontSize: 12 }}>
-                Revenue {Number(metrics.monthRevenue || 0).toLocaleString()} − Expenses {Number(metrics.monthExpenses || 0).toLocaleString()}
+                {metrics.isLoading
+                  ? <SkeletonBox width={170} height={12} radius={4} />
+                  : `Revenue ${Number(metrics.monthRevenue || 0).toLocaleString()} − Expenses ${Number(metrics.monthExpenses || 0).toLocaleString()}`}
               </span>
             </div>
 
@@ -867,7 +976,7 @@ export default function RoleDashboard({ onNavigate }) {
                 </div>
               </div>
               <div className="kpi-value" style={metrics.expiringMemberships > 0 ? { color: '#f59e0b' } : {}}>
-                {metrics.expiringMemberships ?? 0}
+                {metrics.isLoading ? <SkeletonBox width={54} height={26} radius={6} /> : (metrics.expiringMemberships ?? 0)}
               </div>
               <button
                 type="button"
@@ -885,7 +994,9 @@ export default function RoleDashboard({ onNavigate }) {
                 <span className="kpi-label">New Sign-ups (30d)</span>
                 <div className="clean-kpi-icon"><UserCheckIcon size={16} /></div>
               </div>
-              <div className="kpi-value">{metrics.signupsLast30Days ?? 0}</div>
+              <div className="kpi-value">
+                {metrics.isLoading ? <SkeletonBox width={54} height={26} radius={6} /> : (metrics.signupsLast30Days ?? 0)}
+              </div>
               <TrendBadge value={trends.signups} suffix="% vs prior 30 days" zeroLabel="Stable" />
             </div>
           </section>
@@ -944,11 +1055,15 @@ export default function RoleDashboard({ onNavigate }) {
                   name: item.member_name,
                   code: item.member_code,
                   subtitle: `${item.plan_name}${item.phone ? ` · ${item.phone}` : ''}`,
-                  detail: `Last check-in: ${item.last_visit_label}`,
+                  detail: item.last_visit_label === 'Never visited' ? 'Last visit: Never visited' : `Last visit: ${item.last_visit_label}`,
                   badge: item.risk_label,
                   severity: item.severity || 'medium',
                   actionLabel: 'Follow Up',
-                  onAction: () => onNavigate && onNavigate('members', { search: item.member_code }),
+                  onAction: () => onNavigate && onNavigate('members', {
+                    search: item.member_code || item.member_name,
+                    memberId: item.member_id,
+                    action: 'followup',
+                  }),
                 }))
               : retention.expiring_members.map((item) => ({
                   id: item.id,
@@ -959,7 +1074,11 @@ export default function RoleDashboard({ onNavigate }) {
                   badge: item.status_label,
                   severity: item.severity || 'medium',
                   actionLabel: 'Renew Plan',
-                  onAction: () => onNavigate && onNavigate('memberships'),
+                  onAction: () => onNavigate && onNavigate('memberships', {
+                    search: item.member_code || item.member_name,
+                    subscriptionId: item.id,
+                    openRenew: true,
+                  }),
                 }));
 
             return (
@@ -979,7 +1098,7 @@ export default function RoleDashboard({ onNavigate }) {
                         </span>
                       </div>
                       <p className="retention-subtitle">
-                        Detect members with declining attendance or memberships expiring within 7 days
+                        Members who are visiting less often or whose plans end within 7 days
                       </p>
                     </div>
                   </div>
@@ -992,7 +1111,7 @@ export default function RoleDashboard({ onNavigate }) {
                       className={`retention-tab-btn ${retentionTab === 'drops' ? 'active' : ''}`}
                       onClick={() => setRetentionTab('drops')}
                     >
-                      <span>Attendance Drops</span>
+                      <span>Low Attendance</span>
                       <span className="retention-count-badge">{retention.attendance_drop_count}</span>
                     </button>
                     <button
@@ -1002,7 +1121,7 @@ export default function RoleDashboard({ onNavigate }) {
                       className={`retention-tab-btn ${retentionTab === 'expiring' ? 'active' : ''}`}
                       onClick={() => setRetentionTab('expiring')}
                     >
-                      <span>Expiring in 7d</span>
+                      <span>Expiring in 7 days</span>
                       <span className="retention-count-badge">{retention.expiring_count}</span>
                     </button>
                   </div>
@@ -1013,7 +1132,7 @@ export default function RoleDashboard({ onNavigate }) {
                     <CheckCircleIcon size={20} />
                     <span>
                       {retentionTab === 'drops'
-                        ? 'No attendance drops detected — active members are visiting consistently.'
+                        ? 'All active members are visiting regularly.'
                         : 'No active memberships are expiring within the next 7 days.'}
                     </span>
                   </div>
@@ -1057,32 +1176,76 @@ export default function RoleDashboard({ onNavigate }) {
           })()}
 
           {/* ── Revenue Analytics Chart (real data) + Today's Schedule (side by side) ── */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 20, marginBottom: 24, alignItems: 'start' }}>
+          <div className="iron-analytics-grid">
 
             {/* Revenue Chart */}
             <div className="iron-card-panel iron-revenue-panel">
-              <div className="panel-header">
+              <div className="panel-header rev-panel-header">
                 <div>
                   <h3 className="panel-title">Revenue & Expense Analytics</h3>
                   <span className="panel-subtitle">
-                    {chartLoading ? 'Loading...' : monthlyData.length > 0 ? `${monthlyData[0]?.month} – ${monthlyData[monthlyData.length - 1]?.month} (ETB)` : 'Last 8 months (ETB)'}
+                    {chartLoading ? (
+                      <SkeletonBox width={145} height={12} radius={4} style={{ display: 'inline-block', verticalAlign: 'middle' }} />
+                    ) : visibleChartData.length > 0 ? (
+                      `${visibleChartData[0]?.month} – ${visibleChartData[visibleChartData.length - 1]?.month} (ETB)`
+                    ) : (
+                      'Monthly Overview (ETB)'
+                    )}
                   </span>
                 </div>
-                <div className="chart-legend">
-                  <span className="legend-item"><span className="legend-dot dot-orange"></span><span>Revenue</span></span>
-                  <span className="legend-item"><span className="legend-dot dot-grey"></span><span>Expense</span></span>
+
+                <div className="rev-header-right">
+                  <div className="rev-range-pills" role="group" aria-label="Chart period view">
+                    {[
+                      { id: '8m', label: '8M' },
+                      { id: '4m', label: '4M' },
+                      { id: 'active', label: 'Active' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`rev-range-pill ${chartRange === opt.id ? 'active' : ''}`}
+                        onClick={() => setChartRange(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="chart-legend">
+                    <span className="legend-item"><span className="legend-dot dot-orange"></span><span>Revenue</span></span>
+                    <span className="legend-item"><span className="legend-dot dot-grey"></span><span>Expense</span></span>
+                  </div>
                 </div>
               </div>
 
-              {chartLoading ? (
-                <div style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: 13 }}>
-                  Loading chart data...
+              {/* Compact Financial Totals Strip */}
+              {!chartLoading && (
+                <div className="rev-summary-strip">
+                  <div className="rev-stat-chip">
+                    <span className="rev-stat-dot rev-dot-rev" />
+                    <span className="rev-stat-label">Revenue</span>
+                    <strong>{periodRevenue.toLocaleString()} ETB</strong>
+                  </div>
+                  <div className="rev-stat-chip">
+                    <span className="rev-stat-dot rev-dot-exp" />
+                    <span className="rev-stat-label">Expenses</span>
+                    <strong>{periodExpense.toLocaleString()} ETB</strong>
+                  </div>
+                  <div className={`rev-stat-chip ${periodNet >= 0 ? 'is-positive' : 'is-negative'}`}>
+                    <span className="rev-stat-label">Net</span>
+                    <strong>{periodNet >= 0 ? '+' : '-'}{Math.abs(periodNet).toLocaleString()} ETB</strong>
+                  </div>
                 </div>
+              )}
+
+              {chartLoading ? (
+                <ChartSkeleton columns={chartRange === '4m' ? 4 : 8} height={205} />
               ) : (
-                <div className="revenue-chart-container">
+                <div className="revenue-chart-container rev-chart-upgraded">
                   <div className="chart-y-axis">
                     {[1.0, 0.75, 0.5, 0.25, 0].map((pct, i) => (
-                      <span key={i}>{Math.round(maxChartVal * pct).toLocaleString()}</span>
+                      <span key={i}>{formatCompactEtb(maxChartVal * pct)}</span>
                     ))}
                   </div>
                   <div className="chart-bars-wrap">
@@ -1092,16 +1255,62 @@ export default function RoleDashboard({ onNavigate }) {
                       <div className="gridline"></div>
                     </div>
                     <div className="chart-columns-flex">
-                      {(monthlyData.length > 0 ? monthlyData : Array(8).fill({ month: '—', rev: 0, exp: 0 })).map((item, idx) => {
-                        const revHeight = maxChartVal > 0 ? (item.rev / maxChartVal) * 100 : 0;
-                        const expHeight = maxChartVal > 0 ? (item.exp / maxChartVal) * 100 : 0;
+                      {visibleChartData.map((item, idx) => {
+                        const revVal = Number(item.rev || 0);
+                        const expVal = Number(item.exp || 0);
+                        const netVal = revVal - expVal;
+                        const revHeight = maxChartVal > 0 && revVal > 0 ? Math.max(4, (revVal / maxChartVal) * 100) : 0;
+                        const expHeight = maxChartVal > 0 && expVal > 0 ? Math.max(4, (expVal / maxChartVal) * 100) : 0;
+                        const colKey = `${item.month || 'm'}_${idx}`;
+                        const hasActivity = revVal > 0 || expVal > 0;
+                        const isHovered = hoveredMonthKey === colKey;
+
                         return (
-                          <div key={item.month || idx} className="monthly-column-group">
+                          <div
+                            key={colKey}
+                            className={`monthly-column-group ${hasActivity ? 'has-activity' : 'is-empty'} ${isHovered ? 'is-hovered' : ''}`}
+                            onMouseEnter={() => setHoveredMonthKey(colKey)}
+                            onMouseLeave={() => setHoveredMonthKey(null)}
+                            onFocus={() => setHoveredMonthKey(colKey)}
+                            onBlur={() => setHoveredMonthKey(null)}
+                            tabIndex={0}
+                          >
+                            {isHovered && (
+                              <div className="chart-hover-tooltip" role="tooltip">
+                                <div className="tooltip-month">{item.month}</div>
+                                <div className="tooltip-row">
+                                  <span className="tooltip-dot rev" />
+                                  <span>Rev:</span>
+                                  <strong>{revVal.toLocaleString()} ETB</strong>
+                                </div>
+                                <div className="tooltip-row">
+                                  <span className="tooltip-dot exp" />
+                                  <span>Exp:</span>
+                                  <strong>{expVal.toLocaleString()} ETB</strong>
+                                </div>
+                                <div className={`tooltip-net ${netVal >= 0 ? 'pos' : 'neg'}`}>
+                                  Net: {netVal >= 0 ? '+' : '-'}{Math.abs(netVal).toLocaleString()} ETB
+                                </div>
+                              </div>
+                            )}
+
                             <div className="bars-pair">
-                              <div className="bar bar-revenue" style={{ height: `${revHeight}%` }} title={`Revenue: ${Number(item.rev).toLocaleString()} ETB`}></div>
-                              <div className="bar bar-expense" style={{ height: `${expHeight}%` }} title={`Expense: ${Number(item.exp).toLocaleString()} ETB`}></div>
+                              <div className="bar-slot">
+                                {revVal > 0 && <span className="bar-val-tag rev">{formatCompactEtb(revVal)}</span>}
+                                <div
+                                  className={`bar bar-revenue ${revVal === 0 ? 'is-zero' : ''}`}
+                                  style={{ height: revVal > 0 ? `${revHeight}%` : '4px' }}
+                                />
+                              </div>
+                              <div className="bar-slot">
+                                {expVal > 0 && <span className="bar-val-tag exp">{formatCompactEtb(expVal)}</span>}
+                                <div
+                                  className={`bar bar-expense ${expVal === 0 ? 'is-zero' : ''}`}
+                                  style={{ height: expVal > 0 ? `${expHeight}%` : '4px' }}
+                                />
+                              </div>
                             </div>
-                            <span className="month-label">{item.month}</span>
+                            <span className={`month-label ${hasActivity ? 'is-active' : ''}`}>{item.month}</span>
                           </div>
                         );
                       })}
@@ -1162,7 +1371,9 @@ export default function RoleDashboard({ onNavigate }) {
               </button>
             </div>
 
-            {todayActivities.length === 0 ? (
+            {metrics.isLoading && todayActivities.length === 0 ? (
+              <ListStreamSkeleton count={4} hasAvatar />
+            ) : todayActivities.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '20px 0', color: '#94a3b8', fontSize: 13 }}>
                 <ActivityIcon size={26} />
                 <div style={{ marginTop: 8 }}>No activity recorded yet today</div>
@@ -1181,42 +1392,141 @@ export default function RoleDashboard({ onNavigate }) {
             <div className="trainers-section-header">
               <div>
                 <h3 className="section-heading">Featured Personal Trainers</h3>
-                <p className="section-subheading">Certified fitness coaches, specialist trainers, and PT bookings</p>
+                <p className="section-subheading">Certified fitness coaches, shift schedules, and active mentorship load</p>
               </div>
               <button type="button" className="view-all-link-btn" onClick={() => onNavigate && onNavigate('trainers')}>
                 <span>View All Coaches</span><ArrowUpRightIcon size={14} />
               </button>
             </div>
 
+            {metrics.isLoading && displayTrainers.length === 0 ? (
+              <div className="classes-grid iron-featured-trainers-grid">
+                {[1, 2, 3].map((sk) => (
+                  <div key={sk} className="class-card" style={{ padding: 0, overflow: 'hidden' }}>
+                    <div className="skeleton-pulse" style={{ width: '100%', height: 156, borderRadius: 0 }} />
+                    <div className="class-card-body" style={{ gap: 12 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div className="skeleton-pulse" style={{ width: '58%', height: 18, borderRadius: 5 }} />
+                        <div className="skeleton-pulse" style={{ width: 56, height: 18, borderRadius: 999 }} />
+                      </div>
+                      <div className="skeleton-pulse" style={{ width: '90%', height: 12, borderRadius: 4 }} />
+                      <div className="skeleton-pulse" style={{ width: '100%', height: 48, borderRadius: 8 }} />
+                      <div className="skeleton-pulse" style={{ width: '100%', height: 22, borderRadius: 6 }} />
+                      <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                        <div className="skeleton-pulse" style={{ flex: 1, height: 32, borderRadius: 8 }} />
+                        <div className="skeleton-pulse" style={{ width: 100, height: 32, borderRadius: 8 }} />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : displayTrainers.length === 0 ? (
+              <div
+                className="iron-card-panel"
+                style={{
+                  textAlign: 'center',
+                  padding: '32px 24px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <div
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 12,
+                    background: 'rgba(230, 124, 0, 0.12)',
+                    color: '#E67C00',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <UsersIcon size={22} />
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 700 }}>No personal trainers registered yet</div>
+                <div style={{ fontSize: 12.5, color: '#64748b', maxWidth: 420 }}>
+                  Add your gym coaching staff to assign members, track active mentorship rosters, and monitor shift schedules.
+                </div>
+                <button
+                  type="button"
+                  className="btn-book-class"
+                  style={{ marginTop: 4, padding: '8px 16px' }}
+                  onClick={() => onNavigate && onNavigate('trainers')}
+                >
+                  <UserPlusIcon size={14} />
+                  <span>Manage Coaches</span>
+                </button>
+              </div>
+            ) : (
             <div className="classes-grid iron-featured-trainers-grid">
               {displayTrainers.map((t, idx) => {
                 const prof = t.profile || {};
-                const monthlyFee = Number(prof.monthly_fee || t.monthly_fee || 1500);
-                const clientsCount = Number(t.active_clients ?? t.active_clients_count ?? 14);
+                const monthlyFee = Number(prof.monthly_fee ?? t.monthly_fee ?? 0);
+                const clientsCount = Number(t.active_clients ?? t.active_clients_count ?? 0);
                 const shiftKey = prof.shift || t.shift || 'full_day';
-                const shiftLabel = shiftKey === 'morning' ? '🌅 Morning' : shiftKey === 'evening' ? '🌆 Evening' : '☀️ Full Day';
+                const shiftLabel = shiftKey === 'morning' ? 'Morning Shift' : shiftKey === 'evening' ? 'Evening Shift' : 'Full Day Shift';
                 const shiftHours = shiftKey === 'morning' ? '6:00 AM – 2:00 PM' : shiftKey === 'evening' ? '2:00 PM – 10:00 PM' : '6:00 AM – 10:00 PM';
                 const rawContact = t.phone || t.email || 'Staff Desk';
                 const formattedContact = (t.phone && t.phone.startsWith('+251') && t.phone.length === 13)
                   ? `+251 ${t.phone.slice(4, 6)} ${t.phone.slice(6, 9)} ${t.phone.slice(9)}`
                   : rawContact;
+                const showPhoto = Boolean(t.avatar) && !failedCoachAvatars.has(String(t.id));
 
                 return (
                   <div key={t.id || idx} className="class-card">
                     {/* Hero Visual Cover matching Class Dashboard */}
                     <div className="class-card-hero">
-                      <img
-                        src={t.avatar || defaultAvatars[idx % defaultAvatars.length]}
-                        alt={t.name}
-                        className="class-card-hero-img"
-                        onError={(e) => {
-                          e.currentTarget.src = defaultAvatars[idx % defaultAvatars.length];
-                        }}
-                      />
+                      {showPhoto ? (
+                        <img
+                          src={t.avatar}
+                          alt={t.name}
+                          className="class-card-hero-img"
+                          onError={() => {
+                            setFailedCoachAvatars((prev) => {
+                              const next = new Set(prev);
+                              next.add(String(t.id));
+                              return next;
+                            });
+                          }}
+                        />
+                      ) : (
+                        <div
+                          className="class-card-hero-img"
+                          style={{
+                            background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 60%, #7c2d12 100%)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: 58,
+                              height: 58,
+                              borderRadius: '50%',
+                              background: 'rgba(230, 124, 0, 0.22)',
+                              border: '2px solid rgba(255, 138, 0, 0.55)',
+                              color: '#ff9800',
+                              fontSize: 20,
+                              fontWeight: 800,
+                              letterSpacing: '0.04em',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              marginBottom: 14,
+                            }}
+                          >
+                            {t.initials || getInitials(t.name)}
+                          </div>
+                        </div>
+                      )}
                       <div className="class-card-hero-overlay">
                         <div className="class-hero-top-row">
                           <div className="class-category-tag">
-                            <span>🎯</span>
+                            <UserCheckIcon size={12} />
                             <span>{prof.specialization || t.specialization || 'Personal Trainer'}</span>
                           </div>
                           <div className={`class-status-tag ${t.status === 'active' ? 'scheduled' : 'completed'}`}>
@@ -1231,7 +1541,7 @@ export default function RoleDashboard({ onNavigate }) {
                             <span>{shiftLabel}</span>
                           </div>
                           <div className="class-fee-pill paid">
-                            {monthlyFee > 0 ? `${monthlyFee.toLocaleString()} ETB / mo` : 'Standard'}
+                            {monthlyFee > 0 ? `${monthlyFee.toLocaleString()} ETB / mo` : 'Salaried Staff'}
                           </div>
                         </div>
                       </div>
@@ -1290,7 +1600,7 @@ export default function RoleDashboard({ onNavigate }) {
                           <div
                             className="class-capacity-bar-fill"
                             style={{
-                              width: `${Math.min(100, Math.max(8, clientsCount * 12))}%`,
+                              width: `${clientsCount > 0 ? Math.min(100, Math.max(8, clientsCount * 12)) : 0}%`,
                               background: clientsCount >= 10
                                 ? 'linear-gradient(90deg, #ff7a00, #ea580c)'
                                 : 'linear-gradient(90deg, #10b981, #059669)',
@@ -1306,11 +1616,11 @@ export default function RoleDashboard({ onNavigate }) {
                         type="button"
                         className="btn-book-class"
                         onClick={() => onNavigate && onNavigate('trainers')}
-                        title="Book PT or View Coach"
+                        title="Manage coach profile, shift & client roster"
                         style={{ flex: 1 }}
                       >
-                        <ClockIcon size={13} />
-                        <span>Book PT</span>
+                        <UsersIcon size={13} />
+                        <span>Manage Coach</span>
                       </button>
                       <button
                         type="button"
@@ -1319,7 +1629,7 @@ export default function RoleDashboard({ onNavigate }) {
                         title="View Full Coach Profile & Roster"
                         style={{ height: 32, fontSize: 11.5, padding: '0 12px' }}
                       >
-                        <span>View Details</span>
+                        <span>View Roster</span>
                         <ArrowUpRightIcon size={12} />
                       </button>
                     </div>
@@ -1327,6 +1637,7 @@ export default function RoleDashboard({ onNavigate }) {
                 );
               })}
             </div>
+            )}
           </div>
         </>
       )}

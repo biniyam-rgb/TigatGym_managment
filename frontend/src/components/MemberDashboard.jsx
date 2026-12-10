@@ -246,6 +246,7 @@ export default function MemberDashboard({ onNavigate }) {
 
   // Core Data
   const [activeSubscription, setActiveSubscription] = useState(null);
+  const [latestSubscription, setLatestSubscription] = useState(null);
   const [activeRoutine, setActiveRoutine] = useState(null);
   const [activeAssignment, setActiveAssignment] = useState(null);
   const [selectedDay, setSelectedDay] = useState(1);
@@ -261,7 +262,7 @@ export default function MemberDashboard({ onNavigate }) {
     setIsLoading(true);
     try {
       const [subsRes, plansRes, assignRes, logsRes, classesRes, attRes] = await Promise.allSettled([
-        apiClient.getSubscriptions({ status: 'active' }),
+        apiClient.getSubscriptions({ per_page: 20 }),
         apiClient.getWorkoutPlans(),
         apiClient.getWorkoutAssignments(),
         apiClient.getWorkoutLogs({ member_id: user?.id }),
@@ -269,11 +270,15 @@ export default function MemberDashboard({ onNavigate }) {
         apiClient.getAttendance({ per_page: 30 }),
       ]);
 
-      // 1. Subscription
+      // 1. Subscription (active pass vs cancelled/expired pass)
       if (subsRes.status === 'fulfilled' && subsRes.value?.data) {
         const subs = Array.isArray(subsRes.value.data) ? subsRes.value.data : [subsRes.value.data];
-        const active = subs.find((s) => s.status === 'active' || s.status === 'expiring_soon') || subs[0] || null;
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const active = subs.find(
+          (s) => (s.status === 'active' || s.status === 'expiring_soon') && (!s.end_date || String(s.end_date).slice(0, 10) >= todayIso)
+        ) || null;
         setActiveSubscription(active);
+        setLatestSubscription(subs[0] || null);
       }
 
       // 2. Active Routine Assignment & Plan
@@ -370,8 +375,13 @@ export default function MemberDashboard({ onNavigate }) {
 
   // Days left on subscription
   const daysRemaining = useMemo(() => {
-    if (!activeSubscription?.expires_at) return null;
-    const exp = new Date(activeSubscription.expires_at);
+    if (!activeSubscription) return null;
+    if (typeof activeSubscription.days_remaining === 'number') {
+      return Math.max(0, activeSubscription.days_remaining);
+    }
+    const expRaw = activeSubscription.end_date || activeSubscription.expires_at;
+    if (!expRaw) return null;
+    const exp = new Date(expRaw);
     const now = new Date();
     const diff = Math.ceil((exp.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
     return diff > 0 ? diff : 0;
@@ -455,11 +465,29 @@ export default function MemberDashboard({ onNavigate }) {
               <Icons.Crown size={15} />
             </div>
           </div>
-          <div className="kpi-value" title={activeSubscription?.plan?.name || 'Active Member'}>
-            {activeSubscription?.plan?.name || 'Standard Pass'}
+          <div
+            className="kpi-value"
+            title={activeSubscription?.plan?.name || latestSubscription?.plan?.name || 'Membership Status'}
+            style={!activeSubscription ? { color: latestSubscription?.status === 'frozen' ? '#d97706' : '#ef4444' } : undefined}
+          >
+            {activeSubscription
+              ? (activeSubscription.plan?.name || 'Active Plan')
+              : latestSubscription?.status === 'cancelled'
+              ? 'Pass Cancelled'
+              : latestSubscription?.status === 'frozen'
+              ? 'Pass Frozen'
+              : latestSubscription
+              ? 'Pass Expired'
+              : 'No Active Plan'}
           </div>
-          <span className={`kpi-trend ${daysRemaining !== null && daysRemaining <= 7 ? 'trend-negative' : 'trend-positive'}`}>
-            {daysRemaining !== null ? `${daysRemaining} days remaining` : 'Lifetime Access'}
+          <span className={`kpi-trend ${!activeSubscription || (daysRemaining !== null && daysRemaining <= 7) ? 'trend-negative' : 'trend-positive'}`}>
+            {activeSubscription
+              ? (daysRemaining !== null ? `${daysRemaining} days remaining` : 'Active pass')
+              : latestSubscription?.status === 'cancelled'
+              ? 'Subscription cancelled — renew at desk'
+              : latestSubscription?.status === 'frozen'
+              ? `Frozen until ${latestSubscription.frozen_until || 'resume date'}`
+              : 'Renewal required for gym access'}
           </span>
         </div>
 

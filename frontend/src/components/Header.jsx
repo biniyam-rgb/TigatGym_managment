@@ -113,6 +113,10 @@ export default function Header({
   onRefresh,
 }) {
   const { user, primaryRole } = useAuth();
+  const userRef = useRef(user);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
   const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
@@ -131,10 +135,11 @@ export default function Header({
     if (isRefreshing) return;
     setIsRefreshing(true);
     try {
+      apiClient.clearCache();
       if (onRefresh) {
         await Promise.resolve(onRefresh());
       }
-      window.dispatchEvent(new CustomEvent('gymcore:refresh'));
+      window.dispatchEvent(new CustomEvent('gymcore:refresh', { detail: { force: true } }));
     } catch (err) {
       console.error('Refresh system data failed:', err);
     } finally {
@@ -209,11 +214,13 @@ export default function Header({
   useEffect(() => {
     let ignore = false;
 
-    const loadAlerts = () => {
-      const dismissed = readDismissedNotifIds(user?.id);
+    const loadAlerts = (event = null) => {
+      const currentUser = userRef.current;
+      const dismissed = readDismissedNotifIds(currentUser?.id);
+      const isForce = Boolean(event?.detail?.force);
 
       if (primaryRole === 'member') {
-        fetchMemberNotifications(user)
+        fetchMemberNotifications(currentUser)
           .then((memberItems) => {
             if (!ignore) {
               const active = memberItems
@@ -241,8 +248,8 @@ export default function Header({
         return;
       }
 
-      // Load active notifications
-      apiClient.getReceptionDashboard({ refresh: 1 })
+      // Load active notifications (shares cache/in-flight request with dashboard unless forced)
+      apiClient.getReceptionDashboard(isForce ? { refresh: 1 } : {})
         .then((res) => {
           if (!ignore && res?.data) {
             const items = [];
@@ -270,7 +277,10 @@ export default function Header({
                   message: a.type === 'suspended' ? `Reason: ${a.reason || 'Administrative hold'}` : a.type === 'expired' ? 'Membership is expired. Renewal pending.' : `Plan expires in ${a.days_remaining ?? 3} days.`,
                   time: a.suspended_at ? formatNotificationDate(a.suspended_at) : 'Urgent',
                   type: a.type === 'suspended' || a.type === 'expired' ? 'danger' : 'warning',
-                  view: a.type === 'suspended' ? 'notifications' : 'memberships',
+                  view: a.type === 'suspended' ? 'members' : 'memberships',
+                  navParams: a.type === 'suspended'
+                    ? { search: a.member_code || a.member_name || '', memberId: a.member_id, action: 'followup' }
+                    : { search: a.member_code || a.member_name || '', subscriptionId: a.id, openRenew: true },
                 });
               }
             });
@@ -296,7 +306,7 @@ export default function Header({
       window.removeEventListener('gymcore:refresh', loadAlerts);
       window.removeEventListener('gymcore:notifications-updated', loadAlerts);
     };
-  }, [primaryRole, user]);
+  }, [primaryRole, user?.id, user?.status]);
 
   // Close notifications popover on click outside
   useEffect(() => {
@@ -660,7 +670,7 @@ export default function Header({
                         className={`header-notif-row ${n.type || 'info'}`}
                         onClick={() => {
                           setIsNotifOpen(false);
-                          if (onNavigate) onNavigate(n.view);
+                          if (onNavigate) onNavigate(n.view, n.navParams || null);
                         }}
                       >
                         <div className={`header-notif-icon-col ${n.type || 'info'}`}>

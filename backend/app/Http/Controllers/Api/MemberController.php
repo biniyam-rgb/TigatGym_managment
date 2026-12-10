@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Rules\ValidDateOfBirth;
 use App\Rules\ValidHumanName;
 use App\Rules\ValidPhone;
+use App\Services\AppCache;
 use App\Services\AuditLogger;
 use App\Services\GymMailService;
 use Illuminate\Http\JsonResponse;
@@ -69,6 +70,57 @@ class MemberController extends Controller
         $this->authorize('viewAny', MemberProfile::class);
 
         $currentUser = $request->user();
+
+        if ($request->boolean('compact')) {
+            $compactQuery = MemberProfile::query()
+                ->join('users', 'users.id', '=', 'member_profiles.user_id')
+                ->whereNull('users.deleted_at')
+                ->select([
+                    'member_profiles.id',
+                    'member_profiles.user_id',
+                    'member_profiles.member_code',
+                    'member_profiles.qr_code_token',
+                    'member_profiles.gender',
+                    'users.name',
+                    'users.phone',
+                    'users.email',
+                    'users.status',
+                ]);
+
+            if ($currentUser->hasRole('trainer') && ! $currentUser->hasAnyRole('owner', 'admin', 'receptionist')) {
+                $assignedMemberUserIds = TrainerAssignment::where('trainer_id', $currentUser->id)
+                    ->where('status', 'active')
+                    ->pluck('member_id');
+                $compactQuery->whereIn('member_profiles.user_id', $assignedMemberUserIds);
+            }
+
+            if ($request->filled('search')) {
+                $search = trim($request->search);
+                $like = "%{$search}%";
+                $compactQuery->where(function ($q) use ($like) {
+                    $q->where('member_profiles.member_code', 'like', $like)
+                        ->orWhere('users.name', 'like', $like)
+                        ->orWhere('users.phone', 'like', $like)
+                        ->orWhere('users.email', 'like', $like);
+                });
+            }
+
+            if ($request->filled('status')) {
+                $compactQuery->where('users.status', $request->status);
+            }
+
+            $perPage = min(500, max(1, $request->integer('per_page', 100)));
+            $rows = $compactQuery->orderByDesc('member_profiles.id')->limit($perPage)->get();
+
+            return response()->json([
+                'data' => $rows,
+                'current_page' => 1,
+                'last_page' => 1,
+                'per_page' => $perPage,
+                'total' => $rows->count(),
+            ], Response::HTTP_OK);
+        }
+
         $query = MemberProfile::with([
             'user.suspender:id,name',
             'user.currentTrainerAssignment.trainer.trainerProfile',
@@ -118,6 +170,7 @@ class MemberController extends Controller
         // Support full export / non-paginated retrieval across all pages
         if ($request->boolean('all') || $request->integer('per_page') >= 1000) {
             $allMembers = $query->latest('id')->get();
+            MemberResource::attachEngagementMetrics($allMembers);
             return response()->json([
                 'data' => MemberResource::collection($allMembers),
                 'current_page' => 1,
@@ -128,9 +181,11 @@ class MemberController extends Controller
         }
 
         $members = $query->latest('id')->paginate($request->integer('per_page', 15));
+        $memberItems = $members->items();
+        MemberResource::attachEngagementMetrics($memberItems);
 
         return response()->json([
-            'data' => MemberResource::collection($members->items()),
+            'data' => MemberResource::collection($memberItems),
             'current_page' => $members->currentPage(),
             'last_page' => $members->lastPage(),
             'per_page' => $members->perPage(),
@@ -238,6 +293,8 @@ class MemberController extends Controller
             GymMailService::sendMemberCard($memberProfile->user, $memberProfile);
         }
 
+        AppCache::bumpDashboard();
+
         return response()->json([
             'message' => "Member {$memberProfile->member_code} registered successfully.",
             'member' => new MemberResource($memberProfile->load(['user', 'subscriptions.membershipPlan'])),
@@ -271,6 +328,57 @@ class MemberController extends Controller
         return response()->json([
             'status' => 'error',
             'message' => 'Could not send email. Please check server email/SMTP configuration.',
+        ], Response::HTTP_INTERNAL_SERVER_ERROR);
+    }
+
+    /**
+     * Send an absence / check-in reminder email directly to a member.
+     */
+    public function sendAbsenceReminder(MemberProfile $member): JsonResponse
+    {
+        $this->authorize('view', $member);
+
+        $user = $member->user;
+        if (! $user || empty($user->email) || str_ends_with($user->email, '@members.tigatgym.com')) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Member does not have a valid personal email address registered.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $lastVisitRaw = \App\Models\AttendanceRecord::query()
+            ->where('status', 'admitted')
+            ->where('member_id', $user->id)
+            ->max('check_in_time');
+
+        $daysAbsent = $lastVisitRaw
+            ? max(0, (int) \Carbon\Carbon::parse($lastVisitRaw)->startOfDay()->diffInDays(\Carbon\Carbon::today()))
+            : null;
+
+        $activeSub = $member->subscriptions()
+            ->where('status', 'active')
+            ->where('end_date', '>=', \Carbon\Carbon::today()->toDateString())
+            ->with('membershipPlan:id,name')
+            ->orderByDesc('end_date')
+            ->first();
+
+        $planName = $activeSub?->membershipPlan?->name;
+        $validUntil = $activeSub?->end_date
+            ? \Carbon\Carbon::parse($activeSub->end_date)->format('M d, Y')
+            : null;
+
+        $sent = GymMailService::sendAbsenceReminderEmail($user, $member, $daysAbsent, $planName, $validUntil, true);
+
+        if ($sent) {
+            return response()->json([
+                'status' => 'success',
+                'message' => "Visit reminder email sent to {$user->email}.",
+            ]);
+        }
+
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Could not send absence reminder email. Check mail configuration.',
         ], Response::HTTP_INTERNAL_SERVER_ERROR);
     }
 
@@ -340,7 +448,7 @@ class MemberController extends Controller
             'fitness_goals', 'health_conditions',
         ]);
 
-        DB::transaction(function () use ($member, $validated, $isStaff) {
+        DB::transaction(function () use ($member, $validated, $isStaff, $request, $currentUser) {
             // Update User fields
             $userFields = [];
             if (isset($validated['name'])) $userFields['name'] = $validated['name'];
@@ -385,7 +493,7 @@ class MemberController extends Controller
         });
 
         // Invalidate cached dashboard metrics so alerts show immediately
-        Cache::forget('reception_dashboard_stats_'.today()->toDateString());
+        AppCache::bumpDashboard();
 
         AuditLogger::log(
             action: 'member.updated',
@@ -446,8 +554,7 @@ class MemberController extends Controller
             $member->delete();
 
             // Clear Reception and Admin Dashboard Caches so deleted member is reflected immediately
-            Cache::forget('reception_dashboard_stats_'.today()->toDateString());
-            Cache::forget('reception_dashboard_stats');
+            AppCache::bumpDashboard();
             Cache::forget('admin_dashboard_stats');
             Cache::forget('admin_dashboard_stats_'.today()->toDateString());
 

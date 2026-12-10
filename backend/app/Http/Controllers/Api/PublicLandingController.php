@@ -7,6 +7,7 @@ use App\Models\Equipment;
 use App\Models\FitnessClass;
 use App\Models\MembershipPlan;
 use App\Models\User;
+use App\Services\AppCache;
 use App\Services\GymMailService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,29 +22,36 @@ class PublicLandingController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        if (Cache::add('fitness_classes_cleanup_lock', true, 180)) {
-            FitnessClassController::cleanupCompletedClasses();
-        }
+        $buildPayload = function () use ($request) {
+            if (Cache::add('fitness_classes_cleanup_lock', true, 180)) {
+                FitnessClassController::cleanupCompletedClasses();
+            }
 
-        $membershipPlans = $this->getPublicMembershipPlans();
-        $classes = $this->getPublicClasses($request);
-        $trainers = $this->getPublicTrainers($request);
-        $facilities = $this->getPublicFacilitySummary();
-        $contact = $this->getPublicContact();
-
-        return response()->json([
-            'status' => 'success',
-            'data' => [
+            return [
                 'brand' => [
                     'name' => config('gym.brand_name', 'TIGAT GYM'),
                     'tagline' => config('gym.tagline', 'FITNESS FOR LIFE'),
                 ],
-                'membership_plans' => $membershipPlans,
-                'fitness_classes' => $classes,
-                'trainers' => $trainers,
-                'facilities' => $facilities,
-                'contact' => $contact,
-            ],
+                'membership_plans' => $this->getPublicMembershipPlans(),
+                'fitness_classes' => $this->getPublicClasses($request),
+                'trainers' => $this->getPublicTrainers($request),
+                'facilities' => $this->getPublicFacilitySummary(),
+                'contact' => $this->getPublicContact(),
+            ];
+        };
+
+        $data = app()->runningUnitTests()
+            ? $buildPayload()
+            : AppCache::remember(
+                AppCache::SCOPE_LANDING,
+                'public_landing_'.md5($request->getSchemeAndHttpHost()),
+                60,
+                $buildPayload
+            );
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $data,
         ]);
     }
 

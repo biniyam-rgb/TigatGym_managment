@@ -8,10 +8,20 @@ const RAW_API_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/
 const API_BASE_URL = RAW_API_URL.replace('//localhost:', '//127.0.0.1:');
 const TOKEN_KEY = 'gymcore_token';
 
-// In-flight request deduplication and ultra-fast client cache (4s TTL)
+// In-flight request deduplication and fast client cache (30s fresh TTL, 5m stale peek)
 const inFlightRequests = new Map();
 const getCache = new Map();
-const CACHE_TTL_MS = 4000;
+const CACHE_TTL_MS = 30000;
+const STALE_TTL_MS = 300000;
+
+const clearDashboardSnapshots = () => {
+  try {
+    localStorage.removeItem('gymcore_owner_dashboard_cache');
+    localStorage.removeItem('gymcore_reception_cache');
+  } catch {
+    // ignore storage errors
+  }
+};
 
 export class ApiError extends Error {
   constructor(message, status, data = null) {
@@ -41,15 +51,32 @@ export const apiClient = {
   clearToken() {
     localStorage.removeItem(TOKEN_KEY);
     getCache.clear();
+    clearDashboardSnapshots();
+  },
+
+  clearCache() {
+    getCache.clear();
+    inFlightRequests.clear();
+    clearDashboardSnapshots();
+  },
+
+  peek(endpoint) {
+    const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
+    const cached = getCache.get(url);
+    if (cached && Date.now() - cached.timestamp < STALE_TTL_MS) {
+      return cached.data;
+    }
+    return null;
   },
 
   async request(endpoint, options = {}) {
     const method = (options.method || 'GET').toUpperCase();
     const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
-    // Mutations invalidate cached GET reads
+    // Mutations invalidate cached GET reads & persisted snapshots
     if (method !== 'GET') {
       getCache.clear();
+      clearDashboardSnapshots();
     }
 
     // Check fast cache for GET requests
@@ -240,6 +267,7 @@ export const apiClient = {
     if (params.status) query.append('status', params.status);
     if (params.page) query.append('page', params.page);
     if (params.per_page) query.append('per_page', params.per_page);
+    if (params.compact) query.append('compact', '1');
     if (params.all) query.append('all', '1');
 
     const queryString = query.toString();
@@ -278,6 +306,7 @@ export const apiClient = {
     if (params.gender) query.append('gender', params.gender);
     if (params.page) query.append('page', params.page);
     if (params.per_page) query.append('per_page', params.per_page);
+    if (params.compact) query.append('compact', '1');
     if (params.all) query.append('all', '1');
 
     const queryString = query.toString();
@@ -314,6 +343,10 @@ export const apiClient = {
 
   sendMemberCardEmail(id) {
     return this.post(`/members/${id}/send-card-email`);
+  },
+
+  sendMemberAbsenceReminder(id) {
+    return this.post(`/members/${id}/send-absence-reminder`);
   },
 
   // Audit Logs (Owner only)
@@ -366,6 +399,7 @@ export const apiClient = {
     if (params.plan_id) query.append('plan_id', params.plan_id);
     if (params.page) query.append('page', params.page);
     if (params.per_page) query.append('per_page', params.per_page);
+    if (params.compact) query.append('compact', '1');
     if (params.all) query.append('all', '1');
 
     const queryString = query.toString();
@@ -408,6 +442,7 @@ export const apiClient = {
     if (params.date_to) query.append('date_to', params.date_to);
     if (params.page) query.append('page', params.page);
     if (params.per_page) query.append('per_page', params.per_page);
+    if (params.compact) query.append('compact', '1');
     if (params.all) query.append('all', '1');
 
     const queryString = query.toString();
@@ -455,6 +490,7 @@ export const apiClient = {
     if (params.user_id) query.append('user_id', params.user_id);
     if (params.page) query.append('page', params.page);
     if (params.per_page) query.append('per_page', params.per_page);
+    if (params.compact) query.append('compact', '1');
     if (params.all) query.append('all', '1');
 
     const queryString = query.toString();
@@ -488,6 +524,7 @@ export const apiClient = {
     if (params.date_to) query.append('date_to', params.date_to);
     if (params.page) query.append('page', params.page);
     if (params.per_page) query.append('per_page', params.per_page);
+    if (params.compact) query.append('compact', '1');
     if (params.all) query.append('all', '1');
 
     const queryString = query.toString();
@@ -531,6 +568,7 @@ export const apiClient = {
     if (params.currently_inside) query.append('currently_inside', '1');
     if (params.page) query.append('page', params.page);
     if (params.per_page) query.append('per_page', params.per_page);
+    if (params.compact) query.append('compact', '1');
     if (params.all) query.append('all', '1');
 
     const queryString = query.toString();

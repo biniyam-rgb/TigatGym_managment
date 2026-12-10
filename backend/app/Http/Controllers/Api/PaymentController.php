@@ -12,6 +12,7 @@ use App\Models\PaymentTransaction;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Rules\ValidMoneyAmount;
+use App\Services\AppCache;
 use App\Services\AuditLogger;
 use App\Services\ChapaService;
 use App\Services\GymMailService;
@@ -141,11 +142,28 @@ class PaymentController extends Controller
         $today = Carbon::today();
         $startOfMonth = Carbon::now()->startOfMonth();
 
-        $totalRevenue = (clone $baseQuery)->where('status', 'completed')->sum('amount');
-        $todayRevenue = (clone $baseQuery)->where('status', 'completed')->whereDate('paid_at', $today)->sum('amount');
-        $monthRevenue = (clone $baseQuery)->where('status', 'completed')->where('paid_at', '>=', $startOfMonth)->sum('amount');
-        $pendingAmount = (clone $baseQuery)->where('status', 'pending')->sum('amount');
-        $refundedAmount = (clone $baseQuery)->where('status', 'refunded')->sum('amount');
+        $agg = (clone $baseQuery)
+            ->selectRaw("
+                COALESCE(SUM(CASE WHEN status = 'completed' THEN amount ELSE 0 END), 0) as total_revenue,
+                COALESCE(SUM(CASE WHEN status = 'completed' AND paid_at >= ? AND paid_at <= ? THEN amount ELSE 0 END), 0) as today_revenue,
+                COALESCE(SUM(CASE WHEN status = 'completed' AND paid_at >= ? THEN amount ELSE 0 END), 0) as month_revenue,
+                COALESCE(SUM(CASE WHEN status = 'pending' THEN amount ELSE 0 END), 0) as pending_amount,
+                COALESCE(SUM(CASE WHEN status = 'refunded' THEN amount ELSE 0 END), 0) as refunded_amount,
+                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_count
+            ", [$today->copy()->startOfDay(), $today->copy()->endOfDay(), $startOfMonth])
+            ->first();
+
+        $totalRevenue = $agg->total_revenue ?? 0;
+        $todayRevenue = $agg->today_revenue ?? 0;
+        $monthRevenue = $agg->month_revenue ?? 0;
+        $monthExpenses = $isMemberOnly
+            ? 0.0
+            : \App\Models\Expense::whereIn('status', ['approved', 'paid'])
+                ->where('expense_date', '>=', $startOfMonth->toDateString())
+                ->sum('amount');
+        $pendingAmount = $agg->pending_amount ?? 0;
+        $refundedAmount = $agg->refunded_amount ?? 0;
+        $completedCount = (int) ($agg->completed_count ?? 0);
 
         // Breakdown by payment method for completed payments
         $byMethod = (clone $baseQuery)->where('status', 'completed')
@@ -168,9 +186,10 @@ class PaymentController extends Controller
                 'total_revenue' => (float) $totalRevenue,
                 'today_revenue' => (float) $todayRevenue,
                 'month_revenue' => (float) $monthRevenue,
+                'month_expenses' => (float) $monthExpenses,
                 'pending_amount' => (float) $pendingAmount,
                 'refunded_amount' => (float) $refundedAmount,
-                'completed_count' => (clone $baseQuery)->where('status', 'completed')->count(),
+                'completed_count' => $completedCount,
                 'by_method' => $byMethod,
                 'by_type' => $byType,
             ],
@@ -337,6 +356,8 @@ class PaymentController extends Controller
             event(new MembershipActivated($payment, $subscription));
         }
 
+        AppCache::bumpDashboard();
+
         return response()->json([
             'status' => 'success',
             'message' => "Payment {$payment->receipt_number} recorded successfully.",
@@ -420,6 +441,8 @@ class PaymentController extends Controller
             'transactions',
             'documentDelivery',
         ]);
+
+        AppCache::bumpDashboard();
 
         return response()->json([
             'status' => 'success',
@@ -1680,7 +1703,122 @@ class PaymentController extends Controller
             notes: "Subscription {$subscription->subscription_number} activated for member {$member?->name} upon verified payment {$payment->payment_number}"
         );
 
+        AppCache::bumpDashboard();
+
         return $subscription;
+    }
+
+    /**
+     * Build monthly revenue & expense series and operational trend comparisons.
+     */
+    public static function buildMonthlySummaryData(): array
+    {
+        $months = [];
+        for ($i = 7; $i >= 0; $i--) {
+            $date = Carbon::now()->subMonths($i)->startOfMonth();
+            $months[] = [
+                'ym'    => $date->format('Y-m'),
+                'label' => $date->format('M'),
+            ];
+        }
+
+        $driver = DB::connection()->getDriverName();
+        $paidYmExpr = $driver === 'sqlite'
+            ? "strftime('%Y-%m', paid_at)"
+            : "DATE_FORMAT(paid_at, '%Y-%m')";
+        $expYmExpr = $driver === 'sqlite'
+            ? "strftime('%Y-%m', expense_date)"
+            : "DATE_FORMAT(expense_date, '%Y-%m')";
+
+        // Revenue per month (completed payments)
+        $revenueRows = Payment::where('status', 'completed')
+            ->selectRaw("{$paidYmExpr} as ym, SUM(amount) as total")
+            ->where('paid_at', '>=', Carbon::now()->subMonths(7)->startOfMonth())
+            ->groupBy('ym')
+            ->get()
+            ->keyBy('ym');
+
+        // Expense per month (approved or paid expenses)
+        $expenseRows = \App\Models\Expense::whereIn('status', ['approved', 'paid'])
+            ->selectRaw("{$expYmExpr} as ym, SUM(amount) as total")
+            ->where('expense_date', '>=', Carbon::now()->subMonths(7)->startOfMonth()->toDateString())
+            ->groupBy('ym')
+            ->get()
+            ->keyBy('ym');
+
+        // Previous month totals for trend calculation
+        $prevMonthStart = Carbon::now()->subMonth()->startOfMonth();
+        $prevMonthEnd   = Carbon::now()->subMonth()->endOfMonth();
+        $currMonthStart = Carbon::now()->startOfMonth();
+
+        $revTotals = Payment::where('status', 'completed')
+            ->where('paid_at', '>=', $prevMonthStart)
+            ->selectRaw("
+                COALESCE(SUM(CASE WHEN paid_at <= ? THEN amount ELSE 0 END), 0) as prev_rev,
+                COALESCE(SUM(CASE WHEN paid_at >= ? THEN amount ELSE 0 END), 0) as curr_rev
+            ", [$prevMonthEnd, $currMonthStart])
+            ->first();
+        $prevRevenue = (float) ($revTotals->prev_rev ?? 0);
+        $currRevenue = (float) ($revTotals->curr_rev ?? 0);
+
+        $expTotals = \App\Models\Expense::whereIn('status', ['approved', 'paid'])
+            ->where('expense_date', '>=', $prevMonthStart->toDateString())
+            ->selectRaw("
+                COALESCE(SUM(CASE WHEN expense_date <= ? THEN amount ELSE 0 END), 0) as prev_exp,
+                COALESCE(SUM(CASE WHEN expense_date >= ? THEN amount ELSE 0 END), 0) as curr_exp
+            ", [$prevMonthEnd->toDateString(), $currMonthStart->toDateString()])
+            ->first();
+        $prevExpenses = (float) ($expTotals->prev_exp ?? 0);
+        $currExpenses = (float) ($expTotals->curr_exp ?? 0);
+
+        // Yesterday vs today check-ins trend
+        $today = Carbon::today();
+        $yesterday = Carbon::yesterday();
+        $checkInTotals = \App\Models\AttendanceRecord::where('status', 'admitted')
+            ->where('check_in_time', '>=', $yesterday->copy()->startOfDay())
+            ->selectRaw("
+                SUM(CASE WHEN check_in_time >= ? THEN 1 ELSE 0 END) as today_cnt,
+                SUM(CASE WHEN check_in_time < ? THEN 1 ELSE 0 END) as yesterday_cnt
+            ", [$today->copy()->startOfDay(), $today->copy()->startOfDay()])
+            ->first();
+        $todayCheckIns = (int) ($checkInTotals->today_cnt ?? 0);
+        $yesterdayCheckIns = (int) ($checkInTotals->yesterday_cnt ?? 0);
+
+        // Members: last 30 days vs prior 30 days for sign-up trend
+        $thirtyDaysAgo = Carbon::today()->subDays(30);
+        $sixtyDaysAgo  = Carbon::today()->subDays(60);
+        $signupTotals = \App\Models\User::role('member')
+            ->where('created_at', '>=', $sixtyDaysAgo)
+            ->selectRaw("
+                SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) as recent_cnt,
+                SUM(CASE WHEN created_at < ? THEN 1 ELSE 0 END) as prior_cnt
+            ", [$thirtyDaysAgo, $thirtyDaysAgo])
+            ->first();
+        $recentSignups = (int) ($signupTotals->recent_cnt ?? 0);
+        $priorSignups = (int) ($signupTotals->prior_cnt ?? 0);
+
+        $series = array_map(function ($m) use ($revenueRows, $expenseRows) {
+            $key = $m['ym'];
+            return [
+                'month' => $m['label'],
+                'rev'   => (float) ($revenueRows[$key]->total ?? 0),
+                'exp'   => (float) ($expenseRows[$key]->total ?? 0),
+            ];
+        }, $months);
+
+        $pct = fn($curr, $prev) => $prev > 0
+            ? round((($curr - $prev) / $prev) * 100, 1)
+            : ($curr > 0 ? 100.0 : 0.0);
+
+        return [
+            'series'   => $series,
+            'trends'   => [
+                'revenue_vs_last_month'  => $pct($currRevenue, $prevRevenue),
+                'expenses_vs_last_month' => $pct($currExpenses, $prevExpenses),
+                'checkins_vs_yesterday'  => $pct($todayCheckIns, $yesterdayCheckIns),
+                'signups_vs_prior_30d'   => $pct($recentSignups, $priorSignups),
+            ],
+        ];
     }
 
     /**
@@ -1698,91 +1836,9 @@ class PaymentController extends Controller
             ], Response::HTTP_FORBIDDEN);
         }
 
-        $months = [];
-        for ($i = 7; $i >= 0; $i--) {
-            $date = Carbon::now()->subMonths($i)->startOfMonth();
-            $months[] = [
-                'year'  => (int) $date->format('Y'),
-                'month' => (int) $date->format('n'),
-                'label' => $date->format('M'),
-            ];
-        }
-
-        // Revenue per month (completed payments)
-        $revenueRows = Payment::where('status', 'completed')
-            ->selectRaw('YEAR(paid_at) as yr, MONTH(paid_at) as mo, SUM(amount) as total')
-            ->where('paid_at', '>=', Carbon::now()->subMonths(7)->startOfMonth())
-            ->groupByRaw('YEAR(paid_at), MONTH(paid_at)')
-            ->get()
-            ->keyBy(fn($r) => "{$r->yr}-{$r->mo}");
-
-        // Expense per month (approved or paid expenses)
-        $expenseRows = \App\Models\Expense::whereIn('status', ['approved', 'paid'])
-            ->selectRaw('YEAR(expense_date) as yr, MONTH(expense_date) as mo, SUM(amount) as total')
-            ->where('expense_date', '>=', Carbon::now()->subMonths(7)->startOfMonth()->toDateString())
-            ->groupByRaw('YEAR(expense_date), MONTH(expense_date)')
-            ->get()
-            ->keyBy(fn($r) => "{$r->yr}-{$r->mo}");
-
-        // Previous month totals for trend calculation
-        $prevMonthStart = Carbon::now()->subMonth()->startOfMonth();
-        $prevMonthEnd   = Carbon::now()->subMonth()->endOfMonth();
-        $prevRevenue    = Payment::where('status', 'completed')
-            ->whereBetween('paid_at', [$prevMonthStart, $prevMonthEnd])
-            ->sum('amount');
-        $prevExpenses   = \App\Models\Expense::whereIn('status', ['approved', 'paid'])
-            ->whereBetween('expense_date', [$prevMonthStart->toDateString(), $prevMonthEnd->toDateString()])
-            ->sum('amount');
-
-        // Current month
-        $currMonthStart = Carbon::now()->startOfMonth();
-        $currRevenue    = Payment::where('status', 'completed')
-            ->where('paid_at', '>=', $currMonthStart)
-            ->sum('amount');
-        $currExpenses   = \App\Models\Expense::whereIn('status', ['approved', 'paid'])
-            ->where('expense_date', '>=', $currMonthStart->toDateString())
-            ->sum('amount');
-
-        // Yesterday vs today check-ins trend
-        $today         = Carbon::today();
-        $yesterday     = Carbon::yesterday();
-        $todayCheckIns = \App\Models\AttendanceRecord::where('status', 'admitted')
-            ->whereDate('check_in_time', $today)->count();
-        $yesterdayCheckIns = \App\Models\AttendanceRecord::where('status', 'admitted')
-            ->whereDate('check_in_time', $yesterday)->count();
-
-        // Members: last 30 days vs prior 30 days for sign-up trend
-        $thirtyDaysAgo  = Carbon::today()->subDays(30);
-        $sixtyDaysAgo   = Carbon::today()->subDays(60);
-        $recentSignups  = \App\Models\User::role('member')->where('created_at', '>=', $thirtyDaysAgo)->count();
-        $priorSignups   = \App\Models\User::role('member')
-            ->whereBetween('created_at', [$sixtyDaysAgo, $thirtyDaysAgo])->count();
-
-        $series = array_map(function ($m) use ($revenueRows, $expenseRows) {
-            $key = "{$m['year']}-{$m['month']}";
-            return [
-                'month' => $m['label'],
-                'rev'   => (float) ($revenueRows[$key]->total ?? 0),
-                'exp'   => (float) ($expenseRows[$key]->total ?? 0),
-            ];
-        }, $months);
-
-        // Safe percentage change helper (avoids divide-by-zero)
-        $pct = fn($curr, $prev) => $prev > 0
-            ? round((($curr - $prev) / $prev) * 100, 1)
-            : ($curr > 0 ? 100.0 : 0.0);
-
         return response()->json([
             'status' => 'success',
-            'data' => [
-                'series'   => $series,
-                'trends'   => [
-                    'revenue_vs_last_month'  => $pct($currRevenue, $prevRevenue),
-                    'expenses_vs_last_month' => $pct($currExpenses, $prevExpenses),
-                    'checkins_vs_yesterday'  => $pct($todayCheckIns, $yesterdayCheckIns),
-                    'signups_vs_prior_30d'   => $pct($recentSignups, $priorSignups),
-                ],
-            ],
+            'data' => self::buildMonthlySummaryData(),
         ]);
     }
 

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\MembershipPlanResource;
 use App\Models\MembershipPlan;
 use App\Rules\ValidMoneyAmount;
+use App\Services\AppCache;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -99,6 +100,7 @@ class MembershipPlanController extends Controller
             newValues: ['name' => $plan->name, 'price' => $plan->price, 'slug' => $plan->slug],
             notes: "Created membership plan {$plan->name} ({$plan->price} {$plan->currency})"
         );
+        AppCache::bumpLanding();
 
         return response()->json([
             'status' => 'success',
@@ -157,6 +159,7 @@ class MembershipPlanController extends Controller
         }
 
         $membership_plan->update($validated);
+        AppCache::bumpLanding();
 
         AuditLogger::log(
             action: 'plan.updated',
@@ -183,6 +186,7 @@ class MembershipPlanController extends Controller
         if ($activeSubscriptions > 0) {
             // If active members are currently subscribed, deactivate instead of force deleting
             $membership_plan->update(['is_active' => false]);
+            AppCache::bumpLanding();
 
             AuditLogger::log(
                 action: 'plan.deactivated',
@@ -197,6 +201,7 @@ class MembershipPlanController extends Controller
         }
 
         $membership_plan->delete();
+        AppCache::bumpLanding();
 
         AuditLogger::log(
             action: 'plan.deleted',

@@ -398,6 +398,18 @@ class PaymentManagementTest extends TestCase
                 ],
             ]);
 
+        // 3b. Payments summary also exposes month_expenses for Net Profit calculations
+        $paymentSummaryRes = $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->getJson('/api/payments/summary');
+
+        $paymentSummaryRes->assertStatus(200)
+            ->assertJson([
+                'status' => 'success',
+                'data' => [
+                    'month_expenses' => 450,
+                ],
+            ]);
+
         $this->app['auth']->forgetGuards();
 
         // 4. Owner soft deletes expense

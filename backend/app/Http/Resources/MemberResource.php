@@ -55,6 +55,13 @@ class MemberResource extends JsonResource
                 ->first();
         });
 
+        // Latest subscription record (so UI distinguishes cancelled / frozen / expired passes)
+        $latestSubscription = $this->whenLoaded('subscriptions', function () {
+            return $this->subscriptions
+                ->sortByDesc('id')
+                ->first();
+        });
+
         return [
             'id' => $this->id,
             'user_id' => $this->user_id,
@@ -85,6 +92,8 @@ class MemberResource extends JsonResource
             'joined_at' => $this->joined_at?->format('Y-m-d'),
             'card_expires_at' => $this->joined_at ? $this->joined_at->copy()->addYear()->format('Y-m-d') : null,
             'created_at' => $this->created_at?->toIso8601String(),
+            'engagement' => $this->resource->getAttribute('engagement_summary')
+                ?? self::computeEngagementForUser($this->user_id),
             'active_subscription' => $activeSubscription ? [
                 'id' => $activeSubscription->id,
                 'subscription_number' => $activeSubscription->subscription_number,
@@ -94,6 +103,19 @@ class MemberResource extends JsonResource
                 'end_date' => $activeSubscription->end_date?->format('Y-m-d'),
                 'status' => $activeSubscription->status,
                 'days_remaining' => $activeSubscription->days_remaining,
+            ] : null,
+            'latest_subscription' => $latestSubscription ? [
+                'id' => $latestSubscription->id,
+                'subscription_number' => $latestSubscription->subscription_number,
+                'membership_plan_id' => $latestSubscription->membership_plan_id,
+                'plan_name' => $latestSubscription->membershipPlan?->name,
+                'start_date' => $latestSubscription->start_date?->format('Y-m-d'),
+                'end_date' => $latestSubscription->end_date?->format('Y-m-d'),
+                'status' => $latestSubscription->status,
+                'cancelled_at' => $latestSubscription->cancelled_at?->toIso8601String(),
+                'cancellation_reason' => $latestSubscription->cancellation_reason,
+                'frozen_until' => $latestSubscription->frozen_until?->format('Y-m-d'),
+                'days_remaining' => $latestSubscription->days_remaining,
             ] : null,
             'assigned_trainer' => $activeTrainerAssignment ? [
                 'assignment_id' => $activeTrainerAssignment->id,
@@ -107,6 +129,126 @@ class MemberResource extends JsonResource
                 'end_date' => $activeTrainerAssignment->end_date?->format('Y-m-d'),
                 'days_remaining' => $activeTrainerAssignment->end_date ? max(0, (int) \Carbon\Carbon::today()->diffInDays(\Carbon\Carbon::parse($activeTrainerAssignment->end_date), false)) : null,
             ] : null,
+        ];
+    }
+
+    /**
+     * Batch-attach 7-day attendance engagement metrics to a collection of MemberProfile models.
+     */
+    public static function attachEngagementMetrics(iterable $profiles): void
+    {
+        $collection = collect($profiles)->values();
+        if ($collection->isEmpty()) {
+            return;
+        }
+
+        $userIds = $collection->pluck('user_id')->filter()->unique()->values();
+        $today = \Carbon\Carbon::today();
+        $dayKeys = self::buildSevenDayKeys($today);
+
+        if ($userIds->isEmpty()) {
+            foreach ($collection as $profile) {
+                $profile->setAttribute('engagement_summary', self::formatEngagementPayload(null, collect(), $dayKeys, $today));
+            }
+            return;
+        }
+
+        $windowStart = $today->copy()->subDays(6)->startOfDay();
+
+        $lastVisits = \App\Models\AttendanceRecord::query()
+            ->where('status', 'admitted')
+            ->whereIn('member_id', $userIds)
+            ->select('member_id', \Illuminate\Support\Facades\DB::raw('MAX(check_in_time) as last_check_in'))
+            ->groupBy('member_id')
+            ->pluck('last_check_in', 'member_id');
+
+        $recentCheckIns = \App\Models\AttendanceRecord::query()
+            ->where('status', 'admitted')
+            ->whereIn('member_id', $userIds)
+            ->where('check_in_time', '>=', $windowStart)
+            ->get(['member_id', 'check_in_time'])
+            ->groupBy('member_id');
+
+        foreach ($collection as $profile) {
+            $uid = $profile->user_id;
+            $profile->setAttribute(
+                'engagement_summary',
+                self::formatEngagementPayload(
+                    $uid ? $lastVisits->get($uid) : null,
+                    $uid ? ($recentCheckIns->get($uid) ?? collect()) : collect(),
+                    $dayKeys,
+                    $today
+                )
+            );
+        }
+    }
+
+    private static function computeEngagementForUser(?int $userId): array
+    {
+        $today = \Carbon\Carbon::today();
+        $dayKeys = self::buildSevenDayKeys($today);
+
+        if (! $userId) {
+            return self::formatEngagementPayload(null, collect(), $dayKeys, $today);
+        }
+
+        $windowStart = $today->copy()->subDays(6)->startOfDay();
+
+        $lastCheckIn = \App\Models\AttendanceRecord::query()
+            ->where('status', 'admitted')
+            ->where('member_id', $userId)
+            ->max('check_in_time');
+
+        $recent = \App\Models\AttendanceRecord::query()
+            ->where('status', 'admitted')
+            ->where('member_id', $userId)
+            ->where('check_in_time', '>=', $windowStart)
+            ->get(['member_id', 'check_in_time']);
+
+        return self::formatEngagementPayload($lastCheckIn, $recent, $dayKeys, $today);
+    }
+
+    private static function buildSevenDayKeys(\Carbon\Carbon $today): array
+    {
+        $keys = [];
+        for ($d = 6; $d >= 0; $d--) {
+            $keys[] = $today->copy()->subDays($d)->toDateString();
+        }
+        return $keys;
+    }
+
+    private static function formatEngagementPayload($lastCheckInRaw, $recentRecords, array $dayKeys, \Carbon\Carbon $today): array
+    {
+        $visitedDateSet = collect($recentRecords)
+            ->filter(fn ($rec) => ! empty($rec->check_in_time))
+            ->map(fn ($rec) => \Carbon\Carbon::parse($rec->check_in_time)->toDateString())
+            ->flip();
+
+        $dots = array_map(fn ($dateKey) => $visitedDateSet->has($dateKey), $dayKeys);
+        $recentVisits = count(array_filter($dots));
+
+        if (! $lastCheckInRaw) {
+            return [
+                'dots' => $dots,
+                'days_since_last_visit' => null,
+                'last_visit_label' => 'NEVER',
+                'recent_7d_visits' => $recentVisits,
+                'last_check_in_at' => null,
+            ];
+        }
+
+        $lastDay = \Carbon\Carbon::parse($lastCheckInRaw)->startOfDay();
+        $daysSince = max(0, (int) $lastDay->diffInDays($today, false));
+        $label = $daysSince === 0
+            ? 'TODAY'
+            : ($daysSince === 1 ? '1D AGO' : "{$daysSince}D AGO");
+
+        return [
+            'dots' => $dots,
+            'days_since_last_visit' => $daysSince,
+            'last_visit_label' => $label,
+            'recent_7d_visits' => $recentVisits,
+            'last_check_in_at' => \Carbon\Carbon::parse($lastCheckInRaw)->toIso8601String(),
         ];
     }
 }

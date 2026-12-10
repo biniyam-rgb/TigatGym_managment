@@ -6,6 +6,7 @@ import LoginForm from './components/LoginForm';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import BrandLogo from './components/BrandLogo';
+import apiClient from './services/api';
 import './App.css';
 
 // Code-split route/view components with React.lazy for instant initial page loads
@@ -35,17 +36,17 @@ const ChapaVerificationModal = lazy(() => import('./components/ChapaVerification
 
 function ViewLoadingSkeleton() {
   return (
-    <div style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+    <div style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.25rem', width: '100%' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ width: '220px', height: '32px', borderRadius: '8px', background: 'var(--border, #2a2a2a)', opacity: 0.6 }} />
-        <div style={{ width: '120px', height: '36px', borderRadius: '8px', background: 'var(--border, #2a2a2a)', opacity: 0.6 }} />
+        <div className="skeleton-pulse" style={{ width: '220px', height: '32px', borderRadius: '8px' }} />
+        <div className="skeleton-pulse" style={{ width: '120px', height: '36px', borderRadius: '8px' }} />
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
         {[1, 2, 3, 4].map((i) => (
-          <div key={i} style={{ height: '90px', borderRadius: '12px', background: 'var(--card-bg, #1a1a1a)', border: '1px solid var(--border, #2a2a2a)', opacity: 0.7 }} />
+          <div key={i} className="skeleton-pulse" style={{ height: '94px', borderRadius: '12px' }} />
         ))}
       </div>
-      <div style={{ height: '350px', borderRadius: '12px', background: 'var(--card-bg, #1a1a1a)', border: '1px solid var(--border, #2a2a2a)', opacity: 0.7 }} />
+      <div className="skeleton-pulse" style={{ height: '340px', borderRadius: '12px' }} />
     </div>
   );
 }
@@ -60,6 +61,7 @@ function GymCoreApp() {
     return 'landing';
   });
   const [navParams, setNavParams] = useState(null);
+  const [navToken, setNavToken] = useState(0);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [chapaVerificationRef, setChapaVerificationRef] = useState(null);
 
@@ -93,6 +95,7 @@ function GymCoreApp() {
   // Seamless navigation with parameters (e.g. { openRegister: true })
   const handleNavigate = (view, params = null) => {
     setNavParams(params);
+    setNavToken((n) => n + 1);
     setActiveView(view);
   };
 
@@ -140,6 +143,7 @@ function GymCoreApp() {
   // Global Refresh Key to instantly reload any active view on demand
   const [refreshKey, setRefreshKey] = useState(0);
   const handleRefresh = useCallback(() => {
+    apiClient.clearCache();
     setRefreshKey((k) => k + 1);
   }, []);
 
@@ -158,14 +162,23 @@ function GymCoreApp() {
 
   if (isLoading) {
     return (
-      <div className="gymcore-container" style={{ justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ marginBottom: 16 }}>
-            <BrandLogo variant="login" size={120} showSubtext={false} />
+      <div className="gymcore-container" style={{ flexDirection: 'column', minHeight: '100vh', width: '100%' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '14px 28px',
+            borderBottom: `1px solid ${theme === 'light' ? 'rgba(226,232,240,0.8)' : 'rgba(148,163,184,0.16)'}`,
+          }}
+        >
+          <BrandLogo variant="login" size={96} showSubtext={false} />
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <div className="skeleton-pulse" style={{ width: 96, height: 32, borderRadius: 8 }} />
+            <div className="skeleton-pulse" style={{ width: 34, height: 34, borderRadius: '50%' }} />
           </div>
-          <h3 style={{ color: theme === 'light' ? '#0f172a' : '#fff' }}>Connecting to GymCore Security Engine...</h3>
-          <span className="spinner" style={{ width: 28, height: 28, marginTop: 12 }}></span>
         </div>
+        <ViewLoadingSkeleton />
       </div>
     );
   }
@@ -232,13 +245,21 @@ function GymCoreApp() {
               <MemberDirectory
                 initialOpenRegister={Boolean(navParams?.openRegister)}
                 initialSearch={navParams?.search || ''}
+                initialAction={navParams?.action || ''}
+                initialMemberId={navParams?.memberId || null}
+                initialNavToken={navToken}
               />
             )}
             {activeView === 'memberships' && (
               isMember ? (
                 <MemberMembershipCardView onNavigate={handleNavigate} />
               ) : (
-                <SubscriptionManagement />
+                <SubscriptionManagement
+                  initialSearch={navParams?.search || ''}
+                  initialSubscriptionId={navParams?.subscriptionId || null}
+                  initialOpenRenew={Boolean(navParams?.openRenew)}
+                  initialNavToken={navToken}
+                />
               )
             )}
             {(activeView === 'payments' || activeView === 'expenses') && (

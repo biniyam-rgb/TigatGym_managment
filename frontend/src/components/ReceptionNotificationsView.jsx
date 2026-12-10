@@ -8,6 +8,7 @@ import {
   persistDismissedNotifIds,
 } from '../utils/memberNotifications';
 import './ReceptionNotificationsView.css';
+import { ListStreamSkeleton } from './SkeletonUI';
 
 // Crisp Modern SVG Icons (100% Zero-Emoji Compliant)
 const Icons = {
@@ -310,6 +311,9 @@ export default function ReceptionNotificationsView({ onNavigate }) {
       date: formatNotificationDate(alert.suspended_at || 'Recent'),
       actionText: alert.type === 'suspended' ? 'Review Member' : 'Renew Subscription',
       actionView: alert.type === 'suspended' ? 'members' : 'memberships',
+      actionParams: alert.type === 'suspended'
+        ? { search: alert.member_code || alert.member_name || '', memberId: alert.member_id, action: 'followup' }
+        : { search: alert.member_code || alert.member_name || '', subscriptionId: alert.id, openRenew: true },
     }));
   }, [data]);
 
@@ -521,10 +525,7 @@ export default function ReceptionNotificationsView({ onNavigate }) {
       {/* ── Notification Cards Stream ── */}
       <div className="notif-stream-list">
         {isLoading ? (
-          <div style={{ padding: 50, textAlign: 'center', color: '#94a3b8' }}>
-            <div className="spinner" style={{ margin: '0 auto 10px' }} />
-            <div>{isMember ? 'Loading your updates...' : 'Loading notification feed...'}</div>
-          </div>
+          <ListStreamSkeleton count={6} hasAvatar />
         ) : filteredList.length === 0 ? (
           <div className="notif-empty-card-modern">
             <Icons.CheckCircle size={36} color="#10b981" />
@@ -622,7 +623,7 @@ export default function ReceptionNotificationsView({ onNavigate }) {
                     <button
                       type="button"
                       className={`notif-action-btn-modern ${isSuspended ? 'danger-action' : 'primary-action'}`}
-                      onClick={() => onNavigate && onNavigate(item.actionView)}
+                      onClick={() => onNavigate && onNavigate(item.actionView, item.actionParams || null)}
                     >
                       <span>{item.actionText}</span>
                       <Icons.ArrowRight size={12} />

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../context/useAuth';
+import { SkeletonBox } from './SkeletonUI';
 
 const Icons = {
   User: ({ size = 20, className = '' }) => (
@@ -777,7 +778,7 @@ export default function ReceptionProfileView({ onOpenPasswordModal, onNavigate }
             >
               {isSubmitting ? (
                 <>
-                  <span className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }}></span>
+                  <SkeletonBox width={14} height={14} radius={999} />
                   <span>Saving Changes...</span>
                 </>
               ) : (

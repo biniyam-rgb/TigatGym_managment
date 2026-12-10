@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import apiClient from '../services/api';
 import { useAuth } from '../context/useAuth';
 import useDebounce from '../hooks/useDebounce';
+import { TableSkeletonRows } from './SkeletonUI';
 import {
   validateHumanName,
   validatePhoneNumber,
@@ -437,11 +438,7 @@ export default function UserManagement() {
           </thead>
           <tbody>
             {isLoading ? (
-              <tr>
-                <td colSpan="6" className="text-center py-4">
-                  <span className="spinner"></span> Loading user accounts...
-                </td>
-              </tr>
+              <TableSkeletonRows rows={7} columns={6} />
             ) : users.length === 0 ? (
               <tr>
                 <td colSpan="6" className="text-center py-4 text-muted">
@@ -590,115 +587,140 @@ export default function UserManagement() {
 
       {/* Create User Modal */}
       {isCreateOpen && (
-        <div className="modal-backdrop">
-          <div className="modal-card">
-            <div className="modal-header">
-              <h3>Create New User Account</h3>
+        <div className="modal-backdrop" onClick={() => setIsCreateOpen(false)}>
+          <div className="modal-card modal-wide-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div className="renew-header-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <line x1="19" y1="8" x2="19" y2="14" />
+                    <line x1="22" y1="11" x2="16" y2="11" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="renew-header-title">Create New User Account</h3>
+                  <div className="renew-header-sub">
+                    Provision staff or role-based access to GymCore
+                  </div>
+                </div>
+              </div>
               <button
                 type="button"
-                className="btn-close"
+                className="modal-close-btn"
                 onClick={() => setIsCreateOpen(false)}
+                aria-label="Close modal"
               >
-                ×
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
               </button>
             </div>
             <form onSubmit={handleCreateUser} className="modal-form">
-              <div className="form-group">
-                <label>Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  className={`form-control ${formErrors.name ? 'input-has-error' : ''}`}
-                  placeholder="Enter staff full name"
-                  value={createForm.name}
-                  onChange={(e) => {
-                    setCreateForm({ ...createForm, name: e.target.value });
-                    if (formErrors.name) setFormErrors({ ...formErrors, name: null });
-                  }}
-                />
-                <FieldError error={formErrors.name} />
-              </div>
+              <div className="modal-grid-2">
+                <div className="modal-col">
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label>Full Name *</label>
+                    <input
+                      type="text"
+                      required
+                      className={`form-control ${formErrors.name ? 'input-has-error' : ''}`}
+                      placeholder="Enter staff full name"
+                      value={createForm.name}
+                      onChange={(e) => {
+                        setCreateForm({ ...createForm, name: e.target.value });
+                        if (formErrors.name) setFormErrors({ ...formErrors, name: null });
+                      }}
+                    />
+                    <FieldError error={formErrors.name} />
+                  </div>
 
-              <div className="form-group">
-                <label>Email Address *</label>
-                <input
-                  type="email"
-                  required
-                  className={`form-control ${formErrors.email ? 'input-has-error' : ''}`}
-                  placeholder="Enter staff email address"
-                  value={createForm.email}
-                  onChange={(e) => {
-                    setCreateForm({ ...createForm, email: e.target.value });
-                    if (formErrors.email) setFormErrors({ ...formErrors, email: null });
-                  }}
-                />
-                <FieldError error={formErrors.email} />
-              </div>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label>Email Address *</label>
+                    <input
+                      type="email"
+                      required
+                      className={`form-control ${formErrors.email ? 'input-has-error' : ''}`}
+                      placeholder="Enter staff email address"
+                      value={createForm.email}
+                      onChange={(e) => {
+                        setCreateForm({ ...createForm, email: e.target.value });
+                        if (formErrors.email) setFormErrors({ ...formErrors, email: null });
+                      }}
+                    />
+                    <FieldError error={formErrors.email} />
+                  </div>
 
-              <div className="form-group">
-                <label>Phone Number (Optional)</label>
-                <input
-                  type="text"
-                  className={`form-control ${formErrors.phone ? 'input-has-error' : ''}`}
-                  placeholder="e.g. 0911223344 or +251911223344"
-                  value={createForm.phone}
-                  onChange={(e) => {
-                    setCreateForm({ ...createForm, phone: e.target.value });
-                    if (formErrors.phone) setFormErrors({ ...formErrors, phone: null });
-                  }}
-                />
-                <FieldError error={formErrors.phone} />
-              </div>
-
-              <div className="form-group">
-                <label>Temporary Password *</label>
-                <input
-                  type="text"
-                  required
-                  minLength={8}
-                  className={`form-control ${formErrors.password ? 'input-has-error' : ''}`}
-                  value={createForm.password}
-                  onChange={(e) => {
-                    setCreateForm({ ...createForm, password: e.target.value });
-                    if (formErrors.password) setFormErrors({ ...formErrors, password: null });
-                  }}
-                />
-                <FieldError error={formErrors.password} />
-              </div>
-
-              <div className="form-row-2">
-                <div className="form-group">
-                  <label>Assign Role</label>
-                  <select
-                    className="form-control"
-                    value={createForm.role}
-                    onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
-                  >
-                    {roles
-                      .filter((r) => isOwner || r.name !== 'owner')
-                      .map((r) => (
-                        <option key={r.id} value={r.name}>
-                          {r.display_name}
-                        </option>
-                      ))}
-                  </select>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label>Phone Number (Optional)</label>
+                    <input
+                      type="text"
+                      className={`form-control ${formErrors.phone ? 'input-has-error' : ''}`}
+                      placeholder="e.g. 0911223344 or +251911223344"
+                      value={createForm.phone}
+                      onChange={(e) => {
+                        setCreateForm({ ...createForm, phone: e.target.value });
+                        if (formErrors.phone) setFormErrors({ ...formErrors, phone: null });
+                      }}
+                    />
+                    <FieldError error={formErrors.phone} />
+                  </div>
                 </div>
 
-                <div className="form-group">
-                  <label>Status</label>
-                  <select
-                    className="form-control"
-                    value={createForm.status}
-                    onChange={(e) => setCreateForm({ ...createForm, status: e.target.value })}
-                  >
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                    <option value="suspended">Suspended</option>
-                  </select>
+                <div className="modal-col">
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label>Temporary Password *</label>
+                    <input
+                      type="text"
+                      required
+                      minLength={8}
+                      className={`form-control ${formErrors.password ? 'input-has-error' : ''}`}
+                      value={createForm.password}
+                      onChange={(e) => {
+                        setCreateForm({ ...createForm, password: e.target.value });
+                        if (formErrors.password) setFormErrors({ ...formErrors, password: null });
+                      }}
+                    />
+                    <FieldError error={formErrors.password} />
+                  </div>
+
+                  <div className="form-row-2">
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label>Assign Role</label>
+                      <select
+                        className="form-control"
+                        value={createForm.role}
+                        onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
+                      >
+                        {roles
+                          .filter((r) => isOwner || r.name !== 'owner')
+                          .map((r) => (
+                            <option key={r.id} value={r.name}>
+                              {r.display_name}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label>Status</label>
+                      <select
+                        className="form-control"
+                        value={createForm.status}
+                        onChange={(e) => setCreateForm({ ...createForm, status: e.target.value })}
+                      >
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                        <option value="suspended">Suspended</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="modal-actions">
+              <div className="renew-modal-footer">
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -709,7 +731,7 @@ export default function UserManagement() {
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="renew-btn-primary"
                   disabled={isSubmitting}
                 >
                   {isSubmitting ? 'Creating...' : 'Create Account'}
@@ -722,23 +744,35 @@ export default function UserManagement() {
 
       {/* Role Assignment Modal */}
       {roleModalUser && (
-        <div className="modal-backdrop">
-          <div className="modal-card">
-            <div className="modal-header">
-              <h3>Assign Role to {roleModalUser.name}</h3>
+        <div className="modal-backdrop" onClick={() => setRoleModalUser(null)}>
+          <div className="modal-card" style={{ maxWidth: 620, width: 'min(94vw, 620px)' }} onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div className="renew-header-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="renew-header-title">Assign Role to {roleModalUser.name}</h3>
+                  <div className="renew-header-sub">
+                    Select an additional role to grant system capabilities
+                  </div>
+                </div>
+              </div>
               <button
                 type="button"
-                className="btn-close"
+                className="modal-close-btn"
                 onClick={() => setRoleModalUser(null)}
+                aria-label="Close modal"
               >
-                ×
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
               </button>
             </div>
             <form onSubmit={handleAssignRole} className="modal-form">
-              <p className="text-muted text-sm">
-                Select an additional role to grant to this user. Each role unlocks specific system capabilities.
-              </p>
-
               <div className="form-group">
                 <label>Role</label>
                 <select
@@ -759,7 +793,7 @@ export default function UserManagement() {
                 </select>
               </div>
 
-              <div className="modal-actions">
+              <div className="renew-modal-footer">
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -769,7 +803,7 @@ export default function UserManagement() {
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="renew-btn-primary"
                   disabled={!roleToAssign}
                 >
                   Confirm Assignment
@@ -782,100 +816,99 @@ export default function UserManagement() {
 
       {/* Suspension Reason Definition Modal */}
       {suspendModalUser && (
-        <div className="modal-backdrop">
-          <div className="modal-dialog" style={{ maxWidth: 520, borderRadius: 16, overflow: 'hidden' }}>
-            <div style={{ background: '#fef2f2', borderBottom: '1px solid #fee2e2', padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 22 }}>⛔</span>
+        <div className="modal-backdrop" onClick={() => !isSuspending && setSuspendModalUser(null)}>
+          <div className="modal-card modal-wide-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div
+                  className="renew-header-icon"
+                  style={{
+                    background: 'rgba(220, 38, 38, 0.14)',
+                    borderColor: 'rgba(220, 38, 38, 0.3)',
+                    color: '#dc2626',
+                  }}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                  </svg>
+                </div>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#991b1b' }}>Suspend Account</h3>
-                  <div style={{ fontSize: 12.5, color: '#b91c1c', marginTop: 2 }}>{suspendModalUser.name} ({suspendModalUser.email})</div>
+                  <h3 className="renew-header-title" style={{ color: '#ef4444' }}>Suspend Account</h3>
+                  <div className="renew-header-sub">
+                    <strong>{suspendModalUser.name}</strong> ({suspendModalUser.email})
+                  </div>
                 </div>
               </div>
               <button
                 type="button"
-                className="btn-close"
+                className="modal-close-btn"
                 onClick={() => setSuspendModalUser(null)}
-                style={{ background: 'transparent', border: 'none', fontSize: 20, color: '#991b1b', cursor: 'pointer' }}
+                aria-label="Close modal"
               >
-                ×
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
               </button>
             </div>
 
-            <form onSubmit={handleConfirmSuspension} style={{ padding: 20 }}>
-              <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12.5, color: '#9a3412', lineHeight: 1.4 }}>
-                ℹ️ <strong>Receptionist Visibility:</strong> The reason specified below will immediately sync to the <strong>Reception Dashboard</strong> and <strong>Alerts</strong> feed so front-desk staff know why access is blocked.
-              </div>
+            <form onSubmit={handleConfirmSuspension}>
+              <div className="modal-grid-2">
+                <div className="modal-col">
+                  <div style={{ background: 'rgba(230, 124, 0, 0.08)', border: '1px solid rgba(230, 124, 0, 0.28)', borderRadius: 10, padding: '12px 14px', fontSize: 12.5, lineHeight: 1.45 }}>
+                    <strong>Receptionist & Login Block:</strong> Suspending immediately blocks login and turnstile access, and syncs this reason to the <strong>Reception Dashboard</strong> and <strong>Alerts</strong> feed.
+                  </div>
 
-              {/* Quick Presets */}
-              <div style={{ marginBottom: 14 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-                  Quick Preset Reasons:
-                </label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {PRESET_SUSPENSION_REASONS.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setSuspensionReason(preset)}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: 6,
-                        fontSize: 11.5,
-                        fontWeight: 600,
-                        border: '1px solid #e2e8f0',
-                        background: suspensionReason === preset ? '#fee2e2' : '#f8fafc',
-                        color: suspensionReason === preset ? '#991b1b' : '#475569',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {preset}
-                    </button>
-                  ))}
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                      Quick Preset Reasons
+                    </label>
+                    <div className="modal-chip-row">
+                      {PRESET_SUSPENSION_REASONS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setSuspensionReason(preset)}
+                          className={`modal-chip danger ${suspensionReason === preset ? 'active' : ''}`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="modal-col">
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 0 }}>
+                    Reason for Suspension <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <textarea
+                    required
+                    rows={4}
+                    className="form-control"
+                    value={suspensionReason}
+                    onChange={(e) => setSuspensionReason(e.target.value)}
+                    placeholder="Clearly explain the reason for suspension..."
+                    style={{ width: '100%', minHeight: 112, borderRadius: 9, padding: 10, fontSize: 13, resize: 'none' }}
+                  />
                 </div>
               </div>
 
-              {/* Textarea Reason */}
-              <div style={{ marginBottom: 20 }}>
-                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-                  Reason for Suspension <span style={{ color: '#ef4444' }}>*</span>
-                </label>
-                <textarea
-                  required
-                  rows={4}
-                  className="form-control"
-                  value={suspensionReason}
-                  onChange={(e) => setSuspensionReason(e.target.value)}
-                  placeholder="Clearly explain the reason for suspension (e.g. Failure to comply with gym rules, payment dispute, misconduct)..."
-                  style={{ width: '100%', borderRadius: 8, border: '1px solid #cbd5e1', padding: 10, fontSize: 13, boxSizing: 'border-box', background: '#fff' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <div className="renew-modal-footer">
                 <button
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => setSuspendModalUser(null)}
                   disabled={isSuspending}
-                  style={{ height: 38, padding: '0 16px', borderRadius: 8, background: '#f1f5f9', border: '1px solid #e2e8f0', color: '#475569', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSuspending || !suspensionReason.trim()}
-                  style={{
-                    height: 38,
-                    padding: '0 20px',
-                    borderRadius: 8,
-                    background: isSuspending || !suspensionReason.trim() ? '#fca5a5' : '#dc2626',
-                    border: 'none',
-                    color: '#ffffff',
-                    fontWeight: 700,
-                    fontSize: 13,
-                    cursor: isSuspending || !suspensionReason.trim() ? 'not-allowed' : 'pointer',
-                    boxShadow: '0 2px 8px rgba(220, 38, 38, 0.25)',
-                  }}
+                  className="btn btn-danger"
+                  style={{ fontWeight: 700 }}
                 >
                   {isSuspending ? 'Suspending...' : 'Confirm Suspension'}
                 </button>
