@@ -17,7 +17,7 @@ class MemberPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole('owner', 'admin', 'receptionist', 'trainer');
+        return $user->hasPermission('members.view');
     }
 
     /**
@@ -25,25 +25,24 @@ class MemberPolicy
      */
     public function view(User $user, MemberProfile $memberProfile): bool
     {
-        // Staff global access
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
-            return true;
-        }
-
         // Member accessing own profile
         if ($user->id === $memberProfile->user_id) {
             return true;
         }
 
-        // Trainer accessing assigned member
-        if ($user->hasRole('trainer')) {
+        if (! $user->hasPermission('members.view')) {
+            return false;
+        }
+
+        // Trainer-only role (without management/reception role) sees assigned members
+        if ($user->hasRole('trainer') && ! $user->hasAnyRole('owner', 'admin', 'receptionist')) {
             return TrainerAssignment::where('trainer_id', $user->id)
                 ->where('member_id', $memberProfile->user_id)
                 ->where('status', 'active')
                 ->exists();
         }
 
-        return false;
+        return true;
     }
 
     /**
@@ -51,11 +50,11 @@ class MemberPolicy
      */
     public function create(User $user): Response
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if ($user->hasPermission('members.create')) {
             return Response::allow();
         }
 
-        return Response::deny('Only authorized reception and management staff can register members.');
+        return Response::deny('You do not have permission to register members.');
     }
 
     /**
@@ -63,7 +62,7 @@ class MemberPolicy
      */
     public function update(User $user, MemberProfile $memberProfile): Response
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if ($user->hasPermission('members.edit')) {
             return Response::allow();
         }
 
@@ -80,11 +79,11 @@ class MemberPolicy
      */
     public function regenerateQr(User $user, MemberProfile $memberProfile): Response
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if ($user->hasPermission('members.edit')) {
             return Response::allow();
         }
 
-        return Response::deny('Only authorized staff can regenerate member QR identification tokens.');
+        return Response::deny('You do not have permission to regenerate member QR identification tokens.');
     }
 
     /**
@@ -92,10 +91,10 @@ class MemberPolicy
      */
     public function delete(User $user, MemberProfile $memberProfile): Response
     {
-        if ($user->hasAnyRole('owner', 'admin')) {
+        if ($user->hasPermission('members.manage_status')) {
             return Response::allow();
         }
 
-        return Response::deny('Only gym owners and administrators can remove member records.');
+        return Response::deny('You do not have permission to remove member records.');
     }
 }

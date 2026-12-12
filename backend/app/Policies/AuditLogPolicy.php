@@ -15,7 +15,7 @@ class AuditLogPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->isOwner();
+        return $user->isOwner() || $user->hasPermission('audit.view');
     }
 
     /**
@@ -23,6 +23,6 @@ class AuditLogPolicy
      */
     public function view(User $user, AuditLog $auditLog): bool
     {
-        return $user->isOwner();
+        return $user->isOwner() || $user->hasPermission('audit.view');
     }
 }

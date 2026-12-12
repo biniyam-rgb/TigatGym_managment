@@ -15,8 +15,9 @@ class UserPolicy
      */
     public function viewAny(User $user): bool
     {
-        // Owner and Admin can list users. Receptionist can view members and trainers.
-        return $user->hasAnyRole('owner', 'admin', 'receptionist');
+        // Users with user/permission access can list accounts; receptionists with members.view can query members/trainers.
+        return $user->hasAnyPermission('users.view', 'users.manage', 'users.permissions')
+            || ($user->isReceptionist() && $user->hasPermission('members.view'));
     }
 
     /**
@@ -24,24 +25,21 @@ class UserPolicy
      */
     public function view(User $user, User $target): bool
     {
-        // Owners and Admins have global view access
-        if ($user->hasAnyRole('owner', 'admin')) {
-            return true;
-        }
-
-        // Users can view their own profile
         if ($user->id === $target->id) {
             return true;
         }
 
+        if ($user->hasPermission('users.view')) {
+            return true;
+        }
+
         // Receptionists can view members and trainers
-        if ($user->hasRole('receptionist') && $target->hasAnyRole('member', 'trainer')) {
+        if ($user->hasRole('receptionist') && $user->hasPermission('members.view') && $target->hasAnyRole('member', 'trainer')) {
             return true;
         }
 
         // Trainers can view members assigned to them
-        if ($user->hasRole('trainer') && $target->hasRole('member')) {
-            // Check if member is assigned to this trainer
+        if ($user->hasRole('trainer') && $user->hasPermission('members.view') && $target->hasRole('member')) {
             $isAssigned = \App\Models\TrainerAssignment::where('trainer_id', $user->id)
                 ->where('member_id', $target->id)
                 ->where('status', 'active')
@@ -62,20 +60,31 @@ class UserPolicy
             return Response::allow();
         }
 
-        if ($user->isAdmin()) {
-            if ($targetRole === 'owner') {
-                return Response::deny('Admins cannot create owner accounts.');
+        if ($targetRole === 'owner') {
+            return Response::deny($user->isAdmin() ? 'Admins cannot create owner accounts.' : 'Only gym owners can create owner accounts.');
+        }
+
+        if ($targetRole === 'admin') {
+            return Response::deny('Only gym owners can create administrator accounts.');
+        }
+
+        if ($targetRole === 'member') {
+            if ($user->hasAnyPermission('members.create', 'users.manage')) {
+                return Response::allow();
             }
-            if ($targetRole === 'admin') {
-                return Response::deny('Only gym owners can create administrator accounts.');
-            }
+
+            return Response::deny('You do not have permission to register member accounts.');
+        }
+
+        if ($targetRole === 'trainer' && $user->hasAnyPermission('users.manage', 'trainers.manage')) {
+            return Response::allow();
+        }
+
+        if ($user->hasPermission('users.manage')) {
             return Response::allow();
         }
 
         if ($user->isReceptionist()) {
-            if ($targetRole === 'member') {
-                return Response::allow();
-            }
             return Response::deny('Receptionists can only register member accounts.');
         }
 
@@ -87,28 +96,31 @@ class UserPolicy
      */
     public function update(User $user, User $target): Response
     {
-        // Owners can update any account
         if ($user->isOwner()) {
             return Response::allow();
         }
 
-        // Target is an owner, but user is not an owner
-        if ($target->isOwner() && ! $user->isOwner()) {
+        if ($target->isOwner()) {
             return Response::deny('Only gym owners can update owner accounts.');
         }
 
-        // Admin can update staff (except owners) and members
-        if ($user->isAdmin()) {
-            return Response::allow();
-        }
-
-        // Receptionists can update member details
-        if ($user->isReceptionist() && $target->hasRole('member')) {
-            return Response::allow();
-        }
-
-        // Members can only update their own profile
         if ($user->id === $target->id) {
+            return Response::allow();
+        }
+
+        if ($target->isAdmin()) {
+            return Response::deny('Only gym owners can update administrator accounts.');
+        }
+
+        if ($target->hasRole('member') && $user->hasPermission('members.edit')) {
+            return Response::allow();
+        }
+
+        if ($target->hasRole('trainer') && $user->hasPermission('trainers.manage')) {
+            return Response::allow();
+        }
+
+        if ($user->hasPermission('users.manage')) {
             return Response::allow();
         }
 
@@ -124,13 +136,11 @@ class UserPolicy
             return Response::deny('You cannot deactivate or suspend your own account.');
         }
 
-        // Target is an owner
         if ($target->isOwner()) {
             if (! $user->isOwner()) {
                 return Response::deny('Only gym owners can modify owner account status.');
             }
 
-            // Check last owner safety: if target is being deactivated/suspended
             if ($newStatus !== 'active') {
                 $activeOwnersCount = User::role('owner')->where('status', 'active')->count();
                 if ($activeOwnersCount <= 1) {
@@ -143,10 +153,19 @@ class UserPolicy
             return Response::allow();
         }
 
-        if ($user->isAdmin()) {
-            if ($target->isOwner()) {
-                return Response::deny('Admins cannot modify owner status.');
-            }
+        if ($target->isAdmin()) {
+            return Response::deny('Only gym owners can modify administrator account status.');
+        }
+
+        if ($target->hasRole('member') && $user->hasPermission('members.manage_status')) {
+            return Response::allow();
+        }
+
+        if ($target->hasRole('trainer') && $user->hasPermission('trainers.manage')) {
+            return Response::allow();
+        }
+
+        if ($user->hasPermission('users.manage')) {
             return Response::allow();
         }
 
@@ -158,20 +177,17 @@ class UserPolicy
      */
     public function delete(User $user, User $target): Response
     {
-        // Target is an owner
         if ($target->isOwner()) {
             if (! $user->isOwner()) {
                 return Response::deny('Only gym owners can delete owner accounts.');
             }
 
-            // Safety rule: Never delete the last active owner
             $activeOwnersCount = User::role('owner')->where('status', 'active')->count();
             if ($activeOwnersCount <= 1) {
                 return Response::deny('Cannot delete the last active owner account.');
             }
         }
 
-        // Prevent self-deletion
         if ($user->id === $target->id) {
             return Response::deny('You cannot delete your own account.');
         }
@@ -180,13 +196,15 @@ class UserPolicy
             return Response::allow();
         }
 
-        if ($user->isAdmin()) {
-            if ($target->isOwner()) {
-                return Response::deny('Admins cannot delete owner accounts.');
-            }
-            if ($target->isAdmin()) {
-                return Response::deny('Only gym owners can delete administrator accounts.');
-            }
+        if ($target->isAdmin()) {
+            return Response::deny('Only gym owners can delete administrator accounts.');
+        }
+
+        if ($target->hasRole('member') && $user->hasPermission('members.manage_status')) {
+            return Response::allow();
+        }
+
+        if ($user->hasPermission('users.manage')) {
             return Response::allow();
         }
 
@@ -198,22 +216,18 @@ class UserPolicy
      */
     public function assignRole(User $user, User $target, string $roleName): Response
     {
-        // Only owners and admins can assign roles
-        if (! $user->hasAnyRole('owner', 'admin')) {
+        if (! $user->isOwner() && ! ($user->isAdmin() && $user->hasPermission('users.manage'))) {
             return Response::deny('You do not have permission to assign roles.');
         }
 
-        // Only owners can assign or promote to the 'owner' role
         if ($roleName === 'owner' && ! $user->isOwner()) {
             return Response::deny('Only gym owners can grant the owner role.');
         }
 
-        // Only owners can assign or promote to the 'admin' role
         if ($roleName === 'admin' && ! $user->isOwner()) {
             return Response::deny('Only gym owners can grant administrator privileges.');
         }
 
-        // Non-owners cannot modify an owner's roles
         if ($target->isOwner() && ! $user->isOwner()) {
             return Response::deny('Only gym owners can modify roles of an owner.');
         }
@@ -226,22 +240,18 @@ class UserPolicy
      */
     public function removeRole(User $user, User $target, string $roleName): Response
     {
-        // Only owners and admins can remove roles
-        if (! $user->hasAnyRole('owner', 'admin')) {
+        if (! $user->isOwner() && ! ($user->isAdmin() && $user->hasPermission('users.manage'))) {
             return Response::deny('You do not have permission to manage roles.');
         }
 
-        // Non-owners cannot remove roles from an owner
         if ($target->isOwner() && ! $user->isOwner()) {
             return Response::deny('Only gym owners can remove roles from an owner.');
         }
 
-        // Non-owners cannot remove the 'admin' role
         if ($roleName === 'admin' && ! $user->isOwner()) {
             return Response::deny('Only gym owners can revoke administrator privileges.');
         }
 
-        // If removing 'owner' role, check if target is the last active owner
         if ($roleName === 'owner') {
             if (! $user->isOwner()) {
                 return Response::deny('Only gym owners can revoke the owner role.');
@@ -254,5 +264,59 @@ class UserPolicy
         }
 
         return Response::allow();
+    }
+
+    /**
+     * Determine whether an Owner or Admin can configure granular permissions for a user or target role.
+     */
+    public function managePermissions(User $user, ?User $target = null, ?string $targetRole = null): Response
+    {
+        if ($user->isOwner()) {
+            return Response::allow();
+        }
+
+        if ($target !== null) {
+            if ($user->id === $target->id) {
+                return Response::deny('You cannot modify your own permissions.');
+            }
+
+            if ($target->isOwner() || $target->isAdmin()) {
+                return Response::deny('Only gym owners can configure owner or administrator permissions.');
+            }
+        }
+
+        if ($targetRole !== null && in_array(strtolower($targetRole), ['owner', 'admin'], true)) {
+            return Response::deny('Only gym owners can configure owner or administrator permissions.');
+        }
+
+        if ($user->isAdmin() && $user->hasPermission('users.permissions')) {
+            return Response::allow();
+        }
+
+        return Response::deny('You do not have permission to configure staff permissions.');
+    }
+
+    /**
+     * Determine whether an Owner or Admin can directly reset a user's password.
+     */
+    public function resetPassword(User $user, User $target): Response
+    {
+        if ($user->isOwner()) {
+            return Response::allow();
+        }
+
+        if ($target->isOwner()) {
+            return Response::deny('Only gym owners can reset an owner password.');
+        }
+
+        if ($target->isAdmin()) {
+            return Response::deny('Only gym owners can reset an administrator password.');
+        }
+
+        if ($user->hasPermission('users.manage')) {
+            return Response::allow();
+        }
+
+        return Response::deny('You do not have permission to reset another account password.');
     }
 }

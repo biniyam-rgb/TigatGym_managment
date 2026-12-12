@@ -17,7 +17,8 @@ class AttendancePolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole('owner', 'admin', 'receptionist', 'trainer', 'member');
+        return $user->hasRole('member')
+            || $user->hasAnyPermission('attendance.manage', 'attendance.correct', 'members.view');
     }
 
     /**
@@ -25,7 +26,10 @@ class AttendancePolicy
      */
     public function view(User $user, AttendanceRecord $record): bool
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if (
+            $user->hasAnyPermission('attendance.manage', 'attendance.correct')
+            || ($user->hasAnyRole('owner', 'admin', 'receptionist') && $user->hasPermission('members.view'))
+        ) {
             return true;
         }
 
@@ -33,7 +37,7 @@ class AttendancePolicy
             return true;
         }
 
-        if ($user->hasRole('trainer')) {
+        if ($user->hasRole('trainer') && $user->hasPermission('members.view')) {
             return TrainerAssignment::where('trainer_id', $user->id)
                 ->where('member_id', $record->member_id)
                 ->where('status', 'active')
@@ -48,11 +52,11 @@ class AttendancePolicy
      */
     public function create(User $user): Response
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if ($user->hasPermission('attendance.manage')) {
             return Response::allow();
         }
 
-        return Response::deny('Only front-desk staff and management can process member check-ins.');
+        return Response::deny('You do not have permission to process member check-ins.');
     }
 
     /**
@@ -60,11 +64,11 @@ class AttendancePolicy
      */
     public function checkOut(User $user): Response
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if ($user->hasPermission('attendance.manage')) {
             return Response::allow();
         }
 
-        return Response::deny('Only front-desk staff and management can process check-outs.');
+        return Response::deny('You do not have permission to process check-outs.');
     }
 
     /**
@@ -72,11 +76,11 @@ class AttendancePolicy
      */
     public function update(User $user, AttendanceRecord $record): Response
     {
-        if ($user->hasAnyRole('owner', 'admin')) {
+        if ($user->hasPermission('attendance.correct')) {
             return Response::allow();
         }
 
-        return Response::deny('Only administrators or owners can correct attendance history.');
+        return Response::deny('You do not have permission to correct attendance history.');
     }
 
     /**
