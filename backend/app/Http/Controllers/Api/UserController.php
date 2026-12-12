@@ -12,6 +12,7 @@ use App\Rules\ValidHumanName;
 use App\Rules\ValidMoneyAmount;
 use App\Rules\ValidPhone;
 use App\Services\AuditLogger;
+use App\Support\PermissionCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -33,8 +34,8 @@ class UserController extends Controller
         $currentUser = $request->user();
         $query = User::with(['roles', 'memberProfile', 'trainerProfile']);
 
-        // Receptionists can only view members and trainers
-        if ($currentUser->isReceptionist()) {
+        // Receptionists without user-directory permissions can only view members and trainers
+        if ($currentUser->isReceptionist() && ! $currentUser->hasPermission('users.view')) {
             $query->whereHas('roles', function ($q) {
                 $q->whereIn('name', ['member', 'trainer']);
             });
@@ -66,6 +67,12 @@ class UserController extends Controller
 
         $users = $query->latest('id')->paginate($request->integer('per_page', 15));
 
+        $users->getCollection()->transform(function (User $u) {
+            $u->setAttribute('permissions', $u->getResolvedPermissions());
+            $u->setAttribute('has_custom_permissions', $u->hasCustomPermissions());
+            return $u;
+        });
+
         return response()->json($users, Response::HTTP_OK);
     }
 
@@ -94,6 +101,8 @@ class UserController extends Controller
             'bio' => ['nullable', 'string', 'max:1000'],
             'certifications' => ['nullable', 'string', 'max:500'],
             'hourly_rate' => ['nullable', new ValidMoneyAmount(0, 100000, true)],
+            'permissions' => ['nullable', 'array'],
+            'permissions.*' => ['string'],
         ], [
             'name.required' => 'Full name is required.',
             'email.required' => 'Email address is required.',
@@ -113,7 +122,24 @@ class UserController extends Controller
             }
         }
 
-        $user = DB::transaction(function () use ($validated, $request) {
+        $customPermissions = null;
+        if ($request->has('permissions') && $request->input('permissions') !== null) {
+            $this->authorize('managePermissions', [User::class, null, $validated['role']]);
+
+            $sanitized = PermissionCatalog::sanitizeKeys($validated['permissions'] ?? []);
+            $grantable = PermissionCatalog::grantableKeysFor($request->user());
+            $disallowed = array_values(array_diff($sanitized, $grantable));
+
+            if (! $request->user()->isOwner() && ! empty($disallowed)) {
+                return response()->json([
+                    'message' => 'You cannot grant permissions that you do not hold yourself (' . implode(', ', $disallowed) . ').',
+                ], Response::HTTP_FORBIDDEN);
+            }
+
+            $customPermissions = array_values(array_intersect($sanitized, $grantable));
+        }
+
+        $user = DB::transaction(function () use ($validated, $request, $customPermissions) {
             $user = User::create([
                 'name' => $validated['name'],
                 'email' => $validated['email'],
@@ -122,6 +148,7 @@ class UserController extends Controller
                 'desk_station' => $validated['desk_station'] ?? null,
                 'emergency_contact' => $validated['emergency_contact'] ?? null,
                 'employee_id_number' => $validated['employee_id_number'] ?? null,
+                'permissions' => $customPermissions,
                 'status' => $validated['status'] ?? 'active',
                 'password' => Hash::make($validated['password']),
             ]);
@@ -209,6 +236,8 @@ class UserController extends Controller
             'status' => ['sometimes', 'string', 'in:active,inactive,suspended'],
             'suspension_reason' => ['required_if:status,suspended', 'nullable', 'string', 'min:3', 'max:1000'],
             'avatar' => ['nullable', 'string'],
+            'permissions' => ['sometimes', 'nullable', 'array'],
+            'permissions.*' => ['string'],
         ], [
             'email.unique' => 'The email address is already taken by another account.',
             'email.email' => 'Please enter a valid email address.',
@@ -222,6 +251,27 @@ class UserController extends Controller
                 throw ValidationException::withMessages([
                     'phone' => ["The phone number '{$validated['phone']}' is already registered to another user ({$existingPhoneUser->name})."],
                 ]);
+            }
+        }
+
+        // If permission modification is requested, authorize & enforce privilege boundary
+        if ($request->has('permissions')) {
+            $this->authorize('managePermissions', [$user, null]);
+
+            if ($validated['permissions'] === null) {
+                $validated['permissions'] = null;
+            } else {
+                $sanitized = PermissionCatalog::sanitizeKeys($validated['permissions']);
+                $grantable = PermissionCatalog::grantableKeysFor($request->user());
+                $disallowed = array_values(array_diff($sanitized, $grantable));
+
+                if (! $request->user()->isOwner() && ! empty($disallowed)) {
+                    return response()->json([
+                        'message' => 'You cannot grant permissions that you do not hold yourself (' . implode(', ', $disallowed) . ').',
+                    ], Response::HTTP_FORBIDDEN);
+                }
+
+                $validated['permissions'] = array_values(array_intersect($sanitized, $grantable));
             }
         }
 
@@ -398,6 +448,105 @@ class UserController extends Controller
         return response()->json([
             'message' => "Role '{$role}' removed successfully.",
             'user' => new UserResource($user->fresh(['roles', 'memberProfile', 'trainerProfile'])),
+        ], Response::HTTP_OK);
+    }
+
+    /**
+     * Update granular permissions for a staff account (Owner / permitted Admin).
+     */
+    public function updatePermissions(Request $request, User $user): JsonResponse
+    {
+        $this->authorize('managePermissions', [$user, null]);
+
+        $validated = $request->validate([
+            'permissions' => ['present', 'nullable', 'array'],
+            'permissions.*' => ['string'],
+        ]);
+
+        $previousPermissions = $user->getResolvedPermissions();
+        $wasCustom = $user->hasCustomPermissions();
+
+        if ($validated['permissions'] === null) {
+            $newPermissions = null;
+        } else {
+            $sanitized = PermissionCatalog::sanitizeKeys($validated['permissions']);
+            $grantable = PermissionCatalog::grantableKeysFor($request->user());
+            $disallowed = array_values(array_diff($sanitized, $grantable));
+
+            if (! $request->user()->isOwner() && ! empty($disallowed)) {
+                return response()->json([
+                    'message' => 'You cannot grant permissions that you do not hold yourself (' . implode(', ', $disallowed) . ').',
+                ], Response::HTTP_FORBIDDEN);
+            }
+
+            $newPermissions = array_values(array_intersect($sanitized, $grantable));
+        }
+
+        $user->permissions = $newPermissions;
+        $user->save();
+
+        $resolvedAfter = $user->fresh(['roles'])->getResolvedPermissions();
+
+        AuditLogger::log(
+            action: 'user.permissions_updated',
+            auditable: $user,
+            oldValues: [
+                'has_custom_permissions' => $wasCustom,
+                'permissions' => $previousPermissions,
+            ],
+            newValues: [
+                'has_custom_permissions' => $newPermissions !== null,
+                'permissions' => $resolvedAfter,
+            ],
+            notes: $newPermissions === null
+                ? "Reset permissions for {$user->name} back to role defaults"
+                : "Updated custom permissions for {$user->name} (" . count($resolvedAfter) . ' granted)'
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $newPermissions === null
+                ? "Permissions for {$user->name} restored to default role permissions."
+                : "Permissions updated for {$user->name}.",
+            'user' => new UserResource($user->fresh(['roles', 'memberProfile', 'trainerProfile'])),
+        ], Response::HTTP_OK);
+    }
+
+    /**
+     * Administrative password reset for any member or staff account (Owner / Admin).
+     */
+    public function resetUserPassword(Request $request, User $user): JsonResponse
+    {
+        $this->authorize('resetPassword', $user);
+
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ], [
+            'password.min' => 'New password must be at least 8 characters long.',
+            'password.confirmed' => 'Password confirmation does not match.',
+        ]);
+
+        DB::transaction(function () use ($user, $validated, $request) {
+            $user->forceFill([
+                'password' => Hash::make($validated['password']),
+            ])->save();
+
+            $user->tokens()->delete();
+            DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?', [strtolower($user->email)])->delete();
+            Cache::forget('pwd_reset_attempts:' . md5(strtolower($user->email)));
+
+            AuditLogger::log(
+                action: 'user.password_reset_by_admin',
+                auditable: $user,
+                oldValues: null,
+                newValues: ['password' => '[REDACTED]'],
+                notes: "Password reset for {$user->name} ({$user->email}) by {$request->user()->name}"
+            );
+        });
+
+        return response()->json([
+            'status' => 'success',
+            'message' => "Password updated for {$user->name}. Any existing sessions have been signed out.",
         ], Response::HTTP_OK);
     }
 }

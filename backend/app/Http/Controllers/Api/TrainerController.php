@@ -19,6 +19,7 @@ use App\Rules\ValidMoneyAmount;
 use App\Rules\ValidPhone;
 use App\Services\AppCache;
 use App\Services\AuditLogger;
+use App\Support\PermissionCatalog;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -74,9 +75,12 @@ class TrainerController extends Controller
      */
     public static function buildTrainerListData(?string $status = null, ?string $search = null): \Illuminate\Support\Collection
     {
-        $query = User::withTrashed()->role('trainer')->with(['trainerProfile' => function ($q) {
-            $q->withTrashed();
-        }]);
+        $query = User::withTrashed()->role('trainer')->with([
+            'roles:id,name,display_name',
+            'trainerProfile' => function ($q) {
+                $q->withTrashed();
+            },
+        ]);
 
         if ($status !== null && $status !== '' && $status !== 'all') {
             if ($status === 'active') {
@@ -133,6 +137,8 @@ class TrainerController extends Controller
                 'is_deleted' => $t->deleted_at !== null,
                 'avatar' => $t->avatar,
                 'created_at' => $t->created_at?->toISOString(),
+                'permissions' => $t->getResolvedPermissions(),
+                'has_custom_permissions' => $t->hasCustomPermissions(),
                 'profile' => $t->trainerProfile ? [
                     'id' => $t->trainerProfile->id,
                     'trainer_code' => $t->trainerProfile->trainer_code,
@@ -171,8 +177,8 @@ class TrainerController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin')) {
-            return response()->json(['message' => 'Unauthorized. Only management can register trainers.'], Response::HTTP_FORBIDDEN);
+        if (! $request->user()->hasPermission('trainers.manage')) {
+            return response()->json(['message' => 'Unauthorized. You do not have permission to register trainers.'], Response::HTTP_FORBIDDEN);
         }
 
         $validated = $request->validate([
@@ -188,6 +194,8 @@ class TrainerController extends Controller
             'certifications' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', 'string', 'in:active,inactive'],
             'avatar' => ['nullable'],
+            'permissions' => ['nullable', 'array'],
+            'permissions.*' => ['string'],
         ], [
             'name.required' => 'Trainer full name is required.',
             'email.required' => 'Email address is required.',
@@ -209,15 +217,33 @@ class TrainerController extends Controller
             $validated['phone'] = $normalizedPhone;
         }
 
+        $customPermissions = null;
+        if ($request->has('permissions') && $request->input('permissions') !== null) {
+            $this->authorize('managePermissions', [User::class, null, 'trainer']);
+
+            $sanitized = PermissionCatalog::sanitizeKeys($validated['permissions'] ?? []);
+            $grantable = PermissionCatalog::grantableKeysFor($request->user());
+            $disallowed = array_values(array_diff($sanitized, $grantable));
+
+            if (! $request->user()->isOwner() && ! empty($disallowed)) {
+                return response()->json([
+                    'message' => 'You cannot grant permissions that you do not hold yourself (' . implode(', ', $disallowed) . ').',
+                ], Response::HTTP_FORBIDDEN);
+            }
+
+            $customPermissions = array_values(array_intersect($sanitized, $grantable));
+        }
+
         $avatarUrl = $this->handleAvatarUpload($request);
 
-        $trainer = DB::transaction(function () use ($validated, $avatarUrl, $request) {
+        $trainer = DB::transaction(function () use ($validated, $avatarUrl, $request, $customPermissions) {
             $user = User::create([
                 'name' => $validated['name'],
                 'email' => strtolower($validated['email']),
                 'phone' => $validated['phone'] ?? null,
                 'status' => $validated['status'] ?? 'active',
                 'avatar' => $avatarUrl,
+                'permissions' => $customPermissions,
                 'password' => Hash::make($validated['password'] ?? 'Password123!'),
             ]);
 
@@ -308,6 +334,8 @@ class TrainerController extends Controller
                 'phone' => $trainer->phone,
                 'status' => $trainer->status,
                 'avatar' => $trainer->avatar,
+                'permissions' => $trainer->getResolvedPermissions(),
+                'has_custom_permissions' => $trainer->hasCustomPermissions(),
                 'profile' => $trainer->trainerProfile ? [
                     'id' => $trainer->trainerProfile->id,
                     'trainer_code' => $trainer->trainerProfile->trainer_code,
@@ -330,8 +358,8 @@ class TrainerController extends Controller
      */
     public function update(Request $request, User $trainer): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin')) {
-            return response()->json(['message' => 'Unauthorized. Only management can update trainers.'], Response::HTTP_FORBIDDEN);
+        if (! $request->user()->hasPermission('trainers.manage')) {
+            return response()->json(['message' => 'Unauthorized. You do not have permission to update trainers.'], Response::HTTP_FORBIDDEN);
         }
 
         if (! $trainer->hasRole('trainer')) {
@@ -353,6 +381,8 @@ class TrainerController extends Controller
             'is_available' => ['nullable', 'boolean'],
             'avatar' => ['nullable'],
             'remove_avatar' => ['nullable', 'boolean'],
+            'permissions' => ['sometimes', 'nullable', 'array'],
+            'permissions.*' => ['string'],
         ], [
             'password.min' => 'Password must be at least 8 characters long.',
         ]);
@@ -366,15 +396,36 @@ class TrainerController extends Controller
             }
         }
 
+        $hasPermissionsField = $request->has('permissions');
+        $updatedPermissions = null;
+        if ($hasPermissionsField) {
+            $this->authorize('managePermissions', [$trainer, null]);
+
+            if ($validated['permissions'] !== null) {
+                $sanitized = PermissionCatalog::sanitizeKeys($validated['permissions']);
+                $grantable = PermissionCatalog::grantableKeysFor($request->user());
+                $disallowed = array_values(array_diff($sanitized, $grantable));
+
+                if (! $request->user()->isOwner() && ! empty($disallowed)) {
+                    return response()->json([
+                        'message' => 'You cannot grant permissions that you do not hold yourself (' . implode(', ', $disallowed) . ').',
+                    ], Response::HTTP_FORBIDDEN);
+                }
+
+                $updatedPermissions = array_values(array_intersect($sanitized, $grantable));
+            }
+        }
+
         $avatarUrl = $this->handleAvatarUpload($request, $trainer->avatar);
         $passwordChanged = ! empty($validated['password']);
 
-        DB::transaction(function () use ($trainer, $validated, $avatarUrl, $passwordChanged) {
+        DB::transaction(function () use ($trainer, $validated, $avatarUrl, $passwordChanged, $hasPermissionsField, $updatedPermissions) {
             $userUpdates = [];
             if (isset($validated['name'])) $userUpdates['name'] = $validated['name'];
             if (isset($validated['email'])) $userUpdates['email'] = strtolower($validated['email']);
             if (array_key_exists('phone', $validated)) $userUpdates['phone'] = $validated['phone'];
             if (isset($validated['status'])) $userUpdates['status'] = $validated['status'];
+            if ($hasPermissionsField) $userUpdates['permissions'] = $updatedPermissions;
             if ($passwordChanged) {
                 $userUpdates['password'] = Hash::make($validated['password']);
             }
@@ -421,8 +472,8 @@ class TrainerController extends Controller
      */
     public function destroy(Request $request, $trainerId): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin')) {
-            return response()->json(['message' => 'Unauthorized. Only management can deactivate trainers.'], Response::HTTP_FORBIDDEN);
+        if (! $request->user()->hasPermission('trainers.manage')) {
+            return response()->json(['message' => 'Unauthorized. You do not have permission to deactivate trainers.'], Response::HTTP_FORBIDDEN);
         }
 
         $trainer = User::withTrashed()->where('id', $trainerId)->first();
@@ -459,8 +510,8 @@ class TrainerController extends Controller
      */
     public function toggleStatus(Request $request, $trainerId): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin')) {
-            return response()->json(['message' => 'Unauthorized. Only management can toggle coach status.'], Response::HTTP_FORBIDDEN);
+        if (! $request->user()->hasPermission('trainers.manage')) {
+            return response()->json(['message' => 'Unauthorized. You do not have permission to toggle coach status.'], Response::HTTP_FORBIDDEN);
         }
 
         $trainer = User::withTrashed()->where('id', $trainerId)->first();
@@ -509,7 +560,7 @@ class TrainerController extends Controller
      */
     public function assign(Request $request): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if (! $request->user()->hasAnyPermission('members.edit', 'trainers.manage')) {
             return response()->json(['message' => 'Unauthorized.'], Response::HTTP_FORBIDDEN);
         }
 
@@ -569,7 +620,7 @@ class TrainerController extends Controller
      */
     public function changeTrainer(Request $request): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if (! $request->user()->hasAnyPermission('members.edit', 'trainers.manage')) {
             return response()->json(['message' => 'Unauthorized.'], Response::HTTP_FORBIDDEN);
         }
 
@@ -688,7 +739,7 @@ class TrainerController extends Controller
      */
     public function assignWithPayment(Request $request): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if (! $request->user()->hasAnyPermission('members.edit', 'trainers.manage')) {
             return response()->json(['message' => 'Unauthorized.'], Response::HTTP_FORBIDDEN);
         }
 
@@ -842,9 +893,9 @@ class TrainerController extends Controller
      */
     public function storeSession(Request $request): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if (! $request->user()->hasAnyPermission('members.edit', 'trainers.manage')) {
             return response()->json([
-                'message' => 'Unauthorized. Only reception or admin staff can book 1-on-1 personal training sessions.',
+                'message' => 'Unauthorized. Only authorized staff can book 1-on-1 personal training sessions.',
             ], Response::HTTP_FORBIDDEN);
         }
 
