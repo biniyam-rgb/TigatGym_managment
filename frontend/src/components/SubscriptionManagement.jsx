@@ -3,6 +3,7 @@ import apiClient from '../services/api';
 import { useAuth } from '../context/useAuth';
 import useDebounce from '../hooks/useDebounce';
 import MembershipRenewModal from './MembershipRenewModal';
+import ActionMenu from './ActionMenu';
 import { TableSkeletonRows, CardGridSkeleton } from './SkeletonUI';
 
 const Icons = {
@@ -106,6 +107,12 @@ const Icons = {
       <line x1="21" y1="21" x2="16.65" y2="16.65" />
     </svg>
   ),
+  Eye: ({ size = 14 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  ),
   PassCard: ({ size = 16 }) => (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <rect x="2" y="5" width="20" height="14" rx="2" />
@@ -128,9 +135,11 @@ export default function SubscriptionManagement({
   initialOpenRenew = false,
   initialNavToken = 0,
 }) {
-  const { hasRole } = useAuth();
-  const isStaff = hasRole('owner') || hasRole('admin') || hasRole('receptionist');
-  const isOwnerOrAdmin = hasRole('owner') || hasRole('admin');
+  const { hasRole, hasPermission, hasAnyPermission } = useAuth();
+  const isOwner = hasRole('owner');
+  const isStaff = isOwner || hasAnyPermission(['memberships.view', 'memberships.manage', 'memberships.cancel_plans']);
+  const canManagePasses = isOwner || hasPermission('memberships.manage');
+  const isOwnerOrAdmin = isOwner || hasPermission('memberships.cancel_plans');
 
   // Sub-tabs
   const [activeTab, setActiveTab] = useState('subscriptions'); // 'subscriptions' | 'plans'
@@ -166,6 +175,7 @@ export default function SubscriptionManagement({
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
 
   const [selectedSub, setSelectedSub] = useState(null);
+  const [detailSub, setDetailSub] = useState(null);
   const [selectedPlanForEdit, setSelectedPlanForEdit] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [unfreezingId, setUnfreezingId] = useState(null);
@@ -646,12 +656,20 @@ export default function SubscriptionManagement({
   const handleOpenEditPlanModal = (plan) => {
     setSelectedPlanForEdit(plan);
     setFormErrors({});
+    const durVal = Number(plan.duration_value || 1);
+    let mappedDurationType = plan.duration_type || 'month';
+    if (mappedDurationType === 'month' && durVal === 3) {
+      mappedDurationType = '3_months';
+    } else if (mappedDurationType === 'month' && durVal === 6) {
+      mappedDurationType = '6_months';
+    }
+
     setPlanForm({
       name: plan.name,
       description: plan.description || '',
       price: String(plan.price),
-      duration_type: plan.duration_type,
-      duration_value: String(plan.duration_value),
+      duration_type: mappedDurationType,
+      duration_value: String(durVal),
       access_hours_type: plan.access_hours_type || 'all_day',
       has_trainer_access: Boolean(plan.has_trainer_access),
       has_class_access: Boolean(plan.has_class_access),
@@ -667,12 +685,22 @@ export default function SubscriptionManagement({
     setFormErrors({});
 
     try {
+      let apiDurationType = planForm.duration_type;
+      let apiDurationValue = Number(planForm.duration_value);
+      if (apiDurationType === '3_months') {
+        apiDurationType = 'month';
+        apiDurationValue = 3;
+      } else if (apiDurationType === '6_months') {
+        apiDurationType = 'month';
+        apiDurationValue = 6;
+      }
+
       const payload = {
         name: planForm.name,
         description: planForm.description || null,
         price: Number(planForm.price),
-        duration_type: planForm.duration_type,
-        duration_value: Number(planForm.duration_value),
+        duration_type: apiDurationType,
+        duration_value: apiDurationValue,
         access_hours_type: planForm.access_hours_type,
         has_trainer_access: Boolean(planForm.has_trainer_access),
         has_class_access: Boolean(planForm.has_class_access),
@@ -787,7 +815,7 @@ export default function SubscriptionManagement({
 
         {/* Action Buttons */}
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          {isStaff && activeTab === 'subscriptions' && (
+          {canManagePasses && activeTab === 'subscriptions' && (
             <button
               type="button"
               className="subs-btn-cta-primary"
@@ -1024,16 +1052,30 @@ export default function SubscriptionManagement({
                         <tr key={sub.id}>
                           {/* Member ID */}
                           <td>
-                            <span className="subs-pass-id-badge">
-                              {sub.member?.member_code || (sub.member?.id ? `TG-${String(sub.member.id).padStart(4, '0')}` : '—')}
-                            </span>
+                            <button
+                              type="button"
+                              className="member-cell-clickable"
+                              onClick={() => setDetailSub(sub)}
+                              title="Click member to view subscription details"
+                            >
+                              <span className="subs-pass-id-badge">
+                                {sub.member?.member_code || (sub.member?.id ? `TG-${String(sub.member.id).padStart(4, '0')}` : '—')}
+                              </span>
+                            </button>
                           </td>
 
-                          {/* Member Name (Only member's name) */}
+                          {/* Member Name (Clickable for Subscription Details) */}
                           <td>
-                            <span className="subs-member-name-text" style={{ fontSize: 13.5, fontWeight: 700 }}>
-                              {sub.member?.name || 'Unknown Member'}
-                            </span>
+                            <button
+                              type="button"
+                              className="member-cell-clickable"
+                              onClick={() => setDetailSub(sub)}
+                              title="Click member to view subscription details"
+                            >
+                              <span className="subs-member-name-text" style={{ fontSize: 13.5, fontWeight: 700 }}>
+                                {sub.member?.name || 'Unknown Member'}
+                              </span>
+                            </button>
                           </td>
 
                           {/* Plan */}
@@ -1120,68 +1162,50 @@ export default function SubscriptionManagement({
                             )}
                           </td>
 
-                          {/* Actions */}
+                          {/* 3-Dot Action Menu */}
                           <td style={{ textAlign: 'right' }}>
-                            <div className="subs-table-actions">
-                              {/* Renew Button (for Active, Expired, or Cancelled) */}
-                              {isStaff && (isActive || isExpired || isCancelled) && (
-                                <button
-                                  type="button"
-                                  className="subs-btn-action subs-btn-renew"
-                                  onClick={() => handleOpenRenewModal(sub)}
-                                  title="Renew Subscription"
-                                >
-                                  <Icons.Refresh size={12} />
-                                  <span>Renew</span>
-                                </button>
-                              )}
-
-                              {/* Freeze Button (for Active) */}
-                              {isStaff && isActive && (
-                                <button
-                                  type="button"
-                                  className="subs-btn-action subs-btn-freeze"
-                                  onClick={() => handleOpenFreezeModal(sub)}
-                                  title="Freeze Pass"
-                                >
-                                  <Icons.Pause size={12} />
-                                  <span>Freeze</span>
-                                </button>
-                              )}
-
-                              {/* Unfreeze Button (for Frozen) - 1-Click action */}
-                              {isStaff && isFrozen && (
-                                <button
-                                  type="button"
-                                  className="subs-btn-action subs-btn-unfreeze"
-                                  onClick={() => handleUnfreeze(sub)}
-                                  disabled={unfreezingId === sub.id}
-                                  title="Reactivate Frozen Pass"
-                                >
-                                  <Icons.Play size={12} />
-                                  <span>{unfreezingId === sub.id ? 'Unfreezing...' : 'Unfreeze'}</span>
-                                </button>
-                              )}
-
-                              {/* Cancel Button (Owner/Admin) */}
-                              {isOwnerOrAdmin && (isActive || isFrozen) && (
-                                <button
-                                  type="button"
-                                  className="subs-btn-action subs-btn-cancel"
-                                  onClick={() => handleOpenCancelModal(sub)}
-                                  title="Terminate Pass"
-                                >
-                                  <Icons.XCircle size={12} />
-                                  <span>Cancel</span>
-                                </button>
-                              )}
-
-                              {!isActive && !isFrozen && !isExpired && !isCancelled && (
-                                <span style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', paddingRight: 6 }}>
-                                  —
-                                </span>
-                              )}
-                            </div>
+                            <ActionMenu
+                              ariaLabel={`Actions for ${sub.member?.name || 'subscription'}`}
+                              title="Membership Actions"
+                              items={[
+                                {
+                                  id: 'details',
+                                  label: 'View Pass Details',
+                                  icon: <Icons.Eye size={14} />,
+                                  onClick: () => setDetailSub(sub),
+                                },
+                                canManagePasses && (isActive || isExpired || isCancelled) && {
+                                  id: 'renew',
+                                  label: 'Renew Subscription',
+                                  icon: <Icons.Refresh size={14} />,
+                                  tone: 'primary',
+                                  onClick: () => handleOpenRenewModal(sub),
+                                },
+                                canManagePasses && isActive && {
+                                  id: 'freeze',
+                                  label: 'Freeze Pass',
+                                  icon: <Icons.Pause size={14} />,
+                                  tone: 'warning',
+                                  onClick: () => handleOpenFreezeModal(sub),
+                                },
+                                canManagePasses && isFrozen && {
+                                  id: 'unfreeze',
+                                  label: unfreezingId === sub.id ? 'Unfreezing...' : 'Unfreeze Pass',
+                                  icon: <Icons.Play size={14} />,
+                                  tone: 'success',
+                                  disabled: unfreezingId === sub.id,
+                                  onClick: () => handleUnfreeze(sub),
+                                },
+                                isOwnerOrAdmin && (isActive || isFrozen) && {
+                                  id: 'cancel',
+                                  label: 'Cancel Pass',
+                                  icon: <Icons.XCircle size={14} />,
+                                  tone: 'danger',
+                                  dividerBefore: true,
+                                  onClick: () => handleOpenCancelModal(sub),
+                                },
+                              ]}
+                            />
                           </td>
                         </tr>
                       );
@@ -1359,24 +1383,26 @@ export default function SubscriptionManagement({
                       </span>
 
                       {isOwnerOrAdmin && (
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button
-                            type="button"
-                            className="subs-card-btn-edit"
-                            onClick={() => handleOpenEditPlanModal(plan)}
-                          >
-                            <Icons.Edit size={13} />
-                            <span>Edit</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="subs-card-btn-archive"
-                            onClick={() => handleDeletePlan(plan)}
-                          >
-                            <Icons.Trash size={13} />
-                            <span>Archive</span>
-                          </button>
-                        </div>
+                        <ActionMenu
+                          ariaLabel={`Actions for ${plan.name}`}
+                          title="Plan Actions"
+                          items={[
+                            {
+                              id: 'edit-plan',
+                              label: 'Edit Plan Package',
+                              icon: <Icons.Edit size={14} />,
+                              onClick: () => handleOpenEditPlanModal(plan),
+                            },
+                            {
+                              id: 'archive-plan',
+                              label: 'Archive Plan',
+                              icon: <Icons.Trash size={14} />,
+                              tone: 'danger',
+                              dividerBefore: true,
+                              onClick: () => handleDeletePlan(plan),
+                            },
+                          ]}
+                        />
                       )}
                     </div>
                   </div>
@@ -1384,6 +1410,148 @@ export default function SubscriptionManagement({
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* --- MODAL 0: Subscription & Member Details --- */}
+      {detailSub && (
+        <div className="modal-backdrop" onClick={() => setDetailSub(null)}>
+          <div className="modal-card modal-wide-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div className="renew-header-icon">
+                  <Icons.PassCard size={18} />
+                </div>
+                <div>
+                  <h3 className="renew-header-title">
+                    {detailSub.member?.name || 'Member'} — Subscription Details
+                  </h3>
+                  <div className="renew-header-sub">
+                    Pass <strong>{detailSub.subscription_number || `#${detailSub.id}`}</strong> •{' '}
+                    <span style={{ textTransform: 'uppercase', fontWeight: 700 }}>{detailSub.status}</span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => setDetailSub(null)}
+                aria-label="Close subscription details modal"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="pay-detail-grid">
+              <div className="pay-detail-box">
+                <h4 className="pay-detail-box-title">Member Information</h4>
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Full Name</span>
+                  <span className="pay-detail-val">{detailSub.member?.name || '—'}</span>
+                </div>
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Member Code</span>
+                  <span className="pay-detail-val" style={{ fontFamily: 'monospace', color: '#ff8a00' }}>
+                    {detailSub.member?.member_code || (detailSub.member?.id ? `TG-${String(detailSub.member.id).padStart(4, '0')}` : '—')}
+                  </span>
+                </div>
+                {detailSub.member?.phone && (
+                  <div className="pay-detail-row">
+                    <span className="pay-detail-lbl">Phone</span>
+                    <span className="pay-detail-val">{detailSub.member.phone}</span>
+                  </div>
+                )}
+                {detailSub.member?.email && !detailSub.member.email.endsWith('@members.tigatgym.com') && (
+                  <div className="pay-detail-row">
+                    <span className="pay-detail-lbl">Email</span>
+                    <span className="pay-detail-val">{detailSub.member.email}</span>
+                  </div>
+                )}
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Package</span>
+                  <span className="pay-detail-val">{detailSub.plan?.name || 'Standard Package'}</span>
+                </div>
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Perks Included</span>
+                  <span className="pay-detail-val">
+                    {[
+                      detailSub.plan?.has_trainer_access ? 'PT Included' : null,
+                      detailSub.plan?.has_class_access ? 'Group Classes' : null,
+                    ].filter(Boolean).join(', ') || 'Gym Access'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="pay-detail-box">
+                <h4 className="pay-detail-box-title">Validity & Billing Summary</h4>
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Coverage Dates</span>
+                  <span className="pay-detail-val">{detailSub.start_date} → {detailSub.end_date}</span>
+                </div>
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Time Remaining</span>
+                  <span className="pay-detail-val">
+                    {detailSub.status === 'active'
+                      ? `${detailSub.days_remaining ?? 0} days`
+                      : detailSub.status === 'frozen'
+                        ? `Frozen until ${detailSub.frozen_until || '—'}`
+                        : detailSub.status}
+                  </span>
+                </div>
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Package Price</span>
+                  <span className="pay-detail-val">{Number(detailSub.price ?? detailSub.total_amount ?? 0).toLocaleString()} {detailSub.currency || 'ETB'}</span>
+                </div>
+                {Number(detailSub.discount) > 0 && (
+                  <div className="pay-detail-row">
+                    <span className="pay-detail-lbl">Promo Discount</span>
+                    <span className="pay-detail-val" style={{ color: '#16a34a' }}>-{Number(detailSub.discount).toLocaleString()} {detailSub.currency || 'ETB'}</span>
+                  </div>
+                )}
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Total Billed</span>
+                  <span className="pay-detail-val" style={{ color: '#ff7a00', fontSize: 15 }}>
+                    {Number(detailSub.total_amount ?? 0).toLocaleString()} {detailSub.currency || 'ETB'}
+                  </span>
+                </div>
+                {detailSub.cancellation_reason && (
+                  <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.08)', fontSize: 12 }}>
+                    <span className="pay-detail-lbl" style={{ color: '#ef4444' }}>Cancellation Reason: </span>
+                    <span style={{ fontWeight: 600 }}>{detailSub.cancellation_reason}</span>
+                  </div>
+                )}
+                {detailSub.notes && (
+                  <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 8, background: 'rgba(148, 163, 184, 0.1)', fontSize: 12 }}>
+                    <span className="pay-detail-lbl" style={{ display: 'block', marginBottom: 2 }}>Notes:</span>
+                    <span>{detailSub.notes}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="renew-modal-footer">
+              <button type="button" className="btn btn-secondary" onClick={() => setDetailSub(null)}>
+                Close
+              </button>
+              {canManagePasses && ['active', 'expired', 'cancelled'].includes(detailSub.status) && (
+                <button
+                  type="button"
+                  className="renew-btn-primary"
+                  onClick={() => {
+                    const target = detailSub;
+                    setDetailSub(null);
+                    handleOpenRenewModal(target);
+                  }}
+                >
+                  <Icons.Refresh size={14} />
+                  <span>Renew Pass</span>
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1902,199 +2070,333 @@ export default function SubscriptionManagement({
         </div>
       )}
 
-      {/* --- MODAL 5: Create / Edit Package Plan --- */}
-      {isPlanModalOpen && (
-        <div className="modal-backdrop" onClick={() => setIsPlanModalOpen(false)}>
-          <div className="modal-card modal-wide-lg" onClick={(e) => e.stopPropagation()}>
-            <div className="renew-modal-header">
-              <div className="renew-header-left">
-                <div className="renew-header-icon">
-                  <Icons.Edit size={18} />
-                </div>
-                <div>
-                  <h3 className="renew-header-title">
-                    {selectedPlanForEdit ? `Edit Package: ${selectedPlanForEdit.name}` : 'Create Membership Package'}
-                  </h3>
-                  <div className="renew-header-sub">
-                    Configure pricing, duration cycle, facility access hours, and member perks
+      {/* --- MODAL 5: Create / Edit Package Plan (Well-Structured + 3M/6M Presets) --- */}
+      {isPlanModalOpen && (() => {
+        const isLockedPresetCycle = planForm.duration_type === '3_months' || planForm.duration_type === '6_months';
+        const effectiveUnits = planForm.duration_type === '3_months'
+          ? 3
+          : planForm.duration_type === '6_months'
+          ? 6
+          : Math.max(1, Number(planForm.duration_value || 1));
+        const unitLabel = planForm.duration_type === '3_months' || planForm.duration_type === '6_months'
+          ? 'Month'
+          : ({ day: 'Day', week: 'Week', month: 'Month', year: 'Year' }[planForm.duration_type] || 'Month');
+        const billingSummaryText = `${effectiveUnits} ${unitLabel}${effectiveUnits > 1 ? 's' : ''}`;
+        const accessLabelMap = {
+          all_day: 'All Day (Full Hours)',
+          off_peak: 'Off-Peak (9 AM – 4 PM)',
+          morning: 'Morning (6 AM – 12 PM)',
+          evening: 'Evening (4 PM – 10 PM)',
+        };
+
+        const applyBillingPreset = (presetType, presetValue) => {
+          setPlanForm((prev) => ({
+            ...prev,
+            duration_type: presetType,
+            duration_value: String(presetValue),
+          }));
+        };
+
+        const isPresetActive = (presetType, presetValue) => {
+          if (presetType === '3_months' || presetType === '6_months') {
+            return planForm.duration_type === presetType;
+          }
+          return planForm.duration_type === presetType && Number(planForm.duration_value) === presetValue;
+        };
+
+        return (
+          <div className="modal-backdrop" onClick={() => setIsPlanModalOpen(false)}>
+            <div className="modal-card modal-wide-pkg" onClick={(e) => e.stopPropagation()}>
+              <div className="renew-modal-header">
+                <div className="renew-header-left">
+                  <div className="renew-header-icon">
+                    <Icons.Package size={18} />
+                  </div>
+                  <div>
+                    <h3 className="renew-header-title">
+                      {selectedPlanForEdit ? `Edit Plan Package: ${selectedPlanForEdit.name}` : 'Create Membership Plan Package'}
+                    </h3>
+                    <div className="renew-header-sub">
+                      Structure pricing, billing duration (daily, monthly, 3-month, 6-month, annual), and member benefits
+                    </div>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  className="modal-close-btn"
+                  onClick={() => setIsPlanModalOpen(false)}
+                  disabled={isSubmitting}
+                  aria-label="Close package modal"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
               </div>
-              <button
-                type="button"
-                className="modal-close-btn"
-                onClick={() => setIsPlanModalOpen(false)}
-                disabled={isSubmitting}
-                aria-label="Close package modal"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
 
-            <form onSubmit={handlePlanSubmit}>
-              <div className="modal-grid-2">
-                <div className="modal-col">
-                  {/* Name */}
-                  <div>
-                    <label className="form-label">Package Name *</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="e.g. Monthly Standard, VIP Black Annual"
-                      value={planForm.name}
-                      onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
-                      required
-                    />
-                    {formErrors.name && (
-                      <div style={{ color: '#ef4444', fontSize: 12, marginTop: 4 }}>
-                        {formErrors.name[0]}
+              <form onSubmit={handlePlanSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {/* Live Plan Preview Strip */}
+                <div className="pkg-live-summary">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <span style={{ fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#E67C00' }}>
+                      Package Summary Preview
+                    </span>
+                    <div style={{ fontSize: 14.5, fontWeight: 800 }}>
+                      {planForm.name?.trim() || 'Untitled Membership Package'}{' '}
+                      <span className="pkg-live-cycle">• {accessLabelMap[planForm.access_hours_type] || 'All Day'}</span>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                    <div style={{ textAlign: 'right' }}>
+                      <div className="pkg-live-price">
+                        {planForm.price !== '' && !Number.isNaN(Number(planForm.price))
+                          ? `${Number(planForm.price).toLocaleString()} ETB`
+                          : '0 ETB'}
                       </div>
-                    )}
-                  </div>
-
-                  {/* Price & Duration */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 0.8fr', gap: 10 }}>
-                    <div>
-                      <label className="form-label">Price (ETB) *</label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        className="form-input"
-                        placeholder="2500"
-                        value={planForm.price}
-                        onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })}
-                        required
-                      />
+                      <div className="pkg-live-cycle">per {billingSummaryText}</div>
                     </div>
-
-                    <div>
-                      <label className="form-label">Duration Type *</label>
-                      <select
-                        className="form-input"
-                        value={planForm.duration_type}
-                        onChange={(e) => setPlanForm({ ...planForm, duration_type: e.target.value })}
-                        required
-                      >
-                        <option value="day">Days</option>
-                        <option value="week">Weeks</option>
-                        <option value="month">Months</option>
-                        <option value="year">Years</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="form-label">Value *</label>
-                      <input
-                        type="number"
-                        min="1"
-                        className="form-input"
-                        value={planForm.duration_value}
-                        onChange={(e) => setPlanForm({ ...planForm, duration_value: e.target.value })}
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  {/* Access Hours */}
-                  <div>
-                    <label className="form-label">Access Hours</label>
-                    <select
-                      className="form-input"
-                      value={planForm.access_hours_type}
-                      onChange={(e) => setPlanForm({ ...planForm, access_hours_type: e.target.value })}
+                    <span
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        fontSize: 11,
+                        fontWeight: 800,
+                        background: planForm.is_active ? 'rgba(16, 185, 129, 0.16)' : 'rgba(148, 163, 184, 0.2)',
+                        color: planForm.is_active ? '#16a34a' : '#64748b',
+                      }}
                     >
-                      <option value="all_day">All Day (Full Facility Hours)</option>
-                      <option value="off_peak">Off-Peak Hours (9:00 AM - 4:00 PM)</option>
-                      <option value="morning">Morning Only (6:00 AM - 12:00 PM)</option>
-                      <option value="evening">Evening Only (4:00 PM - 10:00 PM)</option>
-                    </select>
+                      {planForm.is_active ? 'Active' : 'Archived'}
+                    </span>
                   </div>
                 </div>
 
-                <div className="modal-col">
-                  {/* Description */}
-                  <div>
-                    <label className="form-label">Description</label>
-                    <textarea
-                      className="form-input"
-                      rows="2"
-                      placeholder="Package details and equipment access..."
-                      value={planForm.description}
-                      onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })}
-                    ></textarea>
-                  </div>
+                <div className="modal-grid-2">
+                  {/* Left Column: Core Identity, Pricing & Duration */}
+                  <div className="pkg-section-card">
+                    <div className="pkg-section-heading">
+                      <span>1. Pricing & Billing Cycle</span>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'none' }}>
+                        {billingSummaryText}
+                      </span>
+                    </div>
 
-                  {/* Perks Checkboxes */}
-                  <div className="subs-checkbox-box" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, borderRadius: 10 }}>
-                    <label className="subs-checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13 }}>
+                    <div>
+                      <label className="form-label">Package Name *</label>
                       <input
-                        type="checkbox"
-                        checked={planForm.has_trainer_access}
-                        onChange={(e) => setPlanForm({ ...planForm, has_trainer_access: e.target.checked })}
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. Monthly Standard, 3-Month Transformation, 6-Month Pro"
+                        value={planForm.name}
+                        onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
+                        required
                       />
-                      Includes Trainer Consultation & Coaching
-                    </label>
+                      {formErrors.name && (
+                        <div style={{ color: '#ef4444', fontSize: 12, marginTop: 4 }}>
+                          {formErrors.name[0]}
+                        </div>
+                      )}
+                    </div>
 
-                    <label className="subs-checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13 }}>
-                      <input
-                        type="checkbox"
-                        checked={planForm.has_class_access}
-                        onChange={(e) => setPlanForm({ ...planForm, has_class_access: e.target.checked })}
-                      />
-                      Includes Group Workout Classes
-                    </label>
+                    {/* Quick Cycle Presets */}
+                    <div>
+                      <label className="form-label">Quick Plan Cycle Presets</label>
+                      <div className="pkg-cycle-presets">
+                        {[
+                          { label: '1 Day', type: 'day', value: 1 },
+                          { label: '1 Week', type: 'week', value: 1 },
+                          { label: '1 Month', type: 'month', value: 1 },
+                          { label: '3 Months', type: '3_months', value: 3 },
+                          { label: '6 Months', type: '6_months', value: 6 },
+                          { label: '1 Year', type: 'year', value: 1 },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            className={`pkg-preset-pill ${isPresetActive(preset.type, preset.value) ? 'active' : ''}`}
+                            onClick={() => applyBillingPreset(preset.type, preset.value)}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
-                    {planForm.has_class_access && (
-                      <div style={{ paddingLeft: 24 }}>
-                        <label className="form-label">Max Class Bookings (Blank = Unlimited)</label>
+                    {/* Price + Duration Type + Value */}
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr 0.7fr', gap: 10 }}>
+                      <div>
+                        <label className="form-label">Price (ETB) *</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          className="form-input"
+                          placeholder="2500"
+                          value={planForm.price}
+                          onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })}
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <label className="form-label">Duration Type *</label>
+                        <select
+                          className="form-input"
+                          value={planForm.duration_type}
+                          onChange={(e) => {
+                            const nextType = e.target.value;
+                            if (nextType === '3_months') {
+                              applyBillingPreset('3_months', 3);
+                            } else if (nextType === '6_months') {
+                              applyBillingPreset('6_months', 6);
+                            } else {
+                              setPlanForm((prev) => ({
+                                ...prev,
+                                duration_type: nextType,
+                                duration_value:
+                                  prev.duration_type === '3_months' || prev.duration_type === '6_months'
+                                    ? '1'
+                                    : prev.duration_value,
+                              }));
+                            }
+                          }}
+                          required
+                        >
+                          <option value="day">Days (Custom)</option>
+                          <option value="week">Weeks (Custom)</option>
+                          <option value="month">Months (Custom)</option>
+                          <option value="3_months">3 Months (Quarterly)</option>
+                          <option value="6_months">6 Months (Semi-Annual)</option>
+                          <option value="year">Years</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="form-label">Count *</label>
                         <input
                           type="number"
                           min="1"
                           className="form-input"
-                          placeholder="e.g. 12"
-                          value={planForm.max_class_bookings}
-                          onChange={(e) => setPlanForm({ ...planForm, max_class_bookings: e.target.value })}
+                          disabled={isLockedPresetCycle}
+                          value={isLockedPresetCycle ? (planForm.duration_type === '3_months' ? '3' : '6') : planForm.duration_value}
+                          onChange={(e) => setPlanForm({ ...planForm, duration_value: e.target.value })}
+                          required
                         />
                       </div>
-                    )}
+                    </div>
 
-                    <label className="subs-checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13 }}>
-                      <input
-                        type="checkbox"
-                        checked={planForm.is_active}
-                        onChange={(e) => setPlanForm({ ...planForm, is_active: e.target.checked })}
+                    <div>
+                      <label className="form-label">Facility Access Hours</label>
+                      <select
+                        className="form-input"
+                        value={planForm.access_hours_type}
+                        onChange={(e) => setPlanForm({ ...planForm, access_hours_type: e.target.value })}
+                      >
+                        <option value="all_day">All Day (Full Facility Hours)</option>
+                        <option value="off_peak">Off-Peak Hours (9:00 AM - 4:00 PM)</option>
+                        <option value="morning">Morning Only (6:00 AM - 12:00 PM)</option>
+                        <option value="evening">Evening Only (4:00 PM - 10:00 PM)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Right Column: Description, Perks & Enrollment Status */}
+                  <div className="pkg-section-card">
+                    <div className="pkg-section-heading">
+                      <span>2. Features, Access & Visibility</span>
+                    </div>
+
+                    <div>
+                      <label className="form-label">Package Description</label>
+                      <textarea
+                        className="form-input"
+                        rows="2"
+                        style={{ minHeight: 68, resize: 'none' }}
+                        placeholder="Describe equipment access, locker privileges, and package benefits..."
+                        value={planForm.description}
+                        onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })}
                       />
-                      Package Is Active & Available For Enrollment
-                    </label>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <label className={`pkg-switch-row ${planForm.has_trainer_access ? 'active' : ''}`}>
+                        <div>
+                          <div className="pkg-switch-title">Personal Trainer Consultation</div>
+                          <div className="pkg-switch-sub">Includes guided form checks & trainer pairing eligibility</div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          className="perm-checkbox"
+                          checked={planForm.has_trainer_access}
+                          onChange={(e) => setPlanForm({ ...planForm, has_trainer_access: e.target.checked })}
+                        />
+                      </label>
+
+                      <label className={`pkg-switch-row ${planForm.has_class_access ? 'active' : ''}`}>
+                        <div>
+                          <div className="pkg-switch-title">Group Workout Classes</div>
+                          <div className="pkg-switch-sub">Allow booking scheduled cardio, HIIT & strength classes</div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          className="perm-checkbox"
+                          checked={planForm.has_class_access}
+                          onChange={(e) => setPlanForm({ ...planForm, has_class_access: e.target.checked })}
+                        />
+                      </label>
+
+                      {planForm.has_class_access && (
+                        <div style={{ paddingLeft: 6 }}>
+                          <label className="form-label">Monthly Class Booking Limit (Blank = Unlimited)</label>
+                          <input
+                            type="number"
+                            min="1"
+                            className="form-input"
+                            placeholder="e.g. 12"
+                            value={planForm.max_class_bookings}
+                            onChange={(e) => setPlanForm({ ...planForm, max_class_bookings: e.target.value })}
+                          />
+                        </div>
+                      )}
+
+                      <label className={`pkg-switch-row ${planForm.is_active ? 'active' : ''}`}>
+                        <div>
+                          <div className="pkg-switch-title">Active & Available For Enrollment</div>
+                          <div className="pkg-switch-sub">Visible on member registration & renewal selectors</div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          className="perm-checkbox"
+                          checked={planForm.is_active}
+                          onChange={(e) => setPlanForm({ ...planForm, is_active: e.target.checked })}
+                        />
+                      </label>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="renew-modal-footer">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setIsPlanModalOpen(false)}
-                  style={{ padding: '8px 16px', fontSize: 13 }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="renew-btn-primary"
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? 'Saving...' : 'Save Package'}
-                </button>
-              </div>
-            </form>
+                <div className="renew-modal-footer">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setIsPlanModalOpen(false)}
+                    style={{ padding: '8px 16px', fontSize: 13 }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="renew-btn-primary"
+                    disabled={isSubmitting}
+                  >
+                    {isSubmitting ? 'Saving...' : (selectedPlanForEdit ? 'Save Plan Changes' : 'Create Plan Package')}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
