@@ -8,6 +8,7 @@ import {
   persistDismissedNotifIds,
 } from '../utils/memberNotifications';
 import './ReceptionNotificationsView.css';
+import ActionMenu from './ActionMenu';
 import { ListStreamSkeleton } from './SkeletonUI';
 
 // Crisp Modern SVG Icons (100% Zero-Emoji Compliant)
@@ -619,25 +620,26 @@ export default function ReceptionNotificationsView({ onNavigate }) {
 
                 {/* Right Column: Interactive Actions */}
                 <div className="notif-card-actions">
-                  {item.actionText && (
-                    <button
-                      type="button"
-                      className={`notif-action-btn-modern ${isSuspended ? 'danger-action' : 'primary-action'}`}
-                      onClick={() => onNavigate && onNavigate(item.actionView, item.actionParams || null)}
-                    >
-                      <span>{item.actionText}</span>
-                      <Icons.ArrowRight size={12} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="notif-dismiss-btn-modern"
-                    onClick={() => handleDismiss(item.id)}
-                    title="Dismiss notification"
-                    aria-label="Dismiss"
-                  >
-                    <Icons.X size={14} />
-                  </button>
+                  <ActionMenu
+                    ariaLabel={`Actions for notification ${item.title}`}
+                    title="Notification Actions"
+                    items={[
+                      item.actionText && {
+                        id: 'open-notif-target',
+                        label: item.actionText,
+                        icon: <Icons.ArrowRight size={13} />,
+                        tone: isSuspended ? 'danger' : 'primary',
+                        onClick: () => onNavigate && onNavigate(item.actionView, item.actionParams || null),
+                      },
+                      {
+                        id: 'dismiss-notif',
+                        label: 'Dismiss Notification',
+                        icon: <Icons.X size={13} />,
+                        dividerBefore: Boolean(item.actionText),
+                        onClick: () => handleDismiss(item.id),
+                      },
+                    ]}
+                  />
                 </div>
               </div>
             );

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import apiClient from '../services/api';
+import ActionMenu from './ActionMenu';
 
 // Crisp Lucide-style SVG Icons matching the clean SaaS layout
 const Icons = {
@@ -508,25 +509,29 @@ export default function ReceptionDashboard({ onNavigate }) {
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <div className="urgent-item-meta">{item.meta}</div>
-                    <button
-                      type="button"
-                      className={`urgent-action-btn ${item.severity}`}
-                      onClick={() => {
-                        markUrgentAsSeen(item.id);
-                        if (item.view && onNavigate) onNavigate(item.view, item.navParams || null);
-                      }}
-                    >
-                      {item.actionText} →
-                    </button>
-                    <button
-                      type="button"
-                      className="urgent-dismiss-btn"
-                      onClick={() => markUrgentAsSeen(item.id)}
-                      title="Mark as seen (dismiss from overview dashboard)"
-                      aria-label="Dismiss alert"
-                    >
-                      <Icons.X size={15} />
-                    </button>
+                    <ActionMenu
+                      ariaLabel={`Actions for alert ${item.title}`}
+                      title="Alert Actions"
+                      items={[
+                        {
+                          id: 'open-alert',
+                          label: item.actionText || 'Review Alert',
+                          icon: <Icons.ArrowUpRight size={13} />,
+                          tone: item.severity === 'danger' ? 'danger' : 'primary',
+                          onClick: () => {
+                            markUrgentAsSeen(item.id);
+                            if (item.view && onNavigate) onNavigate(item.view, item.navParams || null);
+                          },
+                        },
+                        {
+                          id: 'dismiss-alert',
+                          label: 'Mark as Seen & Dismiss',
+                          icon: <Icons.X size={13} />,
+                          dividerBefore: true,
+                          onClick: () => markUrgentAsSeen(item.id),
+                        },
+                      ]}
+                    />
                   </div>
                 </div>
               ))}

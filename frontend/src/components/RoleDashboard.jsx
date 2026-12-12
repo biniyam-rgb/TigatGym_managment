@@ -5,6 +5,7 @@ import AuditLogViewer from './AuditLogViewer';
 import ReceptionDashboard from './ReceptionDashboard';
 import TrainerDashboard from './TrainerDashboard';
 import MemberDashboard from './MemberDashboard';
+import ActionMenu from './ActionMenu';
 import { SkeletonBox, ChartSkeleton, ListStreamSkeleton } from './SkeletonUI';
 import './TrainerManagement.css';
 
@@ -309,13 +310,19 @@ function readOwnerDashboardSnapshot() {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function RoleDashboard({ onNavigate }) {
-  const { hasRole, primaryRole } = useAuth();
+  const { hasRole, hasPermission, hasAnyPermission, primaryRole } = useAuth();
   const [activeTab, setActiveTab] = useState('finance');
   const [initialSnapshot] = useState(() => readOwnerDashboardSnapshot());
   const lastFetchAtRef = useRef(0);
 
   const isOwner = hasRole('owner');
   const isAdmin = hasRole('admin');
+  const canViewAudit = isOwner || hasPermission('audit.view');
+  const canViewExpenses = isOwner || hasAnyPermission(['expenses.view', 'expenses.create', 'expenses.approve', 'expenses.delete']);
+  const canCreateExpense = isOwner || hasPermission('expenses.create');
+  const canApproveExpense = isOwner || hasPermission('expenses.approve');
+  const canCreateMember = isOwner || hasPermission('members.create');
+  const canManageClasses = isOwner || hasPermission('classes.manage');
 
   // ── Operational Metrics (instant SWR hydration from cached snapshot) ───────
   const [metrics, setMetrics] = useState(() => {
@@ -330,6 +337,8 @@ export default function RoleDashboard({ onNavigate }) {
         upcomingClasses: Number(s.upcoming_classes ?? safeArray(initialSnapshot?.today_classes).length),
         monthRevenue: Number(s.revenue_this_month ?? 0),
         monthExpenses: Number(o?.month_expenses ?? 0),
+        pendingExpensesCount: Number(o?.pending_expenses_count ?? 0),
+        pendingExpensesAmount: Number(o?.pending_expenses_amount ?? 0),
         expiringMemberships: Number(s.expiring_memberships ?? 0),
         signupsLast30Days: Number(s.signups_last_30_days ?? 0),
         currentlyInside: Number(s.currently_inside ?? 0),
@@ -345,6 +354,8 @@ export default function RoleDashboard({ onNavigate }) {
       upcomingClasses: 0,
       monthRevenue: 0,
       monthExpenses: 0,
+      pendingExpensesCount: 0,
+      pendingExpensesAmount: 0,
       expiringMemberships: 0,
       signupsLast30Days: 0,
       currentlyInside: 0,
@@ -599,6 +610,8 @@ export default function RoleDashboard({ onNavigate }) {
         upcomingClasses: rec?.stats?.upcoming_classes ?? (Array.isArray(rec?.today_classes) ? rec.today_classes.length : prev.upcomingClasses),
         monthRevenue: rec?.stats?.revenue_this_month ?? (pay?.month_revenue || pay?.total_revenue || prev.monthRevenue),
         monthExpenses: ownerOverview?.stats?.month_expenses ?? pay?.month_expenses ?? prev.monthExpenses,
+        pendingExpensesCount: ownerOverview?.stats?.pending_expenses_count ?? prev.pendingExpensesCount,
+        pendingExpensesAmount: ownerOverview?.stats?.pending_expenses_amount ?? prev.pendingExpensesAmount,
         expiringMemberships: rec?.stats?.expiring_memberships ?? prev.expiringMemberships,
         signupsLast30Days: rec?.stats?.signups_last_30_days ?? prev.signupsLast30Days,
         currentlyInside: rec?.stats?.currently_inside ?? prev.currentlyInside,
@@ -770,8 +783,8 @@ export default function RoleDashboard({ onNavigate }) {
   return (
     <div className="iron-dashboard-wrapper">
 
-      {/* ── Tabs (Owner only: Revenue & Analytics / Audit Trail) ── */}
-      {isOwner && (
+      {/* ── Tabs (Owner or permitted Admin: Revenue & Analytics / Audit Trail) ── */}
+      {canViewAudit && (
         <div className="iron-dashboard-subtabs">
           <button type="button" className={`subtab-pill ${activeTab === 'finance' ? 'active' : ''}`} onClick={() => setActiveTab('finance')}>
             <ChartIcon size={16} /><span>Revenue & Analytics</span>
@@ -802,14 +815,71 @@ export default function RoleDashboard({ onNavigate }) {
               </p>
             </div>
             <div className="clean-dash-actions">
-              <button type="button" className="btn-clean-schedule" onClick={() => onNavigate && onNavigate('classes', { openSchedule: true })} title="Schedule a group fitness class">
-                <CalendarIcon size={15} /><span>Schedule Class</span>
-              </button>
-              <button type="button" className="btn-clean-add-member" onClick={() => onNavigate && onNavigate('members', { openRegister: true })} title="Register new gym member">
-                <UserPlusIcon size={15} /><span>Add New Member</span>
-              </button>
+              {canCreateExpense && (
+                <button
+                  type="button"
+                  className="btn-clean-schedule"
+                  onClick={() => onNavigate && onNavigate('expenses', { openRecordExpense: true })}
+                  title="Record operating expense"
+                >
+                  <CreditCardIcon size={15} /><span>Record Expense</span>
+                </button>
+              )}
+              {canManageClasses && (
+                <button type="button" className="btn-clean-schedule" onClick={() => onNavigate && onNavigate('classes', { openSchedule: true })} title="Schedule a group fitness class">
+                  <CalendarIcon size={15} /><span>Schedule Class</span>
+                </button>
+              )}
+              {canCreateMember && (
+                <button type="button" className="btn-clean-add-member" onClick={() => onNavigate && onNavigate('members', { openRegister: true })} title="Register new gym member">
+                  <UserPlusIcon size={15} /><span>Add New Member</span>
+                </button>
+              )}
             </div>
           </div>
+
+          {/* ── Pending Expense Approval Banner (Owner approval alert / Admin status notice) ── */}
+          {canViewExpenses && metrics.pendingExpensesCount > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 12,
+                padding: '12px 18px',
+                marginBottom: 16,
+                borderRadius: 12,
+                background: 'rgba(245, 158, 11, 0.1)',
+                border: '1px solid rgba(245, 158, 11, 0.32)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ color: '#d97706', display: 'flex' }}><WarningClockIcon size={18} /></span>
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: '#b45309' }}>
+                    {canApproveExpense
+                      ? `${metrics.pendingExpensesCount} Operating Expense${metrics.pendingExpensesCount === 1 ? '' : 's'} Awaiting Your Approval (${Number(metrics.pendingExpensesAmount || 0).toLocaleString()} ETB)`
+                      : `${metrics.pendingExpensesCount} Operating Expense${metrics.pendingExpensesCount === 1 ? '' : 's'} Pending Owner Approval (${Number(metrics.pendingExpensesAmount || 0).toLocaleString()} ETB)`}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#92400e', opacity: 0.9 }}>
+                    {canApproveExpense
+                      ? 'Review staff-submitted expenses before adding them to paid operating expenditures.'
+                      : 'Expenses recorded without approval permission remain held until approved by the Gym Owner.'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn-clean-schedule"
+                onClick={() => onNavigate && onNavigate('expenses')}
+                style={{ borderColor: 'rgba(217, 119, 6, 0.45)', color: '#b45309', fontWeight: 700 }}
+              >
+                <span>{canApproveExpense ? 'Review & Approve' : 'View Expenses'}</span>
+                <ArrowUpRightIcon size={13} />
+              </button>
+            </div>
+          )}
 
           {/* ── Urgent Alerts ── */}
           {(() => {
@@ -868,19 +938,29 @@ export default function RoleDashboard({ onNavigate }) {
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                           <div className="urgent-item-meta">{item.meta}</div>
-                          <button
-                            type="button"
-                            className={`urgent-action-btn ${item.severity}`}
-                            onClick={() => {
-                              markUrgentAsSeen(item.id);
-                              if (item.view && onNavigate) onNavigate(item.view, item.navParams || null);
-                            }}
-                          >
-                            {item.actionText} →
-                          </button>
-                          <button type="button" className="urgent-dismiss-btn" onClick={() => markUrgentAsSeen(item.id)} aria-label="Dismiss alert">
-                            <XIcon size={15} />
-                          </button>
+                          <ActionMenu
+                            ariaLabel={`Actions for alert ${item.title}`}
+                            title="Alert Actions"
+                            items={[
+                              {
+                                id: 'open-alert',
+                                label: item.actionText || 'Review Alert',
+                                icon: <ArrowUpRightIcon size={13} />,
+                                tone: item.severity === 'danger' ? 'danger' : 'primary',
+                                onClick: () => {
+                                  markUrgentAsSeen(item.id);
+                                  if (item.view && onNavigate) onNavigate(item.view, item.navParams || null);
+                                },
+                              },
+                              {
+                                id: 'dismiss-alert',
+                                label: 'Dismiss Alert',
+                                icon: <XIcon size={13} />,
+                                dividerBefore: true,
+                                onClick: () => markUrgentAsSeen(item.id),
+                              },
+                            ]}
+                          />
                         </div>
                       </div>
                     ))}
@@ -1158,14 +1238,19 @@ export default function RoleDashboard({ onNavigate }) {
                           <span className={`retention-risk-badge severity-${row.severity}`}>
                             {row.badge}
                           </span>
-                          <button
-                            type="button"
-                            className="retention-action-btn"
-                            onClick={row.onAction}
-                          >
-                            <span>{row.actionLabel}</span>
-                            <ArrowUpRightIcon size={12} />
-                          </button>
+                          <ActionMenu
+                            ariaLabel={`Actions for ${row.name}`}
+                            title="Retention Actions"
+                            items={[
+                              {
+                                id: 'retention-act',
+                                label: row.actionLabel,
+                                icon: <ArrowUpRightIcon size={13} />,
+                                tone: 'primary',
+                                onClick: row.onAction,
+                              },
+                            ]}
+                          />
                         </div>
                       </div>
                     ))}
@@ -1611,27 +1696,29 @@ export default function RoleDashboard({ onNavigate }) {
                     </div>
 
                     {/* Card Footer Actions */}
-                    <div className="class-card-footer">
-                      <button
-                        type="button"
-                        className="btn-book-class"
-                        onClick={() => onNavigate && onNavigate('trainers')}
-                        title="Manage coach profile, shift & client roster"
-                        style={{ flex: 1 }}
-                      >
-                        <UsersIcon size={13} />
-                        <span>Manage Coach</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-clean-schedule"
-                        onClick={() => onNavigate && onNavigate('trainers')}
-                        title="View Full Coach Profile & Roster"
-                        style={{ height: 32, fontSize: 11.5, padding: '0 12px' }}
-                      >
-                        <span>View Roster</span>
-                        <ArrowUpRightIcon size={12} />
-                      </button>
+                    <div className="class-card-footer" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--gym-text-muted, #64748b)' }}>
+                        {clientsCount} active athlete{clientsCount === 1 ? '' : 's'}
+                      </span>
+                      <ActionMenu
+                        ariaLabel={`Actions for Coach ${t.name}`}
+                        title="Coach Actions"
+                        items={[
+                          {
+                            id: 'manage-coach',
+                            label: 'Manage Coach Profile',
+                            icon: <UsersIcon size={13} />,
+                            onClick: () => onNavigate && onNavigate('trainers'),
+                          },
+                          {
+                            id: 'view-roster',
+                            label: 'View Full Coach Roster',
+                            icon: <ArrowUpRightIcon size={13} />,
+                            tone: 'primary',
+                            onClick: () => onNavigate && onNavigate('trainers'),
+                          },
+                        ]}
+                      />
                     </div>
                   </div>
                 );

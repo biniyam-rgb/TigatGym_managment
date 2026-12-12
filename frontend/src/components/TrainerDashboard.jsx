@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import apiClient from '../services/api';
+import ActionMenu from './ActionMenu';
 import './TrainerDashboard.css';
 
 // Crisp SVG Icons matching Tigat Gym SaaS aesthetics
@@ -642,13 +643,19 @@ export default function TrainerDashboard({ onNavigate }) {
                       {alt.type === 'suspended' ? `By: ${alt.suspended_by}` : 'Pass Inactive'}
                     </div>
                     {onNavigate && (
-                      <button
-                        type="button"
-                        className={`urgent-action-btn ${alt.type === 'suspended' ? 'danger' : 'warning'}`}
-                        onClick={() => onNavigate('members', { search: alt.name })}
-                      >
-                        Inspect Athlete →
-                      </button>
+                      <ActionMenu
+                        ariaLabel={`Actions for ${alt.name}`}
+                        title="Athlete Actions"
+                        items={[
+                          {
+                            id: 'inspect-athlete',
+                            label: 'Inspect in My Athletes',
+                            icon: <Icons.ArrowRight size={13} />,
+                            tone: alt.type === 'suspended' ? 'danger' : 'warning',
+                            onClick: () => onNavigate('members', { search: alt.name }),
+                          },
+                        ]}
+                      />
                     )}
                   </div>
                 </div>
@@ -1378,14 +1385,18 @@ export default function TrainerDashboard({ onNavigate }) {
                       </td>
                       <td>
                         {onNavigate && (
-                          <button
-                            type="button"
-                            className="btn-clean-schedule"
-                            onClick={() => onNavigate('progress', { memberId: l.member_id })}
-                            style={{ fontSize: 11, padding: '3px 8px', height: 'auto' }}
-                          >
-                            <span>Progress →</span>
-                          </button>
+                          <ActionMenu
+                            ariaLabel={`Actions for athlete workout log #${l.id}`}
+                            title="Log Actions"
+                            items={[
+                              {
+                                id: 'view-progress',
+                                label: 'View Athlete Progress',
+                                icon: <Icons.ArrowRight size={13} />,
+                                onClick: () => onNavigate('progress', { memberId: l.member_id }),
+                              },
+                            ]}
+                          />
                         )}
                       </td>
                     </tr>
@@ -1879,82 +1890,50 @@ export default function TrainerDashboard({ onNavigate }) {
                         </div>
                       </div>
 
-                      {/* Right: Status Pill & Check-In Action Button */}
+                      {/* Right: Status Pill & 3-Dot Check-In Menu */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-                        {isAttended ? (
-                          <>
-                            <span
-                              style={{
-                                padding: '5px 12px',
-                                borderRadius: 6,
-                                fontSize: 12,
-                                fontWeight: 700,
-                                background: 'rgba(16, 185, 129, 0.12)',
-                                color: '#059669',
-                                border: '1px solid rgba(16, 185, 129, 0.25)',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                              }}
-                            >
-                              <Icons.Check size={13} color="#059669" />
-                              <span>Attended</span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleAttendeeCheckIn(item.id, item.status)}
-                              disabled={isUpdating}
-                              style={{
-                                height: 32,
-                                padding: '0 10px',
-                                fontSize: 11.5,
-                                fontWeight: 600,
-                                borderRadius: 6,
-                                border: '1px solid var(--gym-card-border, #cbd5e1)',
-                                background: 'transparent',
-                                color: 'var(--gym-text-muted, #64748b)',
-                                cursor: isUpdating ? 'wait' : 'pointer',
-                                transition: 'all 0.15s ease',
-                              }}
-                              title="Revert status to Reserved"
-                            >
-                              {isUpdating ? 'Saving...' : 'Revert'}
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleAttendeeCheckIn(item.id, item.status)}
-                            disabled={isUpdating}
+                        {isAttended && (
+                          <span
                             style={{
-                              height: 35,
-                              padding: '0 18px',
-                              fontSize: 12.5,
+                              padding: '5px 12px',
+                              borderRadius: 6,
+                              fontSize: 12,
                               fontWeight: 700,
-                              borderRadius: 8,
-                              border: 'none',
-                              background: 'linear-gradient(135deg, #10b981, #059669)',
-                              color: '#ffffff',
-                              cursor: isUpdating ? 'wait' : 'pointer',
+                              background: 'rgba(16, 185, 129, 0.12)',
+                              color: '#059669',
+                              border: '1px solid rgba(16, 185, 129, 0.25)',
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: 6,
-                              boxShadow: '0 3px 8px rgba(16, 185, 129, 0.28)',
-                              transition: 'all 0.15s ease',
-                              opacity: isUpdating ? 0.7 : 1,
+                              gap: 4,
                             }}
-                            title="Mark athlete as Checked In"
                           >
-                            {isUpdating ? (
-                              'Saving...'
-                            ) : (
-                              <>
-                                <Icons.CheckCircle size={14} color="#ffffff" />
-                                <span>Check In</span>
-                              </>
-                            )}
-                          </button>
+                            <Icons.Check size={13} color="#059669" />
+                            <span>Attended</span>
+                          </span>
                         )}
+                        <ActionMenu
+                          ariaLabel={`Attendance actions for ${member.name || 'athlete'}`}
+                          title="Attendee Actions"
+                          disabled={isUpdating}
+                          items={[
+                            isAttended
+                              ? {
+                                  id: 'revert-checkin',
+                                  label: isUpdating ? 'Saving...' : 'Revert to Reserved',
+                                  icon: <Icons.RotateCw size={13} />,
+                                  disabled: isUpdating,
+                                  onClick: () => handleToggleAttendeeCheckIn(item.id, item.status),
+                                }
+                              : {
+                                  id: 'confirm-checkin',
+                                  label: isUpdating ? 'Saving...' : 'Mark Checked In',
+                                  icon: <Icons.CheckCircle size={13} color="#10b981" />,
+                                  tone: 'success',
+                                  disabled: isUpdating,
+                                  onClick: () => handleToggleAttendeeCheckIn(item.id, item.status),
+                                },
+                          ]}
+                        />
                       </div>
                     </div>
                   );
