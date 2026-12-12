@@ -16,7 +16,8 @@ class PaymentPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole('owner', 'admin', 'receptionist', 'member');
+        return $user->hasRole('member')
+            || $user->hasAnyPermission('payments.view', 'payments.collect', 'payments.refund');
     }
 
     /**
@@ -24,7 +25,7 @@ class PaymentPolicy
      */
     public function view(User $user, Payment $payment): bool
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if ($user->hasAnyPermission('payments.view', 'payments.collect', 'payments.refund')) {
             return true;
         }
 
@@ -36,11 +37,11 @@ class PaymentPolicy
      */
     public function create(User $user): Response
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if ($user->hasPermission('payments.collect')) {
             return Response::allow();
         }
 
-        return Response::deny('Only gym staff can record payments.');
+        return Response::deny('You do not have permission to record payments.');
     }
 
     /**
@@ -48,11 +49,11 @@ class PaymentPolicy
      */
     public function update(User $user, Payment $payment): Response
     {
-        if ($user->hasAnyRole('owner', 'admin')) {
+        if ($user->hasAnyPermission('payments.collect', 'payments.refund')) {
             return Response::allow();
         }
 
-        return Response::deny('Only gym administrators or owners can update payment records.');
+        return Response::deny('You do not have permission to update payment records.');
     }
 
     /**
@@ -60,11 +61,11 @@ class PaymentPolicy
      */
     public function refund(User $user, Payment $payment): Response
     {
-        if ($user->hasAnyRole('owner', 'admin')) {
+        if ($user->hasPermission('payments.refund')) {
             return Response::allow();
         }
 
-        return Response::deny('Only gym administrators or owners can refund payments.');
+        return Response::deny('You do not have permission to refund payments.');
     }
 
     /**

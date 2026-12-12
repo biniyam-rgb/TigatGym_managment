@@ -32,11 +32,11 @@ class MembershipPlanPolicy
      */
     public function create(User $user): Response
     {
-        if ($user->hasAnyRole('owner', 'admin')) {
+        if ($user->hasPermission('memberships.cancel_plans')) {
             return Response::allow();
         }
 
-        return Response::deny('Only gym owners and administrators can create membership plans.');
+        return Response::deny('You do not have permission to create membership plans.');
     }
 
     /**
@@ -44,11 +44,11 @@ class MembershipPlanPolicy
      */
     public function update(User $user, MembershipPlan $plan): Response
     {
-        if ($user->hasAnyRole('owner', 'admin')) {
+        if ($user->hasPermission('memberships.cancel_plans')) {
             return Response::allow();
         }
 
-        return Response::deny('Only gym owners and administrators can modify membership plans.');
+        return Response::deny('You do not have permission to modify membership plans.');
     }
 
     /**
@@ -56,10 +56,10 @@ class MembershipPlanPolicy
      */
     public function delete(User $user, MembershipPlan $plan): Response
     {
-        if ($user->hasAnyRole('owner', 'admin')) {
+        if ($user->hasPermission('memberships.cancel_plans')) {
             return Response::allow();
         }
 
-        return Response::deny('Only gym owners and administrators can delete membership plans.');
+        return Response::deny('You do not have permission to delete membership plans.');
     }
 }

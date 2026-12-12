@@ -17,7 +17,8 @@ class SubscriptionPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole('owner', 'admin', 'receptionist', 'trainer', 'member');
+        return $user->hasRole('member')
+            || $user->hasAnyPermission('memberships.view', 'memberships.manage', 'memberships.cancel_plans', 'members.view');
     }
 
     /**
@@ -25,15 +26,18 @@ class SubscriptionPolicy
      */
     public function view(User $user, Subscription $subscription): bool
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
-            return true;
-        }
-
         if ($user->id === $subscription->member_id) {
             return true;
         }
 
-        if ($user->hasRole('trainer')) {
+        if (
+            $user->hasAnyPermission('memberships.view', 'memberships.manage', 'memberships.cancel_plans')
+            || ($user->hasAnyRole('owner', 'admin', 'receptionist') && $user->hasPermission('members.view'))
+        ) {
+            return true;
+        }
+
+        if ($user->hasRole('trainer') && $user->hasPermission('members.view')) {
             return TrainerAssignment::where('trainer_id', $user->id)
                 ->where('member_id', $subscription->member_id)
                 ->where('status', 'active')
@@ -48,11 +52,11 @@ class SubscriptionPolicy
      */
     public function create(User $user): Response
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if ($user->hasPermission('memberships.manage')) {
             return Response::allow();
         }
 
-        return Response::deny('Only reception and management staff can assign subscriptions.');
+        return Response::deny('You do not have permission to assign subscriptions.');
     }
 
     /**
@@ -60,11 +64,11 @@ class SubscriptionPolicy
      */
     public function renew(User $user, Subscription $subscription): Response
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if ($user->hasPermission('memberships.manage')) {
             return Response::allow();
         }
 
-        return Response::deny('Only reception and management staff can process subscription renewals.');
+        return Response::deny('You do not have permission to process subscription renewals.');
     }
 
     /**
@@ -72,11 +76,11 @@ class SubscriptionPolicy
      */
     public function freeze(User $user, Subscription $subscription): Response
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if ($user->hasPermission('memberships.manage')) {
             return Response::allow();
         }
 
-        return Response::deny('Only authorized staff can freeze subscriptions.');
+        return Response::deny('You do not have permission to freeze subscriptions.');
     }
 
     /**
@@ -84,11 +88,11 @@ class SubscriptionPolicy
      */
     public function unfreeze(User $user, Subscription $subscription): Response
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if ($user->hasPermission('memberships.manage')) {
             return Response::allow();
         }
 
-        return Response::deny('Only authorized staff can unfreeze subscriptions.');
+        return Response::deny('You do not have permission to unfreeze subscriptions.');
     }
 
     /**
@@ -96,11 +100,11 @@ class SubscriptionPolicy
      */
     public function cancel(User $user, Subscription $subscription): Response
     {
-        if ($user->hasAnyRole('owner', 'admin')) {
+        if ($user->hasPermission('memberships.cancel_plans')) {
             return Response::allow();
         }
 
-        return Response::deny('Only gym owners and administrators can terminate subscriptions.');
+        return Response::deny('You do not have permission to terminate subscriptions.');
     }
 
     /**
@@ -108,10 +112,10 @@ class SubscriptionPolicy
      */
     public function delete(User $user, Subscription $subscription): Response
     {
-        if ($user->hasAnyRole('owner', 'admin')) {
+        if ($user->hasPermission('memberships.cancel_plans')) {
             return Response::allow();
         }
 
-        return Response::deny('Only gym owners and administrators can delete subscription records.');
+        return Response::deny('You do not have permission to delete subscription records.');
     }
 }

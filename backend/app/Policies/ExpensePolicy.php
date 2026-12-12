@@ -16,7 +16,7 @@ class ExpensePolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole('owner', 'admin', 'receptionist');
+        return $user->hasAnyPermission('expenses.view', 'expenses.create', 'expenses.approve', 'expenses.delete');
     }
 
     /**
@@ -24,7 +24,7 @@ class ExpensePolicy
      */
     public function view(User $user, Expense $expense): bool
     {
-        return $user->hasAnyRole('owner', 'admin', 'receptionist');
+        return $user->hasAnyPermission('expenses.view', 'expenses.create', 'expenses.approve', 'expenses.delete');
     }
 
     /**
@@ -32,11 +32,11 @@ class ExpensePolicy
      */
     public function create(User $user): Response
     {
-        if ($user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if ($user->hasPermission('expenses.create')) {
             return Response::allow();
         }
 
-        return Response::deny('Only gym staff can record operational expenses.');
+        return Response::deny('You do not have permission to submit operational expenses.');
     }
 
     /**
@@ -44,11 +44,19 @@ class ExpensePolicy
      */
     public function update(User $user, Expense $expense): Response
     {
-        if ($user->hasAnyRole('owner', 'admin')) {
+        if ($user->hasPermission('expenses.approve')) {
             return Response::allow();
         }
 
-        return Response::deny('Only gym administrators or owners can edit expenses.');
+        if (
+            $user->hasPermission('expenses.create')
+            && $expense->status === 'pending'
+            && (int) $expense->recorded_by === (int) $user->id
+        ) {
+            return Response::allow();
+        }
+
+        return Response::deny('Only the gym owner or staff with direct expense approval permission can edit approved expenses.');
     }
 
     /**
@@ -56,11 +64,11 @@ class ExpensePolicy
      */
     public function approve(User $user, Expense $expense): Response
     {
-        if ($user->hasAnyRole('owner', 'admin')) {
+        if ($user->hasPermission('expenses.approve')) {
             return Response::allow();
         }
 
-        return Response::deny('Only gym administrators or owners can approve expenses.');
+        return Response::deny('Only the gym owner or an administrator with expense approval permission can approve expenses.');
     }
 
     /**
@@ -68,10 +76,10 @@ class ExpensePolicy
      */
     public function delete(User $user, Expense $expense): Response
     {
-        if ($user->hasRole('owner')) {
+        if ($user->hasPermission('expenses.delete')) {
             return Response::allow();
         }
 
-        return Response::deny('Only the gym owner can remove expense records.');
+        return Response::deny('You do not have permission to delete expense records.');
     }
 }
