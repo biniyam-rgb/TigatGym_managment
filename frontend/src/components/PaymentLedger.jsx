@@ -6,6 +6,7 @@ import BrandLogo from './BrandLogo';
 import QRCodeDisplay from './QRCodeDisplay';
 import PermanentMemberCard from './PermanentMemberCard';
 import { TablePanelSkeleton } from './SkeletonUI';
+import ActionMenu from './ActionMenu';
 
 const Icons = {
   Search: ({ size = 15 }) => (
@@ -57,13 +58,92 @@ const Icons = {
       <path d="M13 16H8" />
     </svg>
   ),
+  Dumbbell: ({ size = 14, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 5v14M18 5v14M3 9v6M21 9v6M6 12h12" />
+    </svg>
+  ),
+  Activity: ({ size = 14, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+    </svg>
+  ),
+  Ticket: ({ size = 14, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+      <path d="M13 5v2" />
+      <path d="M13 17v2" />
+      <path d="M13 11v2" />
+    </svg>
+  ),
+  Download: ({ size = 13, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" y1="15" x2="12" y2="3" />
+    </svg>
+  ),
+  RotateCcw: ({ size = 13, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+    </svg>
+  ),
+  Check: ({ size = 13, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  ),
+  Trash: ({ size = 13, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+    </svg>
+  ),
+  XCircle: ({ size = 14, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <line x1="15" y1="9" x2="9" y2="15" />
+      <line x1="9" y1="9" x2="15" y2="15" />
+    </svg>
+  ),
+  Eye: ({ size = 14, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  ),
+  Mail: ({ size = 14, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <rect width="20" height="16" x="2" y="4" rx="2" />
+      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+    </svg>
+  ),
+  AlertCircle: ({ size = 18, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <line x1="12" y1="8" x2="12" y2="12" />
+      <line x1="12" y1="16" x2="12.01" y2="16" />
+    </svg>
+  ),
 };
 
-export default function PaymentLedger({ initialTab = 'payments' }) {
-  const { user, hasRole } = useAuth();
-  const isStaff = hasRole('owner') || hasRole('admin') || hasRole('receptionist');
-  const isOwnerOrAdmin = hasRole('owner') || hasRole('admin') || user?.primary_role === 'owner' || user?.primary_role === 'admin' || user?.role === 'owner' || user?.role === 'admin';
+export default function PaymentLedger({
+  initialTab = 'payments',
+  initialOpenRecordExpense = false,
+  initialNavToken = 0,
+}) {
+  const { user, hasRole, hasPermission, hasAnyPermission } = useAuth();
   const isOwner = hasRole('owner');
+  const isMemberOnly = hasRole('member') && !hasRole('owner') && !hasRole('admin') && !hasRole('receptionist');
+  const canViewPayments = !isMemberOnly && (isOwner || hasAnyPermission(['payments.view', 'payments.collect', 'payments.refund']));
+  const canRefundPayments = isOwner || hasPermission('payments.refund');
+  const canResendDocs = isOwner || hasPermission('payments.collect');
+  const canViewExpenses = !isMemberOnly && (isOwner || hasAnyPermission(['expenses.view', 'expenses.create', 'expenses.approve', 'expenses.delete']));
+  const canCreateExpense = isOwner || hasPermission('expenses.create');
+  const canApproveExpense = isOwner || hasPermission('expenses.approve');
+  const canDeleteExpense = isOwner || hasPermission('expenses.delete');
+  const isStaff = hasRole('owner') || hasRole('admin') || hasRole('receptionist') || canViewExpenses || canViewPayments;
 
   // Member identifiers for QR and digital pass
   const memberCode = user?.member_profile?.member_code || user?.member_code || `MEM-${String(user?.id || 1).padStart(5, '0')}`;
@@ -90,6 +170,7 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
   const [paymentTypeFilter, setPaymentTypeFilter] = useState('');
   const [paymentsPage, setPaymentsPage] = useState(1);
   const [paymentsMeta, setPaymentsMeta] = useState({ current_page: 1, last_page: 1, total: 0 });
+  const [showPayFilters, setShowPayFilters] = useState(false);
 
   // Summary State
   const [paymentSummary, setPaymentSummary] = useState(null);
@@ -104,6 +185,7 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
   const [expenseStatusFilter, setExpenseStatusFilter] = useState('');
   const [expensesPage, setExpensesPage] = useState(1);
   const [expensesMeta, setExpensesMeta] = useState({ current_page: 1, last_page: 1, total: 0 });
+  const [showExpFilters, setShowExpFilters] = useState(false);
 
   // Members list for recording payments — removed (payments are recorded via Member Registration and Subscription Renewal)
   // Modals state
@@ -112,9 +194,21 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
   const [isRecordExpenseOpen, setIsRecordExpenseOpen] = useState(false);
 
   const [selectedPayment, setSelectedPayment] = useState(null);
+  const [detailPayment, setDetailPayment] = useState(null);
+  const [detailExpense, setDetailExpense] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [notification, setNotification] = useState(null);
   const [formErrors, setFormErrors] = useState({});
+
+  useEffect(() => {
+    if (initialOpenRecordExpense && canCreateExpense) {
+      setTimeout(() => {
+        setActiveTab('expenses');
+        setFormErrors({});
+        setIsRecordExpenseOpen(true);
+      }, 0);
+    }
+  }, [initialOpenRecordExpense, initialNavToken, canCreateExpense]);
 
   // Refund Form
   const [refundForm, setRefundForm] = useState({
@@ -149,14 +243,14 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
 
   // Fetch Expense Summary
   const fetchExpenseSummary = useCallback(async () => {
-    if (!isStaff) return;
+    if (!canViewExpenses) return;
     try {
       const res = await apiClient.getExpenseSummary();
       setExpenseSummary(res.data);
     } catch (err) {
       console.error('Failed to fetch expense summary:', err);
     }
-  }, [isStaff]);
+  }, [canViewExpenses]);
 
   // Fetch Payments List
   const fetchPayments = useCallback(async () => {
@@ -164,7 +258,7 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
     try {
       const params = {
         page: paymentsPage,
-        per_page: 15,
+        per_page: 10,
       };
       if (debouncedPaymentsSearch.trim()) params.search = debouncedPaymentsSearch.trim();
       if (paymentStatusFilter) params.status = paymentStatusFilter;
@@ -183,12 +277,12 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
 
   // Fetch Expenses List
   const fetchExpenses = useCallback(async () => {
-    if (!isStaff) return;
+    if (!canViewExpenses) return;
     setIsLoadingExpenses(true);
     try {
       const params = {
         page: expensesPage,
-        per_page: 15,
+        per_page: 10,
       };
       if (debouncedExpensesSearch.trim()) params.search = debouncedExpensesSearch.trim();
       if (expenseCategoryFilter) params.category = expenseCategoryFilter;
@@ -202,7 +296,7 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
     } finally {
       setIsLoadingExpenses(false);
     }
-  }, [isStaff, expensesPage, debouncedExpensesSearch, expenseCategoryFilter, expenseStatusFilter]);
+  }, [canViewExpenses, expensesPage, debouncedExpensesSearch, expenseCategoryFilter, expenseStatusFilter]);
 
   // Load summaries only when needed for the active tab
   useEffect(() => {
@@ -218,7 +312,7 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
         .catch(err => console.error('Failed to load payment summary:', err));
     }
 
-    if (isStaff && activeTab === 'expenses' && !expenseSummary) {
+    if (canViewExpenses && activeTab === 'expenses' && !expenseSummary) {
       apiClient.getExpenseSummary()
         .then(res => {
           if (!ignore && res?.data) {
@@ -231,7 +325,7 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
     return () => {
       ignore = true;
     };
-  }, [isStaff, activeTab, paymentSummary, expenseSummary]);
+  }, [canViewExpenses, activeTab, paymentSummary, expenseSummary]);
 
   // Payments data loading (only when Payments tab is active)
   useEffect(() => {
@@ -243,7 +337,7 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
 
     const paymentParams = {
       page: paymentsPage,
-      per_page: 15,
+      per_page: 10,
     };
     if (debouncedPaymentsSearch.trim()) paymentParams.search = debouncedPaymentsSearch.trim();
     if (paymentStatusFilter) paymentParams.status = paymentStatusFilter;
@@ -280,7 +374,7 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
 
     const expenseParams = {
       page: expensesPage,
-      per_page: 15,
+      per_page: 10,
     };
     if (debouncedExpensesSearch.trim()) expenseParams.search = debouncedExpensesSearch.trim();
     if (expenseCategoryFilter) expenseParams.category = expenseCategoryFilter;
@@ -323,11 +417,11 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
       return (
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: '#ff7a00' }}>
-            <span>🏋️</span>
+            <Icons.Dumbbell size={14} color="#ff7a00" />
             <span>Personal Trainer Coaching</span>
           </div>
           {notes && (
-            <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>
+            <div style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 250, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>
               {notes}
             </div>
           )}
@@ -340,11 +434,11 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
       return (
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: '#3b82f6' }}>
-            <span>🧘</span>
+            <Icons.Activity size={14} color="#3b82f6" />
             <span>Fitness Group Class</span>
           </div>
           {notes && (
-            <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>
+            <div style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 250, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>
               {notes}
             </div>
           )}
@@ -358,15 +452,15 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
       return (
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: '#10b981' }}>
-            <span>🎫</span>
-            <span>Gym Registration & Membership Plan</span>
+            <Icons.Ticket size={14} color="#10b981" />
+            <span>Gym Membership Plan</span>
           </div>
           {planName ? (
-            <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 2 }}>
-              Plan: <strong style={{ color: 'var(--gym-text-primary, #0f172a)' }}>{planName}</strong>
+            <div style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #64748b)', marginTop: 2 }}>
+              Plan: <strong style={{ color: 'var(--gym-text-main, #0f172a)' }}>{planName}</strong>
             </div>
           ) : notes ? (
-            <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>
+            <div style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 250, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>
               {notes}
             </div>
           ) : null}
@@ -379,11 +473,11 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
       return (
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: '#8b5cf6' }}>
-            <span>🥤</span>
-            <span>Gym Fuel / Nutrition</span>
+            <Icons.Receipt size={14} color="#8b5cf6" />
+            <span>Gym Fuel / Merchandise</span>
           </div>
           {notes && (
-            <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 2 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 250, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {notes}
             </div>
           )}
@@ -394,12 +488,12 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
     // 5. Default Fallback
     return (
       <div>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: 'var(--gym-text-primary, #0f172a)' }}>
-          <span>💳</span>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: 'var(--gym-text-main, #0f172a)' }}>
+          <Icons.CreditCard size={14} />
           <span style={{ textTransform: 'capitalize' }}>{(type || 'General Payment').replace(/_/g, ' ')}</span>
         </div>
         {notes && (
-          <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>
+          <div style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 250, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>
             {notes}
           </div>
         )}
@@ -415,8 +509,6 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
   };
 
   // Open Refund Modal
-
-  // Open Refund Modal
   const handleOpenRefund = (payment) => {
     setSelectedPayment(payment);
     setRefundForm({ reason: '' });
@@ -428,29 +520,37 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
   const handleRefundSubmit = async (e) => {
     e.preventDefault();
     if (!selectedPayment) return;
+    const trimmedReason = refundForm.reason.trim();
+    if (trimmedReason.length < 5) {
+      setFormErrors({ reason: ['Please enter a refund reason (at least 5 characters) or select a quick reason.'] });
+      return;
+    }
+
     setIsSubmitting(true);
     setFormErrors({});
 
     try {
       const res = await apiClient.refundPayment(selectedPayment.id, {
-        reason: refundForm.reason.trim(),
+        reason: trimmedReason,
       });
-      // Optimistically flip status in active table list
+      const updatedPayment = res?.data;
       setPayments((prev) =>
         prev.map((p) =>
           p.id === selectedPayment.id
-            ? {
+            ? (updatedPayment || {
                 ...p,
                 status: 'refunded',
-                notes: (p.notes ? p.notes + '\n' : '') + `[REFUNDED by Admin: ${refundForm.reason.trim()}]`,
-              }
+                notes: (p.notes ? p.notes + '\n' : '') + `[REFUNDED: ${trimmedReason}]`,
+              })
             : p
         )
       );
       showNotification('success', res.message || `Payment ${selectedPayment.receipt_number} successfully refunded.`);
       setIsRefundModalOpen(false);
+      setSelectedPayment(null);
       fetchPayments();
       fetchPaymentSummary();
+      window.dispatchEvent(new CustomEvent('gymcore:refresh'));
     } catch (err) {
       if (err.errors) {
         setFormErrors(err.errors);
@@ -479,19 +579,26 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
   // Submit Expense
   const handleRecordExpenseSubmit = async (e) => {
     e.preventDefault();
+    const numericAmount = Number(expenseForm.amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setFormErrors({ amount: ['Amount must be greater than 0.'] });
+      return;
+    }
+
     setIsSubmitting(true);
     setFormErrors({});
 
     try {
       const payload = {
         ...expenseForm,
-        amount: Number(expenseForm.amount),
+        amount: numericAmount,
       };
       const res = await apiClient.createExpense(payload);
       showNotification('success', res.message || 'Operating expense recorded successfully.');
       setIsRecordExpenseOpen(false);
       fetchExpenses();
       fetchExpenseSummary();
+      window.dispatchEvent(new CustomEvent('gymcore:refresh'));
     } catch (err) {
       if (err.errors) {
         setFormErrors(err.errors);
@@ -543,9 +650,27 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
     setReceiptEmailStatus(null);
     try {
       const res = await apiClient.sendPaymentReceiptEmail(selectedPayment.id);
+      if (res?.document_delivery) {
+        const updatedDelivery = res.document_delivery;
+        setSelectedPayment((prev) => (prev ? { ...prev, document_delivery: updatedDelivery } : prev));
+        setDetailPayment((prev) =>
+          prev && prev.id === selectedPayment.id ? { ...prev, document_delivery: updatedDelivery } : prev
+        );
+        setPayments((prev) =>
+          prev.map((p) => (p.id === selectedPayment.id ? { ...p, document_delivery: updatedDelivery } : p))
+        );
+      }
+      fetchPayments();
       setReceiptEmailStatus({ success: true, message: res.message || 'Payment receipt emailed successfully!' });
       setTimeout(() => setReceiptEmailStatus(null), 4000);
     } catch (err) {
+      if (err?.data?.document_delivery) {
+        const failedDelivery = err.data.document_delivery;
+        setPayments((prev) =>
+          prev.map((p) => (p.id === selectedPayment.id ? { ...p, document_delivery: failedDelivery } : p))
+        );
+      }
+      fetchPayments();
       setReceiptEmailStatus({ success: false, message: err.message || 'Could not send receipt email.' });
       setTimeout(() => setReceiptEmailStatus(null), 5000);
     } finally {
@@ -642,72 +767,121 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
         </div>
       )}
 
-      {/* Top Level Financial KPIs */}
-      <div className="clean-kpi-grid" style={{ marginBottom: 24, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
-        {/* Total Collected Revenue */}
-        <div className="clean-kpi-card">
-          <div className="clean-kpi-top">
-            <span className="kpi-label">Total Revenue (ETB)</span>
-            <div className="clean-kpi-icon" title="Total Revenue">
-              <Icons.CreditCard size={16} />
+      {/* Top Level Financial KPIs: Payments view vs Dedicated Expenses view */}
+      {activeTab === 'expenses' && canViewExpenses ? (
+        <div className="clean-kpi-grid" style={{ marginBottom: 24, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+          <div className="clean-kpi-card">
+            <div className="clean-kpi-top">
+              <span className="kpi-label">Total Approved Expenses</span>
+              <div className="clean-kpi-icon" title="Total Approved Expenses">
+                <Icons.Scale size={16} />
+              </div>
             </div>
+            <div className="kpi-value" style={{ color: '#dc2626' }}>
+              {expenseSummary ? formatETB(expenseSummary.total_expenses) : '...'}
+            </div>
+            <span className="kpi-trend" style={{ color: '#64748b' }}>
+              Paid operating expenditures (ETB)
+            </span>
           </div>
-          <div className="kpi-value">
-            {paymentSummary ? formatETB(paymentSummary.total_revenue) : '...'}
-          </div>
-          <span className="kpi-trend trend-positive" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <span>●</span> {paymentSummary?.completed_count || 0} completed receipts
-          </span>
-        </div>
 
-        {/* Today's Collections */}
-        <div className="clean-kpi-card">
-          <div className="clean-kpi-top">
-            <span className="kpi-label">Today's Collections</span>
-            <div className="clean-kpi-icon" title="Today's Collections">
-              <Icons.Calendar size={16} />
+          <div className="clean-kpi-card">
+            <div className="clean-kpi-top">
+              <span className="kpi-label">Expenses This Month</span>
+              <div className="clean-kpi-icon" title="Expenses This Month">
+                <Icons.Calendar size={16} />
+              </div>
             </div>
+            <div className="kpi-value">
+              {expenseSummary ? formatETB(expenseSummary.month_expenses) : '...'}
+            </div>
+            <span className="kpi-trend" style={{ color: '#64748b' }}>
+              Current billing cycle outflow
+            </span>
           </div>
-          <div className="kpi-value">
-            {paymentSummary ? formatETB(paymentSummary.today_revenue) : '...'}
-          </div>
-          <span className="kpi-trend" style={{ color: '#64748b' }}>
-            Daily desk turnover (ETB)
-          </span>
-        </div>
 
-        {/* Monthly Revenue */}
-        <div className="clean-kpi-card">
-          <div className="clean-kpi-top">
-            <span className="kpi-label">Monthly Revenue</span>
-            <div className="clean-kpi-icon" title="Monthly Revenue">
-              <Icons.TrendingUp size={16} />
+          <div className="clean-kpi-card" style={{ borderLeft: Number(expenseSummary?.pending_count || 0) > 0 ? '3px solid #f59e0b' : undefined }}>
+            <div className="clean-kpi-top">
+              <span className="kpi-label">Pending Owner Approval</span>
+              <div className="clean-kpi-icon" title="Pending Owner Approval">
+                <Icons.TrendingDown size={16} />
+              </div>
             </div>
+            <div className="kpi-value" style={{ color: Number(expenseSummary?.pending_count || 0) > 0 ? '#d97706' : undefined }}>
+              {expenseSummary ? formatETB(expenseSummary.pending_expenses) : '...'}
+            </div>
+            <span className="kpi-trend" style={{ color: Number(expenseSummary?.pending_count || 0) > 0 ? '#d97706' : '#64748b' }}>
+              {Number(expenseSummary?.pending_count || 0)} voucher{Number(expenseSummary?.pending_count || 0) === 1 ? '' : 's'} awaiting approval
+            </span>
           </div>
-          <div className="kpi-value">
-            {paymentSummary ? formatETB(paymentSummary.month_revenue) : '...'}
-          </div>
-          <span className="kpi-trend trend-positive">
-            Current billing cycle collections
-          </span>
         </div>
+      ) : (
+        <div className="clean-kpi-grid" style={{ marginBottom: 24, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+          {/* Total Collected Revenue */}
+          <div className="clean-kpi-card">
+            <div className="clean-kpi-top">
+              <span className="kpi-label">Total Revenue (ETB)</span>
+              <div className="clean-kpi-icon" title="Total Revenue">
+                <Icons.CreditCard size={16} />
+              </div>
+            </div>
+            <div className="kpi-value">
+              {paymentSummary ? formatETB(paymentSummary.total_revenue) : '...'}
+            </div>
+            <span className="kpi-trend trend-positive" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <span>●</span> {paymentSummary?.completed_count || 0} completed receipts
+            </span>
+          </div>
 
-        {/* Completed Receipts Count */}
-        <div className="clean-kpi-card">
-          <div className="clean-kpi-top">
-            <span className="kpi-label">Total Receipts</span>
-            <div className="clean-kpi-icon" title="Total Receipts">
-              <Icons.Receipt size={16} />
+          {/* Today's Collections */}
+          <div className="clean-kpi-card">
+            <div className="clean-kpi-top">
+              <span className="kpi-label">Today&apos;s Collections</span>
+              <div className="clean-kpi-icon" title="Today's Collections">
+                <Icons.Calendar size={16} />
+              </div>
             </div>
+            <div className="kpi-value">
+              {paymentSummary ? formatETB(paymentSummary.today_revenue) : '...'}
+            </div>
+            <span className="kpi-trend" style={{ color: '#64748b' }}>
+              Daily desk turnover (ETB)
+            </span>
           </div>
-          <div className="kpi-value" style={{ color: '#ff8a00' }}>
-            {paymentSummary?.completed_count || 0}
+
+          {/* Monthly Revenue */}
+          <div className="clean-kpi-card">
+            <div className="clean-kpi-top">
+              <span className="kpi-label">Monthly Revenue</span>
+              <div className="clean-kpi-icon" title="Monthly Revenue">
+                <Icons.TrendingUp size={16} />
+              </div>
+            </div>
+            <div className="kpi-value">
+              {paymentSummary ? formatETB(paymentSummary.month_revenue) : '...'}
+            </div>
+            <span className="kpi-trend trend-positive">
+              Current billing cycle collections
+            </span>
           </div>
-          <span className="kpi-trend" style={{ color: '#64748b' }}>
-            {isStaff ? 'Audited desk transactions' : 'Official gym receipts'}
-          </span>
+
+          {/* Completed Receipts Count */}
+          <div className="clean-kpi-card">
+            <div className="clean-kpi-top">
+              <span className="kpi-label">Total Receipts</span>
+              <div className="clean-kpi-icon" title="Total Receipts">
+                <Icons.Receipt size={16} />
+              </div>
+            </div>
+            <div className="kpi-value" style={{ color: '#ff8a00' }}>
+              {paymentSummary?.completed_count || 0}
+            </div>
+            <span className="kpi-trend" style={{ color: '#64748b' }}>
+              {isStaff ? 'Audited desk transactions' : 'Official gym receipts'}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ==================== MEMBER PORTAL SUB-TABS ==================== */}
       {!isStaff && (
@@ -805,42 +979,27 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
 
       {/* ==================== TAB 1: PAYMENTS LEDGER ==================== */}
       {activeTab === 'payments' && (
-        <div className="dashboard-card" style={{ padding: 24 }}>
-          {/* Header Controls */}
-          <div style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 16,
-            marginBottom: 20,
-          }}>
+        <div className="pay-section-stack">
+          {/* Header Row */}
+          <div className="pay-header-bar">
             <div>
-              <h3 className="pay-section-heading" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
+              <h3 className="pay-section-heading" style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
                 {isStaff ? 'Financial Transactions & Receipts' : 'My Payment History & Receipts'}
               </h3>
-              <p style={{ margin: '4px 0 0 0', color: '#64748b', fontSize: 13 }}>
+              <p style={{ margin: '4px 0 0 0', color: 'var(--gym-text-muted, #64748b)', fontSize: 13 }}>
                 {isStaff
-                  ? 'Audited ledger of all front-desk cash, mobile bank slip, POS, and online transactions.'
+                  ? 'Audited ledger of all front-desk cash, mobile bank slip, and online transactions.'
                   : 'View and download official gym receipts for your membership passes and fitness bookings.'}
               </p>
             </div>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--gym-text-muted, #64748b)' }}>
+              {paymentsMeta.total || payments.length} transaction{(paymentsMeta.total || payments.length) === 1 ? '' : 's'}
+            </div>
           </div>
 
-          {/* Filters Bar */}
-          <div
-            className="dashboard-card"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-              gap: 12,
-              marginBottom: 20,
-              padding: 14,
-              borderRadius: 10,
-            }}
-          >
-            {/* Search Input */}
-            <div className="search-bar-wrapper" style={{ gridColumn: 'span 2', position: 'relative' }}>
+          {/* Clean Search & Unified Filter Controls Toolbar (Matching System Search Bar & Filter Pattern) */}
+          <div className="gymflow-controls-bar" style={{ marginBottom: 0, flexWrap: 'wrap' }}>
+            <div className="search-bar-wrapper" style={{ flex: '1 1 260px', position: 'relative' }}>
               <input
                 type="text"
                 className="form-input search-input-field"
@@ -900,397 +1059,507 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
               </span>
             </div>
 
-            {/* Status Filter (Staff only: Members don't need status filter, the 2 remaining filters are enough) */}
-            {isStaff && (
-              <div>
+            {(() => {
+              const activeFilterCount =
+                Number(Boolean(paymentStatusFilter))
+                + Number(Boolean(paymentMethodFilter))
+                + Number(Boolean(paymentTypeFilter));
+              return (
+                <button
+                  type="button"
+                  className={`gymflow-filter-btn ${showPayFilters || activeFilterCount > 0 ? 'active' : ''}`}
+                  onClick={() => setShowPayFilters((prev) => !prev)}
+                  style={{ borderRadius: 8, height: 42, padding: '0 16px' }}
+                  title="Toggle status, method, and purpose filters"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                  </svg>
+                  <span>FILTERS</span>
+                  {activeFilterCount > 0 && (
+                    <span
+                      style={{
+                        background: '#ff7a00',
+                        color: '#ffffff',
+                        borderRadius: 999,
+                        fontSize: 10.5,
+                        fontWeight: 800,
+                        minWidth: 18,
+                        height: 18,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '0 5px',
+                      }}
+                    >
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })()}
+
+            {(paymentsSearch || paymentStatusFilter || paymentMethodFilter || paymentTypeFilter) && (
+              <button
+                type="button"
+                className="gymflow-filter-btn"
+                style={{ borderRadius: 8, height: 42, padding: '0 14px' }}
+                onClick={() => {
+                  setPaymentsSearch('');
+                  setPaymentStatusFilter('');
+                  setPaymentMethodFilter('');
+                  setPaymentTypeFilter('');
+                  setPaymentsPage(1);
+                }}
+                title="Reset all payment filters"
+              >
+                <Icons.XCircle size={14} />
+                <span>CLEAR</span>
+              </button>
+            )}
+          </div>
+
+          {/* Unified Expandable Filter Panel (Status + Method + Purpose) */}
+          {showPayFilters && (
+            <div className="gymflow-expanded-filters" style={{ marginBottom: 0, flexWrap: 'wrap', alignItems: 'center', borderRadius: 10 }}>
+              {isStaff && (
+                <div className="filter-group">
+                  <label>Status:</label>
+                  <select
+                    className="gymflow-select"
+                    value={paymentStatusFilter}
+                    onChange={(e) => {
+                      setPaymentStatusFilter(e.target.value);
+                      setPaymentsPage(1);
+                    }}
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="completed">Paid</option>
+                    <option value="pending">Pending</option>
+                    <option value="refunded">Refunded</option>
+                  </select>
+                </div>
+              )}
+
+              <div className="filter-group">
+                <label>Method:</label>
                 <select
-                  className="form-control"
-                  value={paymentStatusFilter}
+                  className="gymflow-select"
+                  value={paymentMethodFilter}
                   onChange={(e) => {
-                    setPaymentStatusFilter(e.target.value);
+                    setPaymentMethodFilter(e.target.value);
                     setPaymentsPage(1);
                   }}
                 >
-                  <option value="">All Statuses</option>
-                  <option value="completed">Completed (Paid)</option>
-                  <option value="pending">Pending Verification</option>
-                  <option value="refunded">Refunded</option>
+                  <option value="">All Payment Methods</option>
+                  <option value="cash">Cash (Desk Drawer)</option>
+                  <option value="chapa">Chapa Pay</option>
+                  <option value="bank_transfer">Bank Transfer / Slip</option>
                 </select>
               </div>
-            )}
 
-            {/* Payment Method Filter */}
-            <div>
-              <select
-                className="form-control"
-                value={paymentMethodFilter}
-                onChange={(e) => {
-                  setPaymentMethodFilter(e.target.value);
-                  setPaymentsPage(1);
-                }}
-              >
-                <option value="">All Payment Methods</option>
-                <option value="cash">Cash (Desk Drawer)</option>
-                <option value="chapa">Chapa Pay</option>
-              </select>
+              <div className="filter-group">
+                <label>Purpose:</label>
+                <select
+                  className="gymflow-select"
+                  value={paymentTypeFilter}
+                  onChange={(e) => {
+                    setPaymentTypeFilter(e.target.value);
+                    setPaymentsPage(1);
+                  }}
+                >
+                  <option value="">All Purposes</option>
+                  <option value="subscription">Subscription Pass</option>
+                  <option value="registration">Registration Fee</option>
+                  <option value="trainer_fee">Personal Trainer</option>
+                  <option value="class_fee">Special Class</option>
+                </select>
+              </div>
             </div>
+          )}
 
-            {/* Payment Type Filter */}
-            <div>
-              <select
-                className="form-control"
-                value={paymentTypeFilter}
-                onChange={(e) => {
-                  setPaymentTypeFilter(e.target.value);
-                  setPaymentsPage(1);
-                }}
-              >
-                <option value="">All Purposes</option>
-                <option value="subscription">Subscription Pass</option>
-                <option value="registration">Registration Fee</option>
-                <option value="trainer_fee">Personal Trainer</option>
-                <option value="class_fee">Special Class</option>
-                <option value="product">Water / Shake / Gear</option>
-                <option value="other">Other / Misc</option>
-              </select>
-            </div>
-          </div>
+          {/* Structured Transactions Table Card */}
+          <div className="gymflow-table-wrapper pay-table-card">
+            {isLoadingPayments ? (
+              <div style={{ padding: 16 }}>
+                <TablePanelSkeleton rows={7} columns={isStaff ? 7 : 6} />
+              </div>
+            ) : payments.length === 0 ? (
+              <div className="pay-empty-box">
+                <div style={{ display: 'inline-flex', padding: 12, borderRadius: 12, background: 'rgba(255, 122, 0, 0.1)', color: '#ff7a00' }}>
+                  <Icons.Receipt size={26} />
+                </div>
+                <p className="pay-empty-box-title">No payments found</p>
+                <p style={{ fontSize: 13, margin: 0 }}>Try adjusting your search keywords or filter options.</p>
+              </div>
+            ) : (
+              <div className="table-responsive">
+                <table className="gymflow-table">
+                  <thead>
+                    <tr>
+                      <th>
+                        RECEIPT #
+                        <span className="th-subtext">Code & Date</span>
+                      </th>
+                      {isStaff && (
+                        <th>
+                          MEMBER
+                          <span className="th-subtext">Click for Details</span>
+                        </th>
+                      )}
+                      <th>
+                        METHOD
+                        <span className="th-subtext">Channel & Ref</span>
+                      </th>
+                      <th>
+                        AMOUNT
+                        <span className="th-subtext">Currency (ETB)</span>
+                      </th>
+                      <th>
+                        STATUS
+                        <span className="th-subtext">Payment State</span>
+                      </th>
+                      <th>
+                        DELIVERY
+                        <span className="th-subtext">Email Receipt</span>
+                      </th>
+                      <th style={{ textAlign: 'right' }}>
+                        ACTIONS
+                        <span className="th-subtext">Menu</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {payments.map((p) => {
+                      const isCompleted = p.status === 'completed';
+                      const isRefunded = p.status === 'refunded';
+                      const method = p.payment_method;
+                      const paidDateStr = p.paid_at || p.created_at
+                        ? new Date(p.paid_at || p.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                        : null;
 
-          {/* Payments Table */}
-          {isLoadingPayments ? (
-            <TablePanelSkeleton rows={7} columns={6} />
-          ) : payments.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 48, color: '#a1a1aa', background: '#0a0d13', borderRadius: 8 }}>
-              <div style={{ fontSize: 36, marginBottom: 8 }}>🧾</div>
-              <p style={{ fontWeight: 600, color: '#f5f5f5' }}>No payments found</p>
-              <p style={{ fontSize: 13 }}>Try adjusting your search keywords or filter options.</p>
-            </div>
-          ) : (
-            <div className="table-responsive">
-              <table className="gym-table" style={{ width: '100%' }}>
-                <thead>
-                  <tr>
-                    <th>Receipt / Payment #</th>
-                    {isStaff && <th>Member</th>}
-                    <th>Payment Reason</th>
-                    <th>Payment Method</th>
-                    <th>Amount (ETB)</th>
-                    <th>Status</th>
-                    <th>Delivery</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {payments.map((p) => {
-                    const isCompleted = p.status === 'completed';
-                    const isRefunded = p.status === 'refunded';
-                    const method = p.payment_method;
+                      const paymentMenuItems = [
+                        {
+                          id: 'details',
+                          label: 'View Payment & Reason',
+                          icon: <Icons.Eye size={14} />,
+                          onClick: () => setDetailPayment(p),
+                        },
+                        {
+                          id: 'receipt',
+                          label: 'View & Print Receipt',
+                          icon: <Icons.Receipt size={14} />,
+                          onClick: () => handleOpenReceipt(p),
+                        },
+                        p.document_delivery?.id && {
+                          id: 'pdf-receipt',
+                          label: 'Download Receipt PDF',
+                          icon: <Icons.Download size={14} color="#ea580c" />,
+                          onClick: () => handleDownloadReceipt(p),
+                        },
+                        p.document_delivery?.id && p.document_delivery?.card_filename && {
+                          id: 'pdf-card',
+                          label: 'Download Card PDF',
+                          icon: <Icons.CreditCard size={14} color="#3b82f6" />,
+                          onClick: () => handleDownloadCard(p),
+                        },
+                        canResendDocs && p.document_delivery?.id && {
+                          id: 'resend',
+                          label: 'Resend Receipt Email',
+                          icon: <Icons.Mail size={14} color="#16a34a" />,
+                          onClick: () => handleResendDocuments(p),
+                        },
+                        canRefundPayments && String(p.status).toLowerCase() === 'completed' && {
+                          id: 'refund',
+                          label: 'Issue Audited Refund',
+                          icon: <Icons.RotateCcw size={14} />,
+                          tone: 'danger',
+                          dividerBefore: true,
+                          onClick: () => handleOpenRefund(p),
+                        },
+                      ];
 
-                    return (
-                      <tr key={p.id}>
-                        {/* Receipt Code */}
-                        <td style={{ minWidth: 150 }}>
-                          <div style={{ fontWeight: 700, color: '#ff8a00', fontFamily: 'monospace', fontSize: 13.5 }}>
-                            {p.receipt_number || p.payment_number}
-                          </div>
-                        </td>
-
-                        {/* Member (Staff only: omitted for member dashboard to avoid redundancy) */}
-                        {isStaff && (
-                          <td style={{ minWidth: 220 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <div style={{
-                                width: 34,
-                                height: 34,
-                                borderRadius: '50%',
-                                background: 'rgba(255, 122, 0, 0.12)',
-                                border: '1px solid rgba(255, 122, 0, 0.3)',
-                                color: '#ff7a00',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
+                      return (
+                        <tr key={p.id}>
+                          {/* Receipt Code */}
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => setDetailPayment(p)}
+                              title="Click to inspect full payment reason & transaction details"
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                padding: 0,
+                                textAlign: 'left',
+                                cursor: 'pointer',
+                                fontFamily: 'monospace',
+                                fontWeight: 700,
+                                color: '#ff8a00',
                                 fontSize: 13,
-                                fontWeight: 800,
-                                flexShrink: 0
-                              }}>
-                                {p.member?.name ? p.member.name.charAt(0).toUpperCase() : 'M'}
+                              }}
+                            >
+                              {p.receipt_number || p.payment_number}
+                            </button>
+                            {paidDateStr && (
+                              <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 2 }}>
+                                {paidDateStr}
                               </div>
-                              <div style={{ minWidth: 0, overflow: 'hidden' }}>
-                                <div style={{
-                                  fontWeight: 700,
-                                  fontSize: 13.5,
-                                  color: 'var(--gym-text-main, #0f172a)',
-                                  whiteSpace: 'nowrap',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis'
-                                }}>
-                                  {p.member?.name || `Member #${p.user_id}`}
+                            )}
+                          </td>
+
+                          {/* Member (Staff only - clickable for Member & Payment Details) */}
+                          {isStaff && (
+                            <td>
+                              <button
+                                type="button"
+                                className="member-cell-clickable"
+                                onClick={() => setDetailPayment(p)}
+                                title="Click member to view payment reason & full details"
+                              >
+                                <div
+                                  className="gymflow-avatar-square"
+                                  style={{
+                                    width: 34,
+                                    height: 34,
+                                    borderRadius: 9,
+                                    fontSize: 13,
+                                    background: 'rgba(255, 122, 0, 0.14)',
+                                    border: '1px solid rgba(255, 122, 0, 0.3)',
+                                    color: '#ff7a00',
+                                  }}
+                                >
+                                  {p.member?.name ? p.member.name.charAt(0).toUpperCase() : 'M'}
                                 </div>
-                                <div style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 6,
-                                  marginTop: 2,
-                                  fontSize: 11,
-                                  color: 'var(--gym-text-muted, #64748b)'
-                                }}>
-                                  <span style={{
-                                    fontFamily: 'monospace',
-                                    fontWeight: 700,
-                                    color: '#ff8a00',
-                                    background: 'rgba(255, 122, 0, 0.08)',
-                                    padding: '1px 5px',
-                                    borderRadius: 4
-                                  }}>
+                                <div className="gymflow-member-meta" style={{ minWidth: 0 }}>
+                                  <span
+                                    className="member-name-text"
+                                    style={{
+                                      fontSize: 13.5,
+                                      whiteSpace: 'nowrap',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      maxWidth: 165,
+                                    }}
+                                  >
+                                    {p.member?.name || `Member #${p.user_id}`}
+                                  </span>
+                                  <span className="member-id-text" style={{ color: '#ff8a00' }}>
                                     {p.member?.member_code || `TG-${String(p.user_id).padStart(4, '0')}`}
                                   </span>
                                 </div>
-                              </div>
-                            </div>
-                          </td>
-                        )}
+                              </button>
+                            </td>
+                          )}
 
-                        {/* Payment Reason */}
-                        <td style={{ minWidth: 240 }}>
-                          {renderPaymentReason(p)}
-                        </td>
-
-                        {/* Method & Bank Slip reference */}
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          {/* Method & Ref */}
+                          <td style={{ whiteSpace: 'nowrap' }}>
                             <span style={{
                               display: 'inline-block',
-                              padding: '2px 8px',
-                              borderRadius: 4,
+                              padding: '3px 9px',
+                              borderRadius: 6,
                               fontSize: 11,
                               fontWeight: 700,
-                              background: method === 'cash' ? 'rgba(34, 197, 94, 0.15)' :
-                                          method === 'pos' ? 'rgba(168, 85, 247, 0.15)' :
-                                          method === 'chapa' ? 'rgba(255, 138, 0, 0.15)' :
-                                          'rgba(59, 130, 246, 0.15)',
-                              color: method === 'cash' ? '#22c55e' :
-                                     method === 'pos' ? '#c084fc' :
-                                     method === 'chapa' ? '#ff8a00' :
-                                     '#60a5fa',
+                              background: method === 'cash' ? 'rgba(34, 197, 94, 0.14)' :
+                                          method === 'pos' ? 'rgba(168, 85, 247, 0.14)' :
+                                          method === 'chapa' ? 'rgba(255, 138, 0, 0.14)' :
+                                          'rgba(59, 130, 246, 0.14)',
+                              color: method === 'cash' ? '#16a34a' :
+                                     method === 'pos' ? '#9333ea' :
+                                     method === 'chapa' ? '#ea580c' :
+                                     '#2563eb',
                               textTransform: 'uppercase',
                             }}>
                               {method === 'bank_slip' || method === 'bank_transfer' ? 'BANK SLIP' : method}
                             </span>
-                          </div>
-                          {p.transactions?.[0]?.gateway_reference && (
-                            <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #94a3b8)', marginTop: 2, fontFamily: 'monospace' }}>
-                              Ref: {p.transactions[0].gateway_reference}
-                            </div>
-                          )}
-                          {p.transactions?.[0]?.bank_name && (
-                            <div style={{ fontSize: 10, color: 'var(--gym-text-muted, #64748b)' }}>
-                              {p.transactions[0].bank_name}
-                            </div>
-                          )}
-                        </td>
-
-                        {/* Amount */}
-                        <td>
-                          <div style={{ fontWeight: 800, color: isRefunded ? '#ef4444' : '#22c55e', fontSize: 14 }}>
-                            {isRefunded && '-'}{formatETB(p.amount)}
-                          </div>
-                        </td>
-
-                        {/* Status */}
-                        <td>
-                          <span style={{
-                            display: 'inline-block',
-                            padding: '3px 10px',
-                            borderRadius: 12,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            background: isCompleted ? 'rgba(34, 197, 94, 0.15)' :
-                                        isRefunded ? 'rgba(239, 68, 68, 0.15)' :
-                                        'rgba(245, 158, 11, 0.15)',
-                            color: isCompleted ? '#22c55e' :
-                                   isRefunded ? '#ef4444' :
-                                   '#f59e0b',
-                            textTransform: 'uppercase',
-                          }}>
-                            {p.status}
-                          </span>
-                        </td>
-
-                        {/* Document Delivery */}
-                        <td>
-                          {p.document_delivery ? (
-                            <div>
-                              <span style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                padding: '3px 8px',
-                                borderRadius: 12,
-                                fontSize: 11,
-                                fontWeight: 700,
-                                background: p.document_delivery.status === 'sent' ? 'rgba(34, 197, 94, 0.15)' :
-                                            p.document_delivery.status === 'failed' ? 'rgba(239, 68, 68, 0.15)' :
-                                            p.document_delivery.status === 'skipped_no_email' ? 'rgba(148, 163, 184, 0.15)' :
-                                            'rgba(245, 158, 11, 0.15)',
-                                color: p.document_delivery.status === 'sent' ? '#22c55e' :
-                                       p.document_delivery.status === 'failed' ? '#ef4444' :
-                                       p.document_delivery.status === 'skipped_no_email' ? '#94a3b8' :
-                                       '#f59e0b',
-                                textTransform: 'uppercase',
-                              }}
-                              title={p.document_delivery.error_message || (p.document_delivery.sent_at ? `Sent to ${p.document_delivery.recipient_email} at ${new Date(p.document_delivery.sent_at).toLocaleString()}` : '')}>
-                                {p.document_delivery.status === 'sent' ? '✓ Sent' :
-                                 p.document_delivery.status === 'failed' ? '⚠ Failed' :
-                                 p.document_delivery.status === 'skipped_no_email' ? '✉ No Email' :
-                                 '⏳ Pending'}
-                              </span>
-                              {p.document_delivery.recipient_email && p.document_delivery.status !== 'skipped_no_email' && (
-                                <div style={{ fontSize: 10, color: 'var(--gym-text-muted, #a1a1aa)', marginTop: 2, maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={p.document_delivery.recipient_email}>
-                                  {p.document_delivery.recipient_email}
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)' }}>—</span>
-                          )}
-                        </td>
-
-                        {/* Actions */}
-                        <td style={{ textAlign: 'right' }}>
-                          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                            {/* View / Print Receipt */}
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => handleOpenReceipt(p)}
-                              title="View & Print Official Gym Receipt"
-                              style={{ padding: '4px 9px', fontSize: 12, fontWeight: 700 }}
-                            >
-                              Receipt
-                            </button>
-                            {/* Direct PDF download if delivery record exists */}
-                            {p.document_delivery?.id && (
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-sm"
-                                onClick={() => handleDownloadReceipt(p)}
-                                title="Download Official Receipt PDF"
-                                style={{ padding: '4px 8px', fontSize: 11.5, fontWeight: 700, color: '#ff8a00', borderColor: 'rgba(255, 138, 0, 0.3)' }}
-                              >
-                                PDF
-                              </button>
+                            {p.transactions?.[0]?.gateway_reference && (
+                              <div style={{ fontSize: 11, color: 'var(--gym-text-muted, #64748b)', marginTop: 3, fontFamily: 'monospace', maxWidth: 135, overflow: 'hidden', textOverflow: 'ellipsis' }} title={p.transactions[0].gateway_reference}>
+                                Ref: {p.transactions[0].gateway_reference}
+                              </div>
                             )}
-                            {isOwnerOrAdmin && String(p.status).toLowerCase() === 'completed' && (
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-sm"
-                                onClick={() => handleOpenRefund(p)}
-                                title="Issue Audited Refund (Admin / Owner Only)"
-                                style={{
-                                  padding: '4px 10px',
-                                  fontSize: 12,
-                                  fontWeight: 700,
-                                  color: '#ef4444',
-                                  background: 'rgba(239, 68, 68, 0.08)',
-                                  borderColor: 'rgba(239, 68, 68, 0.35)',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 4,
-                                }}
-                              >
-                                <span>↩️</span> Refund
-                              </button>
+                            {p.transactions?.[0]?.bank_name && (
+                              <div style={{ fontSize: 10.5, color: 'var(--gym-text-muted, #64748b)' }}>
+                                {p.transactions[0].bank_name}
+                              </div>
                             )}
+                          </td>
 
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                          {/* Amount */}
+                          <td style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                            <div style={{ fontWeight: 800, color: isRefunded ? '#ef4444' : '#16a34a', fontSize: 13.5 }}>
+                              {isRefunded && '-'}{formatETB(p.amount)}
+                            </div>
+                          </td>
 
-          {/* Pagination */}
-          {paymentsMeta.last_page > 1 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 20 }}>
-              <div style={{ fontSize: 13, color: '#a1a1aa' }}>
-                Showing page {paymentsMeta.current_page} of {paymentsMeta.last_page} ({paymentsMeta.total} total receipts)
+                          {/* Status */}
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <span style={{
+                              display: 'inline-block',
+                              padding: '3px 10px',
+                              borderRadius: 999,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              background: isCompleted ? 'rgba(34, 197, 94, 0.14)' :
+                                          isRefunded ? 'rgba(239, 68, 68, 0.14)' :
+                                          'rgba(245, 158, 11, 0.14)',
+                              color: isCompleted ? '#16a34a' :
+                                     isRefunded ? '#dc2626' :
+                                     '#d97706',
+                              textTransform: 'uppercase',
+                            }}>
+                              {p.status}
+                            </span>
+                          </td>
+
+                          {/* Document Delivery */}
+                          <td>
+                            {p.document_delivery ? (
+                              <div>
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    padding: '3px 9px',
+                                    borderRadius: 999,
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    whiteSpace: 'nowrap',
+                                    background: p.document_delivery.status === 'sent' ? 'rgba(34, 197, 94, 0.14)' :
+                                                p.document_delivery.status === 'failed' ? 'rgba(239, 68, 68, 0.14)' :
+                                                p.document_delivery.status === 'skipped_no_email' ? 'rgba(148, 163, 184, 0.15)' :
+                                                'rgba(245, 158, 11, 0.14)',
+                                    color: p.document_delivery.status === 'sent' ? '#16a34a' :
+                                           p.document_delivery.status === 'failed' ? '#dc2626' :
+                                           p.document_delivery.status === 'skipped_no_email' ? '#64748b' :
+                                           '#d97706',
+                                    textTransform: 'uppercase',
+                                  }}
+                                  title={p.document_delivery.error_message || (p.document_delivery.sent_at ? `Sent to ${p.document_delivery.recipient_email} at ${new Date(p.document_delivery.sent_at).toLocaleString()}` : '')}
+                                >
+                                  {p.document_delivery.status === 'sent' ? 'Sent' :
+                                   p.document_delivery.status === 'failed' ? 'Failed' :
+                                   p.document_delivery.status === 'skipped_no_email' ? 'No Email' :
+                                   'Pending'}
+                                </span>
+                                {p.document_delivery.recipient_email && p.document_delivery.status !== 'skipped_no_email' && (
+                                  <div style={{ fontSize: 10.5, color: 'var(--gym-text-muted, #64748b)', marginTop: 2, maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={p.document_delivery.recipient_email}>
+                                    {p.document_delivery.recipient_email}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: 12, color: 'var(--gym-text-muted, #64748b)' }}>—</span>
+                            )}
+                          </td>
+
+                          {/* 3-Dot Action Menu */}
+                          <td style={{ textAlign: 'right' }}>
+                            <ActionMenu
+                              items={paymentMenuItems}
+                              ariaLabel={`Actions for payment ${p.receipt_number || p.payment_number}`}
+                              title="Payment Actions"
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={paymentsPage <= 1}
-                  onClick={() => setPaymentsPage(prev => prev - 1)}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={paymentsPage >= paymentsMeta.last_page}
-                  onClick={() => setPaymentsPage(prev => prev + 1)}
-                >
-                  Next
-                </button>
+            )}
+
+            {/* Pagination (10 per page) */}
+            {paymentsMeta.total > 0 && (
+              <div className="subs-pagination-bar">
+                <div>
+                  Showing <strong>{(paymentsMeta.current_page - 1) * 10 + 1}</strong> to{' '}
+                  <strong>{Math.min(paymentsMeta.current_page * 10, paymentsMeta.total)}</strong> of{' '}
+                  <strong style={{ color: '#ff7a00' }}>{paymentsMeta.total}</strong> transactions
+                  {paymentsMeta.last_page > 1 && (
+                    <span style={{ marginLeft: 8, opacity: 0.8 }}>
+                      (Page {paymentsMeta.current_page} of {paymentsMeta.last_page})
+                    </span>
+                  )}
+                </div>
+                {paymentsMeta.last_page > 1 && (
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="subs-page-btn"
+                      disabled={paymentsPage <= 1}
+                      onClick={() => setPaymentsPage(prev => Math.max(1, prev - 1))}
+                    >
+                      ← Previous
+                    </button>
+                    <button
+                      type="button"
+                      className="subs-page-btn"
+                      disabled={paymentsPage >= paymentsMeta.last_page}
+                      onClick={() => setPaymentsPage(prev => Math.min(paymentsMeta.last_page, prev + 1))}
+                    >
+                      Next →
+                    </button>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 
       {/* ==================== TAB 2: OPERATING EXPENSES ==================== */}
-      {activeTab === 'expenses' && isStaff && (
-        <div className="dashboard-card" style={{ padding: 24 }}>
-          {/* Header Controls */}
-          <div style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 16,
-            marginBottom: 20,
-          }}>
+      {activeTab === 'expenses' && canViewExpenses && (
+        <div className="pay-section-stack">
+          {/* Header Row */}
+          <div className="pay-header-bar">
             <div>
-              <h3 className="pay-section-heading" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
+              <h3 className="pay-section-heading" style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
                 Gym Operating Expenditures & Outflows
               </h3>
-              <p style={{ margin: '4px 0 0 0', color: '#64748b', fontSize: 13 }}>
-                Track facility overhead {expenseSummary?.total_expenses ? `(Total: ${formatETB(expenseSummary.total_expenses)})` : ''}: Facility rent, utilities, equipment maintenance, and supplies.
+              <p style={{ margin: '4px 0 0 0', color: 'var(--gym-text-muted, #64748b)', fontSize: 13 }}>
+                Track facility overhead {expenseSummary?.total_expenses ? `(Total Approved: ${formatETB(expenseSummary.total_expenses)})` : ''}{Number(expenseSummary?.pending_count || 0) > 0 ? ` • ${expenseSummary.pending_count} awaiting Owner approval` : ''}.
               </p>
             </div>
 
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleOpenRecordExpense}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '10px 18px',
-                fontWeight: 700,
-              }}
-            >
-              <span>+</span> Record Operating Expense
-            </button>
+            {canCreateExpense && (
+              <button
+                type="button"
+                className="renew-btn-primary"
+                onClick={handleOpenRecordExpense}
+              >
+                <span>+</span>
+                <span>Record Operating Expense</span>
+              </button>
+            )}
           </div>
 
-          {/* Expense Filters */}
-          <div
-            className="dashboard-card"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-              gap: 12,
-              marginBottom: 20,
-              padding: 14,
-              borderRadius: 10,
-            }}
-          >
-            <div className="search-bar-wrapper" style={{ gridColumn: 'span 2', position: 'relative' }}>
+          {!canApproveExpense && canCreateExpense && (
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: 10,
+                background: 'rgba(245, 158, 11, 0.1)',
+                border: '1px solid rgba(245, 158, 11, 0.3)',
+                color: '#b45309',
+                fontSize: 12.5,
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span>
+                Owner Approval Policy: Expenses submitted from this account enter <strong>Pending</strong> status until approved by the Gym Owner (unless Owner grants direct approval permission).
+              </span>
+            </div>
+          )}
+
+          {/* Clean Search & Unified Filter Controls (Matching System Design) */}
+          <div className="gymflow-controls-bar" style={{ marginBottom: 0, flexWrap: 'wrap' }}>
+            <div className="search-bar-wrapper" style={{ flex: '1 1 260px', position: 'relative' }}>
               <input
                 type="text"
                 className="form-input search-input-field"
@@ -1350,189 +1619,281 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
               </span>
             </div>
 
-            <div>
-              <select
-                className="form-control"
-                value={expenseCategoryFilter}
-                onChange={(e) => {
-                  setExpenseCategoryFilter(e.target.value);
-                  setExpensesPage(1);
-                }}
-              >
-                <option value="">All Categories</option>
-                <option value="rent">Facility Rent</option>
-                <option value="utilities">Utilities (Water, Power, Net)</option>
-                <option value="equipment">Gym Equipment Purchase</option>
-                <option value="maintenance">Maintenance & Repairs</option>
-                <option value="salary">Staff Salaries / Coaching</option>
-                <option value="cleaning">Sanitation & Cleaning</option>
-                <option value="marketing">Marketing & Promotion</option>
-                <option value="supplies">Gym Supplies</option>
-                <option value="tax">Licensing & Taxes</option>
-                <option value="other">Other Overhead</option>
-              </select>
-            </div>
+            {(() => {
+              const expFilterCount = Number(Boolean(expenseStatusFilter)) + Number(Boolean(expenseCategoryFilter));
+              return (
+                <button
+                  type="button"
+                  className={`gymflow-filter-btn ${showExpFilters || expFilterCount > 0 ? 'active' : ''}`}
+                  onClick={() => setShowExpFilters((prev) => !prev)}
+                  style={{ borderRadius: 8, height: 42, padding: '0 16px' }}
+                  title="Toggle expense status and category filters"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                  </svg>
+                  <span>FILTERS</span>
+                  {expFilterCount > 0 && (
+                    <span
+                      style={{
+                        background: '#ff7a00',
+                        color: '#ffffff',
+                        borderRadius: 999,
+                        fontSize: 10.5,
+                        fontWeight: 800,
+                        minWidth: 18,
+                        height: 18,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '0 5px',
+                      }}
+                    >
+                      {expFilterCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })()}
 
-            <div>
-              <select
-                className="form-control"
-                value={expenseStatusFilter}
-                onChange={(e) => {
-                  setExpenseStatusFilter(e.target.value);
+            {(expensesSearch || expenseCategoryFilter || expenseStatusFilter) && (
+              <button
+                type="button"
+                className="gymflow-filter-btn"
+                style={{ borderRadius: 8, height: 42, padding: '0 14px' }}
+                onClick={() => {
+                  setExpensesSearch('');
+                  setExpenseCategoryFilter('');
+                  setExpenseStatusFilter('');
                   setExpensesPage(1);
                 }}
+                title="Reset expense filters"
               >
-                <option value="">All Statuses</option>
-                <option value="paid">Paid & Approved</option>
-                <option value="pending">Pending Approval</option>
-              </select>
-            </div>
+                <Icons.XCircle size={14} />
+                <span>CLEAR</span>
+              </button>
+            )}
           </div>
 
-          {/* Expenses Table */}
-          {isLoadingExpenses ? (
-            <TablePanelSkeleton rows={6} columns={6} />
-          ) : expenses.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 48, color: '#a1a1aa', background: '#0a0d13', borderRadius: 8 }}>
-              <div style={{ fontSize: 36, marginBottom: 8 }}>📊</div>
-              <p style={{ fontWeight: 600, color: '#f5f5f5' }}>No operating expenses recorded yet</p>
-              <p style={{ fontSize: 13 }}>Record outgoing gym expenses to maintain accurate net profit metrics.</p>
-            </div>
-          ) : (
-            <div className="table-responsive">
-              <table className="gymcore-table" style={{ width: '100%' }}>
-                <thead>
-                  <tr>
-                    <th>Expense #</th>
-                    <th>Title & Description</th>
-                    <th>Category</th>
-                    <th>Recipient / Vendor</th>
-                    <th>Amount (ETB)</th>
-                    <th>Date</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {expenses.map((exp) => (
-                    <tr key={exp.id}>
-                      <td style={{ fontFamily: 'monospace', fontWeight: 700, color: '#ffb347' }}>
-                        {exp.expense_number}
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: 600, color: '#f5f5f5' }}>{exp.title}</div>
-                        {exp.description && (
-                          <div style={{ fontSize: 12, color: '#a1a1aa', maxWidth: 260, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {exp.description}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <span style={{
-                          display: 'inline-block',
-                          padding: '3px 8px',
-                          borderRadius: 4,
-                          fontSize: 11,
-                          fontWeight: 600,
-                          background: 'rgba(255, 138, 0, 0.1)',
-                          color: '#ff8a00',
-                          textTransform: 'uppercase',
-                        }}>
-                          {exp.category}
-                        </span>
-                      </td>
-                      <td style={{ color: '#d4d4d8', fontSize: 13 }}>
-                        {exp.recipient || '—'}
-                      </td>
-                      <td style={{ fontWeight: 800, color: '#ef4444' }}>
-                        {formatETB(exp.amount)}
-                      </td>
-                      <td style={{ fontSize: 12, color: '#a1a1aa' }}>
-                        {exp.expense_date}
-                      </td>
-                      <td>
-                        <span style={{
-                          display: 'inline-block',
-                          padding: '3px 10px',
-                          borderRadius: 12,
-                          fontSize: 11,
-                          fontWeight: 700,
-                          background: exp.status === 'paid' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(245, 158, 11, 0.15)',
-                          color: exp.status === 'paid' ? '#22c55e' : '#f59e0b',
-                          textTransform: 'uppercase',
-                        }}>
-                          {exp.status}
-                        </span>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                          {isOwnerOrAdmin && exp.status === 'pending' && (
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              onClick={() => handleApproveExpense(exp)}
-                              style={{
-                                padding: '4px 8px',
-                                fontSize: 12,
-                                background: 'rgba(34, 197, 94, 0.15)',
-                                color: '#22c55e',
-                                border: '1px solid rgba(34, 197, 94, 0.3)',
-                              }}
-                            >
-                              Approve
-                            </button>
-                          )}
-                          {isOwner && (
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              onClick={() => handleDeleteExpense(exp)}
-                              style={{
-                                padding: '4px 8px',
-                                fontSize: 12,
-                                background: 'rgba(239, 68, 68, 0.15)',
-                                color: '#ef4444',
-                                border: '1px solid rgba(239, 68, 68, 0.3)',
-                              }}
-                            >
-                              Delete
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {showExpFilters && (
+            <div className="gymflow-expanded-filters" style={{ marginBottom: 0, flexWrap: 'wrap', alignItems: 'center', borderRadius: 10 }}>
+              <div className="filter-group">
+                <label>Status:</label>
+                <select
+                  className="gymflow-select"
+                  value={expenseStatusFilter}
+                  onChange={(e) => {
+                    setExpenseStatusFilter(e.target.value);
+                    setExpensesPage(1);
+                  }}
+                >
+                  <option value="">All Statuses</option>
+                  <option value="paid">Paid / Approved</option>
+                  <option value="pending">Pending Owner Approval</option>
+                </select>
+              </div>
+              <div className="filter-group">
+                <label>Category:</label>
+                <select
+                  className="gymflow-select"
+                  value={expenseCategoryFilter}
+                  onChange={(e) => {
+                    setExpenseCategoryFilter(e.target.value);
+                    setExpensesPage(1);
+                  }}
+                >
+                  <option value="">All Categories</option>
+                  <option value="rent">Facility Rent</option>
+                  <option value="utilities">Utilities (Water, Power, Net)</option>
+                  <option value="equipment">Gym Equipment Purchase</option>
+                  <option value="maintenance">Maintenance & Repairs</option>
+                  <option value="salary">Staff Salaries / Coaching</option>
+                  <option value="cleaning">Sanitation & Cleaning</option>
+                  <option value="marketing">Marketing & Promotion</option>
+                  <option value="supplies">Gym Supplies</option>
+                  <option value="tax">Licensing & Taxes</option>
+                  <option value="other">Other Overhead</option>
+                </select>
+              </div>
             </div>
           )}
 
-          {/* Expenses Pagination */}
-          {expensesMeta.last_page > 1 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 20 }}>
-              <div style={{ fontSize: 13, color: '#a1a1aa' }}>
-                Showing page {expensesMeta.current_page} of {expensesMeta.last_page} ({expensesMeta.total} total expenses)
+          {/* Structured Expenses Table Card */}
+          <div className="gymflow-table-wrapper pay-table-card">
+            {isLoadingExpenses ? (
+              <div style={{ padding: 16 }}>
+                <TablePanelSkeleton rows={6} columns={6} />
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={expensesPage <= 1}
-                  onClick={() => setExpensesPage(prev => prev - 1)}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={expensesPage >= expensesMeta.last_page}
-                  onClick={() => setExpensesPage(prev => prev + 1)}
-                >
-                  Next
-                </button>
+            ) : expenses.length === 0 ? (
+              <div className="pay-empty-box">
+                <div style={{ display: 'inline-flex', padding: 12, borderRadius: 12, background: 'rgba(255, 122, 0, 0.1)', color: '#ff7a00' }}>
+                  <Icons.Scale size={26} />
+                </div>
+                <p className="pay-empty-box-title">No operating expenses recorded yet</p>
+                <p style={{ fontSize: 13, margin: 0 }}>Record outgoing gym expenses to maintain accurate net profit metrics.</p>
               </div>
-            </div>
-          )}
+            ) : (
+              <div className="table-responsive">
+                <table className="gymflow-table">
+                  <thead>
+                    <tr>
+                      <th>
+                        EXPENSE #
+                        <span className="th-subtext">Voucher Code</span>
+                      </th>
+                      <th>
+                        TITLE & NOTES
+                        <span className="th-subtext">Description</span>
+                      </th>
+                      <th>
+                        CATEGORY
+                        <span className="th-subtext">Cost Type</span>
+                      </th>
+                      <th>
+                        VENDOR
+                        <span className="th-subtext">Recipient</span>
+                      </th>
+                      <th>
+                        AMOUNT
+                        <span className="th-subtext">Total (ETB)</span>
+                      </th>
+                      <th>
+                        DATE
+                        <span className="th-subtext">Incurred On</span>
+                      </th>
+                      <th>
+                        STATUS
+                        <span className="th-subtext">Approval</span>
+                      </th>
+                      <th style={{ textAlign: 'right' }}>
+                        ACTIONS
+                        <span className="th-subtext">Manage</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {expenses.map((exp) => (
+                      <tr key={exp.id}>
+                        <td style={{ fontFamily: 'monospace', fontWeight: 700, color: '#ff8a00', whiteSpace: 'nowrap' }}>
+                          {exp.expense_number}
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 700, color: 'var(--gym-text-main, #0f172a)', fontSize: 13.5 }}>{exp.title}</div>
+                          {exp.description && (
+                            <div style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #64748b)', maxWidth: 240, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 2 }} title={exp.description}>
+                              {exp.description}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <span style={{
+                            display: 'inline-block',
+                            padding: '3px 9px',
+                            borderRadius: 6,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            background: 'rgba(255, 138, 0, 0.12)',
+                            color: '#ea580c',
+                            textTransform: 'uppercase',
+                          }}>
+                            {exp.category}
+                          </span>
+                        </td>
+                        <td style={{ color: 'var(--gym-text-muted, #475569)', fontSize: 13 }}>
+                          {exp.recipient || '—'}
+                        </td>
+                        <td style={{ fontWeight: 800, color: '#dc2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                          {formatETB(exp.amount)}
+                        </td>
+                        <td style={{ fontSize: 12.5, color: 'var(--gym-text-muted, #64748b)', whiteSpace: 'nowrap' }}>
+                          {exp.expense_date}
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <span style={{
+                            display: 'inline-block',
+                            padding: '3px 10px',
+                            borderRadius: 999,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            background: exp.status === 'paid' ? 'rgba(34, 197, 94, 0.14)' : 'rgba(245, 158, 11, 0.14)',
+                            color: exp.status === 'paid' ? '#16a34a' : '#d97706',
+                            textTransform: 'uppercase',
+                          }}>
+                            {exp.status === 'pending' ? 'Pending Owner Approval' : exp.status}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <ActionMenu
+                            ariaLabel={`Actions for expense ${exp.expense_number}`}
+                            title="Expense Actions"
+                            items={[
+                              {
+                                id: 'details',
+                                label: 'View Expense Details',
+                                icon: <Icons.Eye size={14} />,
+                                onClick: () => setDetailExpense(exp),
+                              },
+                              canApproveExpense && exp.status === 'pending' && {
+                                id: 'approve',
+                                label: 'Approve & Mark Paid',
+                                icon: <Icons.Check size={14} />,
+                                tone: 'success',
+                                onClick: () => handleApproveExpense(exp),
+                              },
+                              canDeleteExpense && {
+                                id: 'delete',
+                                label: 'Delete Expense',
+                                icon: <Icons.Trash size={14} />,
+                                tone: 'danger',
+                                dividerBefore: true,
+                                onClick: () => handleDeleteExpense(exp),
+                              },
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Expenses Pagination (10 per page) */}
+            {expensesMeta.total > 0 && (
+              <div className="subs-pagination-bar">
+                <div>
+                  Showing <strong>{(expensesMeta.current_page - 1) * 10 + 1}</strong> to{' '}
+                  <strong>{Math.min(expensesMeta.current_page * 10, expensesMeta.total)}</strong> of{' '}
+                  <strong style={{ color: '#ff7a00' }}>{expensesMeta.total}</strong> expenses
+                  {expensesMeta.last_page > 1 && (
+                    <span style={{ marginLeft: 8, opacity: 0.8 }}>
+                      (Page {expensesMeta.current_page} of {expensesMeta.last_page})
+                    </span>
+                  )}
+                </div>
+                {expensesMeta.last_page > 1 && (
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="subs-page-btn"
+                      disabled={expensesPage <= 1}
+                      onClick={() => setExpensesPage(prev => Math.max(1, prev - 1))}
+                    >
+                      ← Previous
+                    </button>
+                    <button
+                      type="button"
+                      className="subs-page-btn"
+                      disabled={expensesPage >= expensesMeta.last_page}
+                      onClick={() => setExpensesPage(prev => Math.min(expensesMeta.last_page, prev + 1))}
+                    >
+                      Next →
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1629,6 +1990,273 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
             >
               <span>View Full Card</span>
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL 1A: MEMBER & PAYMENT DETAILS ==================== */}
+      {detailPayment && (
+        <div className="modal-backdrop" onClick={() => setDetailPayment(null)}>
+          <div className="modal-card modal-wide-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div className="renew-header-icon">
+                  <Icons.CreditCard size={18} />
+                </div>
+                <div>
+                  <h3 className="renew-header-title">
+                    {detailPayment.member?.name || `Member #${detailPayment.user_id}`} — Payment Details
+                  </h3>
+                  <div className="renew-header-sub">
+                    Receipt <strong>{detailPayment.receipt_number || detailPayment.payment_number}</strong> •{' '}
+                    <span>{detailPayment.paid_at || detailPayment.created_at ? new Date(detailPayment.paid_at || detailPayment.created_at).toLocaleString() : 'Recorded'}</span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => setDetailPayment(null)}
+                aria-label="Close payment details modal"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="pay-detail-grid">
+              {/* Left Card: Member & Reason */}
+              <div className="pay-detail-box">
+                <h4 className="pay-detail-box-title">Member & Payment Reason</h4>
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Member Name</span>
+                  <span className="pay-detail-val">{detailPayment.member?.name || `Member #${detailPayment.user_id}`}</span>
+                </div>
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Member Code</span>
+                  <span className="pay-detail-val" style={{ fontFamily: 'monospace', color: '#ff8a00' }}>
+                    {detailPayment.member?.member_code || `TG-${String(detailPayment.user_id).padStart(4, '0')}`}
+                  </span>
+                </div>
+                {detailPayment.member?.phone && (
+                  <div className="pay-detail-row">
+                    <span className="pay-detail-lbl">Phone</span>
+                    <span className="pay-detail-val">{detailPayment.member.phone}</span>
+                  </div>
+                )}
+                {detailPayment.member?.email && !detailPayment.member.email.endsWith('@members.tigatgym.com') && (
+                  <div className="pay-detail-row">
+                    <span className="pay-detail-lbl">Email</span>
+                    <span className="pay-detail-val">{detailPayment.member.email}</span>
+                  </div>
+                )}
+                <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(148, 163, 184, 0.25)' }}>
+                  <div className="pay-detail-lbl" style={{ marginBottom: 6, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Payment Reason
+                  </div>
+                  {renderPaymentReason(detailPayment)}
+                  {detailPayment.payable?.start_date && detailPayment.payable?.end_date && (
+                    <div style={{ fontSize: 11.5, color: 'var(--gym-text-muted, #64748b)', marginTop: 6 }}>
+                      Coverage: <strong>{detailPayment.payable.start_date} → {detailPayment.payable.end_date}</strong>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Right Card: Financial & Delivery Breakdown */}
+              <div className="pay-detail-box">
+                <h4 className="pay-detail-box-title">Transaction & Delivery Breakdown</h4>
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Amount Paid</span>
+                  <span className="pay-detail-val" style={{ color: detailPayment.status === 'refunded' ? '#ef4444' : '#16a34a', fontSize: 15 }}>
+                    {detailPayment.status === 'refunded' && '-'}{formatETB(detailPayment.amount)}
+                  </span>
+                </div>
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Payment Status</span>
+                  <span className="pay-detail-val" style={{ textTransform: 'uppercase' }}>{detailPayment.status}</span>
+                </div>
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Method</span>
+                  <span className="pay-detail-val" style={{ textTransform: 'uppercase' }}>
+                    {detailPayment.payment_method === 'bank_slip' || detailPayment.payment_method === 'bank_transfer'
+                      ? 'BANK SLIP'
+                      : detailPayment.payment_method}
+                  </span>
+                </div>
+                {detailPayment.transactions?.[0]?.gateway_reference && (
+                  <div className="pay-detail-row">
+                    <span className="pay-detail-lbl">Gateway Ref</span>
+                    <span className="pay-detail-val" style={{ fontFamily: 'monospace' }}>
+                      {detailPayment.transactions[0].gateway_reference}
+                    </span>
+                  </div>
+                )}
+                {detailPayment.transactions?.[0]?.bank_name && (
+                  <div className="pay-detail-row">
+                    <span className="pay-detail-lbl">Bank Name</span>
+                    <span className="pay-detail-val">{detailPayment.transactions[0].bank_name}</span>
+                  </div>
+                )}
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Processed By</span>
+                  <span className="pay-detail-val">{detailPayment.recorded_by?.name || 'System / Desk'}</span>
+                </div>
+                <div className="pay-detail-row">
+                  <span className="pay-detail-lbl">Email Delivery</span>
+                  <span className="pay-detail-val" style={{ textTransform: 'uppercase' }}>
+                    {detailPayment.document_delivery?.status?.replace(/_/g, ' ') || '—'}
+                  </span>
+                </div>
+                {detailPayment.notes && (
+                  <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 8, background: 'rgba(148, 163, 184, 0.1)', fontSize: 12 }}>
+                    <span className="pay-detail-lbl" style={{ display: 'block', marginBottom: 2 }}>Full Notes:</span>
+                    <span style={{ color: 'var(--gym-text-main, #334155)' }}>{detailPayment.notes}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="renew-modal-footer">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setDetailPayment(null)}
+              >
+                Close
+              </button>
+              {detailPayment.document_delivery?.id && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => handleDownloadReceipt(detailPayment)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
+                >
+                  <Icons.Download size={14} />
+                  <span>Receipt PDF</span>
+                </button>
+              )}
+              {canRefundPayments && String(detailPayment.status).toLowerCase() === 'completed' && (
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={() => {
+                    const target = detailPayment;
+                    setDetailPayment(null);
+                    handleOpenRefund(target);
+                  }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
+                >
+                  <Icons.RotateCcw size={14} />
+                  <span>Refund</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="renew-btn-primary"
+                onClick={() => {
+                  const target = detailPayment;
+                  setDetailPayment(null);
+                  handleOpenReceipt(target);
+                }}
+              >
+                <Icons.Receipt size={14} />
+                <span>Open Official Receipt</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL 1B: EXPENSE DETAILS ==================== */}
+      {detailExpense && (
+        <div className="modal-backdrop" onClick={() => setDetailExpense(null)}>
+          <div className="modal-card modal-wide-md" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div className="renew-header-icon">
+                  <Icons.Scale size={18} />
+                </div>
+                <div>
+                  <h3 className="renew-header-title">{detailExpense.title}</h3>
+                  <div className="renew-header-sub">
+                    Voucher <strong>{detailExpense.expense_number}</strong> • {detailExpense.expense_date}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => setDetailExpense(null)}
+                aria-label="Close expense details modal"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="pay-detail-box">
+              <div className="pay-detail-row">
+                <span className="pay-detail-lbl">Category</span>
+                <span className="pay-detail-val" style={{ textTransform: 'uppercase' }}>{detailExpense.category}</span>
+              </div>
+              <div className="pay-detail-row">
+                <span className="pay-detail-lbl">Amount</span>
+                <span className="pay-detail-val" style={{ color: '#dc2626', fontSize: 15 }}>{formatETB(detailExpense.amount)}</span>
+              </div>
+              <div className="pay-detail-row">
+                <span className="pay-detail-lbl">Vendor / Recipient</span>
+                <span className="pay-detail-val">{detailExpense.recipient || '—'}</span>
+              </div>
+              <div className="pay-detail-row">
+                <span className="pay-detail-lbl">Status</span>
+                <span className="pay-detail-val" style={{ textTransform: 'uppercase' }}>{detailExpense.status}</span>
+              </div>
+              {detailExpense.description && (
+                <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed rgba(148, 163, 184, 0.25)', fontSize: 12.5 }}>
+                  <span className="pay-detail-lbl" style={{ display: 'block', marginBottom: 4 }}>Description / Notes:</span>
+                  <span style={{ color: 'var(--gym-text-main, #334155)' }}>{detailExpense.description}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="renew-modal-footer">
+              <button type="button" className="btn btn-secondary" onClick={() => setDetailExpense(null)}>
+                Close
+              </button>
+              {canApproveExpense && detailExpense.status === 'pending' && (
+                <button
+                  type="button"
+                  className="renew-btn-primary"
+                  onClick={() => {
+                    const target = detailExpense;
+                    setDetailExpense(null);
+                    handleApproveExpense(target);
+                  }}
+                >
+                  <Icons.Check size={14} />
+                  <span>Approve & Mark Paid</span>
+                </button>
+              )}
+              {canDeleteExpense && (
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={() => {
+                    const target = detailExpense;
+                    setDetailExpense(null);
+                    handleDeleteExpense(target);
+                  }}
+                >
+                  <Icons.Trash size={14} />
+                  <span>Delete Expense</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1876,7 +2504,7 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
                 >
                   Close
                 </button>
-                {isOwnerOrAdmin && String(selectedPayment?.status).toLowerCase() === 'completed' && (
+                {canRefundPayments && String(selectedPayment?.status).toLowerCase() === 'completed' && (
                   <button
                     type="button"
                     className="btn btn-secondary"
@@ -2018,10 +2646,18 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
                       style={{ minHeight: 110, resize: 'none' }}
                       placeholder="Explain why this refund is being granted (minimum 5 characters)..."
                       value={refundForm.reason}
-                      onChange={(e) => setRefundForm({ reason: e.target.value })}
+                      onChange={(e) => {
+                        setRefundForm({ reason: e.target.value });
+                        if (formErrors.reason) setFormErrors((prev) => ({ ...prev, reason: null }));
+                      }}
                       required
                       minLength={5}
                     />
+                    <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
+                      {refundForm.reason.trim().length < 5
+                        ? 'Enter at least 5 characters or click a Quick Reason pill on the left to enable confirmation.'
+                        : 'Ready to process audited refund.'}
+                    </div>
                     {formErrors.reason && (
                       <div style={{ color: '#ef4444', fontSize: 12, marginTop: 4 }}>{formErrors.reason[0]}</div>
                     )}
@@ -2064,7 +2700,9 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
                 <div>
                   <h3 className="renew-header-title">Record Gym Operating Expense</h3>
                   <div className="renew-header-sub">
-                    Log facility expenditures (rent, utilities, gear repairs) for net accounting
+                    {canApproveExpense
+                      ? 'Log facility expenditures (rent, utilities, gear repairs) for net accounting'
+                      : 'Submitted expenses will be queued as Pending until approved by the Gym Owner'}
                   </div>
                 </div>
               </div>
@@ -2128,14 +2766,20 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
                       </label>
                       <input
                         type="number"
-                        step="0.01"
-                        min="1"
+                        step="any"
+                        min="0"
                         className="form-control"
-                        placeholder="e.g. 1500.00"
+                        placeholder="Enter any amount > 0"
                         value={expenseForm.amount}
-                        onChange={(e) => setExpenseForm(prev => ({ ...prev, amount: e.target.value }))}
+                        onChange={(e) => {
+                          setExpenseForm(prev => ({ ...prev, amount: e.target.value }));
+                          if (formErrors.amount) setFormErrors(prev => ({ ...prev, amount: null }));
+                        }}
                         required
                       />
+                      {formErrors.amount && (
+                        <div style={{ color: '#ef4444', fontSize: 11.5, marginTop: 4 }}>{formErrors.amount[0]}</div>
+                      )}
                     </div>
                   </div>
 
@@ -2217,7 +2861,9 @@ export default function PaymentLedger({ initialTab = 'payments' }) {
                   className="renew-btn-primary"
                   disabled={isSubmitting || !expenseForm.title || !expenseForm.amount}
                 >
-                  {isSubmitting ? 'Recording...' : 'Record Operating Expense'}
+                  {isSubmitting
+                    ? 'Submitting...'
+                    : (canApproveExpense ? 'Record & Approve Expense' : 'Submit for Owner Approval')}
                 </button>
               </div>
             </form>
