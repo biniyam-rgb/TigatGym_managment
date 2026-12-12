@@ -53,7 +53,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         \Illuminate\Support\Facades\RateLimiter::for('password-reset', function (\Illuminate\Http\Request $request) {
-            return \Illuminate\Cache\RateLimiting\Limit::perMinute(3)->by($request->ip())->response(function () {
+            return \Illuminate\Cache\RateLimiting\Limit::perMinute(10)->by($request->ip())->response(function () {
                 return response()->json([
                     'message' => 'Too many password reset requests. Please try again shortly.',
                 ], 429);
