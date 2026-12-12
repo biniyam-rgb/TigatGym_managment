@@ -195,7 +195,7 @@ export default function Sidebar({
   isCollapsed = false,
   onToggleCollapse,
 }) {
-  const { user, primaryRole, hasRole, logout } = useAuth();
+  const { user, primaryRole, hasRole, hasPermission, hasAnyPermission, logout } = useAuth();
   const [avatarError, setAvatarError] = useState(false);
 
   useEffect(() => {
@@ -209,48 +209,58 @@ export default function Sidebar({
   const initial = displayName.charAt(0).toUpperCase();
   const userAvatar = !avatarError && user?.avatar ? user.avatar : null;
 
-  // Navigation items structured by permissions
+  // Navigation items structured by granular permissions
   const defaultNavItems = [
-    { id: 'dashboard', label: 'Overview', roles: ['owner', 'admin', 'trainer', 'member'] },
-    { id: 'members', label: 'Members', roles: ['owner', 'admin', 'trainer'] },
-    { id: 'memberships', label: 'Memberships', roles: ['owner', 'admin', 'member'] },
-    { id: 'payments', label: 'Payments', roles: ['owner', 'admin', 'member'] },
-    { id: 'trainers', label: 'Trainers', roles: ['owner', 'admin', 'trainer'] },
-    { id: 'classes', label: 'Classes', roles: ['owner', 'admin', 'trainer', 'member'] },
-    { id: 'workouts', label: 'Workouts', roles: ['trainer', 'member'] },
-    { id: 'equipment', label: 'Equipment', roles: ['owner', 'admin'] },
-    { id: 'expenses', label: 'Expenses', roles: ['owner'] },
-    { id: 'users', label: 'Staff Accounts', roles: ['owner', 'admin'] },
-    { id: 'audit', label: 'Audit Logs', roles: ['owner'] },
-    { id: 'notifications', label: 'Notifications', roles: ['owner', 'admin', 'trainer', 'member'] },
-    { id: 'profile', label: 'My Profile', roles: ['owner', 'admin', 'trainer', 'member'] },
+    { id: 'dashboard', label: 'Overview', roles: ['owner', 'admin', 'trainer', 'member'], anyPerms: ['dashboard.view'] },
+    { id: 'members', label: 'Members', roles: ['owner', 'admin', 'trainer'], anyPerms: ['members.view'] },
+    { id: 'memberships', label: 'Memberships', roles: ['owner', 'admin', 'member'], anyPerms: ['memberships.view'] },
+    { id: 'payments', label: 'Payments', roles: ['owner', 'admin', 'member'], anyPerms: ['payments.view', 'payments.collect', 'payments.refund'] },
+    { id: 'expenses', label: 'Expenses', roles: ['owner', 'admin'], anyPerms: ['expenses.view', 'expenses.create', 'expenses.approve', 'expenses.delete'] },
+    { id: 'trainers', label: 'Trainers', roles: ['owner', 'admin', 'trainer'], anyPerms: ['trainers.view', 'trainers.manage'] },
+    { id: 'classes', label: 'Classes', roles: ['owner', 'admin', 'trainer', 'member'], anyPerms: ['classes.view', 'classes.manage'] },
+    { id: 'workouts', label: 'Workouts', roles: ['trainer', 'member'], anyPerms: ['workouts.manage'] },
+    { id: 'equipment', label: 'Equipment', roles: ['owner', 'admin'], anyPerms: ['equipment.view', 'equipment.manage'] },
+    { id: 'users', label: 'Staff Accounts', roles: ['owner', 'admin'], anyPerms: ['users.view', 'users.manage', 'users.permissions'] },
+    { id: 'audit', label: 'Audit Logs', roles: ['owner', 'admin'], anyPerms: ['audit.view'] },
+    { id: 'notifications', label: 'Notifications', roles: ['owner', 'admin', 'trainer', 'member'], anyPerms: ['notifications.view'] },
+    { id: 'profile', label: 'My Profile', roles: ['owner', 'admin', 'trainer', 'member'], anyPerms: null },
   ];
 
-  // Specific Receptionist navigation with the 8 requested menu items:
-  // 1. Dashboard, 2. Attendance, 3. Members, 4. Memberships, 5. Payments, 6. Classes, 7. Notifications, 8. My Profile
+  // Specific Receptionist navigation respecting granular staff permissions
   const receptionNavItems = [
-    { id: 'dashboard', label: 'overview' },
-    { id: 'attendance', label: 'Attendance' },
-    { id: 'members', label: 'Members' },
-    { id: 'memberships', label: 'Memberships' },
-    { id: 'payments', label: 'Payments' },
-    { id: 'classes', label: 'Classes' },
-    { id: 'notifications', label: 'Notifications' },
-    { id: 'profile', label: 'My Profile' },
-  ];
+    { id: 'dashboard', label: 'overview', anyPerms: ['dashboard.view'] },
+    { id: 'attendance', label: 'Attendance', anyPerms: ['attendance.manage', 'attendance.correct'] },
+    { id: 'members', label: 'Members', anyPerms: ['members.view'] },
+    { id: 'memberships', label: 'Memberships', anyPerms: ['memberships.view', 'memberships.manage'] },
+    { id: 'payments', label: 'Payments', anyPerms: ['payments.view', 'payments.collect', 'payments.refund'] },
+    { id: 'expenses', label: 'Expenses', anyPerms: ['expenses.view', 'expenses.create'], requiresExplicitPerm: true },
+    { id: 'classes', label: 'Classes', anyPerms: ['classes.view', 'classes.manage'] },
+    { id: 'notifications', label: 'Notifications', anyPerms: ['notifications.view'] },
+    { id: 'profile', label: 'My Profile', anyPerms: null },
+  ].filter((item) => {
+    if (item.requiresExplicitPerm) {
+      return hasAnyPermission(item.anyPerms);
+    }
+    return !item.anyPerms || hasAnyPermission(item.anyPerms);
+  });
 
-  // Specific Trainer / Fitness Coach navigation:
-  // Strictly respects permissions: No financial management, no membership plan management, no other trainers' private info
+  // Specific Trainer / Fitness Coach navigation respecting granular coach permissions
   const trainerNavItems = [
-    { id: 'dashboard', label: 'Overview' },
-    { id: 'members', label: 'My Athletes' },
-    { id: 'classes', label: 'My Classes' },
-    { id: 'exercises', label: 'Exercise Library' },
-    { id: 'progress', label: 'Member Progress' },
-    { id: 'workouts', label: 'Workouts' },
-    { id: 'notifications', label: 'Notifications' },
-    { id: 'profile', label: 'My Profile' },
-  ];
+    { id: 'dashboard', label: 'Overview', anyPerms: ['dashboard.view'] },
+    { id: 'members', label: 'My Athletes', anyPerms: ['members.view'] },
+    { id: 'classes', label: 'My Classes', anyPerms: ['classes.view', 'classes.manage'] },
+    { id: 'exercises', label: 'Exercise Library', anyPerms: ['exercises.manage'] },
+    { id: 'progress', label: 'Member Progress', anyPerms: ['progress.manage'] },
+    { id: 'workouts', label: 'Workouts', anyPerms: ['workouts.manage'] },
+    { id: 'attendance', label: 'Attendance', anyPerms: ['attendance.manage'], requiresExplicitPerm: true },
+    { id: 'notifications', label: 'Notifications', anyPerms: ['notifications.view'] },
+    { id: 'profile', label: 'My Profile', anyPerms: null },
+  ].filter((item) => {
+    if (item.requiresExplicitPerm) {
+      return hasPermission('attendance.manage');
+    }
+    return !item.anyPerms || hasAnyPermission(item.anyPerms);
+  });
 
   // Specific Member navigation (Exactly 9 items in exact requested order):
   // 1. Overview, 2. My Membership, 3. Group Classes, 4. My Progress,
@@ -270,14 +280,18 @@ export default function Sidebar({
 
   const isMember = (primaryRole === 'member' || hasRole('member')) && !hasRole('admin') && !hasRole('owner') && !hasRole('receptionist') && !hasRole('trainer');
 
-  // Filter items based on active role
+  // Filter items based on active role & granular per-user permissions
   const visibleNav = primaryRole === 'receptionist'
     ? receptionNavItems
     : (primaryRole === 'trainer' || (!hasRole('admin') && !hasRole('owner') && hasRole('trainer')))
     ? trainerNavItems
     : isMember
     ? memberNavItems
-    : defaultNavItems.filter((item) => item.roles.some((r) => hasRole(r)));
+    : defaultNavItems.filter((item) => {
+        if (!item.roles.some((r) => hasRole(r))) return false;
+        if (item.id === 'workouts' && !hasRole('trainer')) return false;
+        return !item.anyPerms || hasAnyPermission(item.anyPerms);
+      });
 
   return (
     <aside className={`gymcore-sidebar ${isCollapsed ? 'collapsed' : ''}`}>
