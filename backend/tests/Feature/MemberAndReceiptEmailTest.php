@@ -169,7 +169,17 @@ class MemberAndReceiptEmailTest extends TestCase
         $response->assertStatus(200)
             ->assertJson([
                 'status' => 'success',
+                'document_delivery' => [
+                    'status' => 'sent',
+                    'recipient_email' => 'receipt.resend@example.com',
+                ],
             ]);
+
+        $this->assertDatabaseHas('membership_document_deliveries', [
+            'payment_id' => $payment->id,
+            'status' => 'sent',
+            'recipient_email' => 'receipt.resend@example.com',
+        ]);
 
         Mail::assertSent(PaymentReceiptMail::class, function (PaymentReceiptMail $mail) {
             return $mail->hasTo('receipt.resend@example.com')

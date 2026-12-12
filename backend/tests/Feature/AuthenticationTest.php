@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Mail\PasswordResetMail;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -231,6 +233,7 @@ class AuthenticationTest extends TestCase
 
     public function test_user_can_request_password_reset(): void
     {
+        Mail::fake();
         $user = $this->createUser();
 
         $response = $this->postJson('/api/auth/forgot-password', [
@@ -240,9 +243,16 @@ class AuthenticationTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonStructure(['message', 'debug_reset_token']);
 
+        $code = $response->json('debug_reset_token');
+        $this->assertMatchesRegularExpression('/^\d{6}$/', $code);
+
         $this->assertDatabaseHas('password_reset_tokens', [
             'email' => $user->email,
         ]);
+
+        Mail::assertSent(PasswordResetMail::class, function (PasswordResetMail $mail) use ($user, $code) {
+            return $mail->hasTo($user->email) && $mail->resetCode === $code;
+        });
     }
 
     public function test_user_can_reset_password_with_valid_token(): void
@@ -408,5 +418,84 @@ class AuthenticationTest extends TestCase
 
         $response->assertStatus(422)
             ->assertJsonValidationErrors(['avatar']);
+    }
+
+    public function test_reset_password_invalidates_token_after_five_failed_code_attempts(): void
+    {
+        Mail::fake();
+        $user = $this->createUser(['email' => 'member.lock@example.com']);
+
+        $forgotRes = $this->postJson('/api/auth/forgot-password', [
+            'email' => $user->email,
+        ]);
+        $realCode = $forgotRes->json('debug_reset_token');
+        $wrongCode = $realCode === '123456' ? '654321' : '123456';
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/auth/reset-password', [
+                'email' => $user->email,
+                'token' => $wrongCode,
+                'password' => 'AttemptPass123!',
+                'password_confirmation' => 'AttemptPass123!',
+            ])->assertStatus(422);
+        }
+
+        // Even the real code must now be rejected because too many wrong guesses invalidated it
+        $this->postJson('/api/auth/reset-password', [
+            'email' => $user->email,
+            'token' => $realCode,
+            'password' => 'RealNewPass123!',
+            'password_confirmation' => 'RealNewPass123!',
+        ])->assertStatus(422);
+    }
+
+    public function test_owner_and_admin_can_reset_user_password_with_policy_boundaries(): void
+    {
+        $owner = $this->createUser(['email' => 'owner.reset@example.com', 'phone' => '+251911000011'], 'owner');
+        $admin = $this->createUser(['email' => 'admin.reset@example.com', 'phone' => '+251911000012'], 'admin');
+        $receptionist = $this->createUser(['email' => 'rec.reset@example.com', 'phone' => '+251911000013'], 'receptionist');
+        $member = $this->createUser(['email' => 'tg9999@members.tigatgym.com', 'phone' => '+251911000014'], 'member');
+
+        $staleToken = $member->createToken('old_device')->plainTextToken;
+
+        // 1. Admin can reset member or receptionist password
+        $this->actingAs($admin)
+            ->postJson("/api/users/{$member->id}/reset-password", [
+                'password' => 'DeskResetPass123!',
+                'password_confirmation' => 'DeskResetPass123!',
+            ])
+            ->assertStatus(200);
+
+        $member->refresh();
+        $this->assertTrue(Hash::check('DeskResetPass123!', $member->password));
+        $this->assertCount(0, $member->tokens);
+
+        // 2. Admin CANNOT reset Owner password
+        $this->actingAs($admin)
+            ->postJson("/api/users/{$owner->id}/reset-password", [
+                'password' => 'HijackOwner123!',
+                'password_confirmation' => 'HijackOwner123!',
+            ])
+            ->assertStatus(403);
+
+        // 3. Receptionist CANNOT reset another user's password
+        $this->actingAs($receptionist)
+            ->postJson("/api/users/{$member->id}/reset-password", [
+                'password' => 'RecAttempt123!',
+                'password_confirmation' => 'RecAttempt123!',
+            ])
+            ->assertStatus(403);
+
+        // 4. Owner CAN reset Admin password
+        $this->actingAs($owner)
+            ->postJson("/api/users/{$admin->id}/reset-password", [
+                'password' => 'OwnerResetAdmin123!',
+                'password_confirmation' => 'OwnerResetAdmin123!',
+            ])
+            ->assertStatus(200);
+
+        $admin->refresh();
+        $this->assertTrue(Hash::check('OwnerResetAdmin123!', $admin->password));
+        $this->assertNotEmpty($staleToken);
     }
 }

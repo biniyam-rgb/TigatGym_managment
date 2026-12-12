@@ -407,4 +407,163 @@ class AuthorizationTest extends TestCase
         $responseStatus = $deactivateLastResponse->status();
         $this->assertEquals(403, $responseStatus);
     }
+
+    public function test_owner_can_configure_custom_permissions_and_enforce_module_access(): void
+    {
+        [$owner, $ownerToken] = $this->createUserWithRole('owner');
+        [$member, ] = $this->createUserWithRole('member');
+
+        // 1. Roles endpoint returns permission catalog, defaults, and grantable permissions
+        $rolesRes = $this->withHeader('Authorization', 'Bearer ' . $ownerToken)
+            ->getJson('/api/roles');
+
+        $rolesRes->assertStatus(200)
+            ->assertJsonStructure(['roles', 'permission_catalog', 'role_defaults', 'grantable_permissions']);
+
+        $this->app['auth']->forgetGuards();
+
+        // 2. Owner creates Admin with custom permissions: has audit.view & expenses.approve, lacks members.manage_status
+        $createRes = $this->withHeader('Authorization', 'Bearer ' . $ownerToken)
+            ->postJson('/api/users', [
+                'name' => 'Custom Scope Admin',
+                'email' => 'customadmin_' . uniqid() . '@tigatgym.com',
+                'password' => 'Password123!',
+                'role' => 'admin',
+                'permissions' => ['dashboard.view', 'members.view', 'expenses.view', 'expenses.approve', 'audit.view'],
+            ]);
+
+        $createRes->assertStatus(201)
+            ->assertJsonPath('user.has_custom_permissions', true);
+
+        $customAdminId = $createRes->json('user.id');
+        $customAdmin = User::findOrFail($customAdminId);
+        $customAdminToken = $customAdmin->createToken('test_token')->plainTextToken;
+
+        $this->app['auth']->forgetGuards();
+
+        // Granted audit.view works
+        $this->withHeader('Authorization', 'Bearer ' . $customAdminToken)
+            ->getJson('/api/audit-logs')
+            ->assertStatus(200);
+
+        // Revoked users.manage / members.manage_status is blocked
+        $this->withHeader('Authorization', 'Bearer ' . $customAdminToken)
+            ->deleteJson("/api/users/{$member->id}")
+            ->assertStatus(403);
+
+        $this->app['auth']->forgetGuards();
+
+        // 3. Owner restores role defaults via null
+        $resetRes = $this->withHeader('Authorization', 'Bearer ' . $ownerToken)
+            ->putJson("/api/users/{$customAdminId}/permissions", [
+                'permissions' => null,
+            ]);
+
+        $resetRes->assertStatus(200)
+            ->assertJsonPath('user.has_custom_permissions', false);
+
+        $this->app['auth']->forgetGuards();
+
+        // After reset to admin defaults, audit.view is gone again
+        $this->withHeader('Authorization', 'Bearer ' . $customAdminToken)
+            ->getJson('/api/audit-logs')
+            ->assertStatus(403);
+    }
+
+    public function test_admin_can_customize_receptionist_and_trainer_permissions_without_privilege_escalation(): void
+    {
+        [$owner, $ownerToken] = $this->createUserWithRole('owner');
+        [$admin, $adminToken] = $this->createUserWithRole('admin');
+        [$otherAdmin, ] = $this->createUserWithRole('admin');
+
+        // 1. Admin creates Receptionist with expenses.view + expenses.create, WITHOUT payments.collect
+        $createRec = $this->withHeader('Authorization', 'Bearer ' . $adminToken)
+            ->postJson('/api/users', [
+                'name' => 'Scoped Receptionist',
+                'email' => 'scopedrec_' . uniqid() . '@tigatgym.com',
+                'password' => 'Password123!',
+                'role' => 'receptionist',
+                'permissions' => ['dashboard.view', 'members.view', 'expenses.view', 'expenses.create'],
+            ]);
+
+        $createRec->assertStatus(201)
+            ->assertJsonPath('user.has_custom_permissions', true);
+
+        $recUser = User::findOrFail($createRec->json('user.id'));
+        $recToken = $recUser->createToken('test_token')->plainTextToken;
+
+        $this->app['auth']->forgetGuards();
+
+        // Granted expenses.create works (submits pending expense)
+        $this->withHeader('Authorization', 'Bearer ' . $recToken)
+            ->postJson('/api/expenses', [
+                'title' => 'Front Desk Pens',
+                'category' => 'supplies',
+                'amount' => 120.00,
+                'payment_method' => 'cash',
+                'expense_date' => now()->toDateString(),
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.status', 'pending');
+
+        // Revoked payments.collect is blocked
+        [$member] = $this->createUserWithRole('member');
+        $this->withHeader('Authorization', 'Bearer ' . $recToken)
+            ->postJson('/api/payments', [
+                'user_id' => $member->id,
+                'amount' => 500,
+                'payment_method' => 'cash',
+            ])
+            ->assertStatus(403);
+
+        $this->app['auth']->forgetGuards();
+
+        // 2. Admin CANNOT grant permissions they do not hold themselves (audit.view or expenses.approve)
+        $this->withHeader('Authorization', 'Bearer ' . $adminToken)
+            ->putJson("/api/users/{$recUser->id}/permissions", [
+                'permissions' => ['dashboard.view', 'audit.view'],
+            ])
+            ->assertStatus(403);
+
+        // 3. Admin CANNOT modify another Admin's permissions
+        $this->withHeader('Authorization', 'Bearer ' . $adminToken)
+            ->putJson("/api/users/{$otherAdmin->id}/permissions", [
+                'permissions' => ['dashboard.view'],
+            ])
+            ->assertStatus(403);
+
+        $this->app['auth']->forgetGuards();
+
+        // 4. Admin can create a trainer via /api/trainers with custom coach permissions
+        $trainerRes = $this->withHeader('Authorization', 'Bearer ' . $adminToken)
+            ->postJson('/api/trainers', [
+                'name' => 'Custom Coach',
+                'email' => 'customcoach_' . uniqid() . '@tigatgym.com',
+                'specialization' => 'Mobility & Core',
+                'monthly_fee' => 1500,
+                'permissions' => ['dashboard.view', 'members.view', 'members.create'],
+            ]);
+
+        $trainerRes->assertStatus(201);
+        $coachUser = User::findOrFail($trainerRes->json('data.id'));
+        $this->assertTrue($coachUser->hasPermission('members.create'));
+        $this->assertFalse($coachUser->hasPermission('workouts.manage'));
+
+        $this->app['auth']->forgetGuards();
+
+        // 5. If Owner revokes users.permissions from Admin, that Admin cannot alter staff permissions
+        $this->withHeader('Authorization', 'Bearer ' . $ownerToken)
+            ->putJson("/api/users/{$admin->id}/permissions", [
+                'permissions' => ['dashboard.view', 'users.view', 'users.manage'],
+            ])
+            ->assertStatus(200);
+
+        $this->app['auth']->forgetGuards();
+
+        $this->withHeader('Authorization', 'Bearer ' . $adminToken)
+            ->putJson("/api/users/{$recUser->id}/permissions", [
+                'permissions' => ['dashboard.view'],
+            ])
+            ->assertStatus(403);
+    }
 }

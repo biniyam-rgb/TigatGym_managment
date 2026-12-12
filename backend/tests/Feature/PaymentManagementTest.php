@@ -348,8 +348,21 @@ class PaymentManagementTest extends TestCase
         [$admin, $adminToken] = $this->createUserWithRole('admin');
         [$owner, $ownerToken] = $this->createUserWithRole('owner');
 
-        // 1. Receptionist records utility expense -> pending
-        $recExpRes = $this->withHeader('Authorization', "Bearer {$receptionistToken}")
+        // 0. Default receptionist cannot record expenses unless granted expenses.create permission
+        $this->withHeader('Authorization', "Bearer {$receptionistToken}")
+            ->postJson('/api/expenses', [
+                'title' => 'Unauthorized Cash Spend',
+                'category' => 'supplies',
+                'amount' => 100.00,
+                'payment_method' => 'cash',
+                'expense_date' => now()->toDateString(),
+            ])
+            ->assertStatus(403);
+
+        $this->app['auth']->forgetGuards();
+
+        // 1. Default Admin records utility expense -> pending Owner approval
+        $adminExpRes = $this->withHeader('Authorization', "Bearer {$adminToken}")
             ->postJson('/api/expenses', [
                 'title' => 'Gym Water Dispenser Refill',
                 'category' => 'utilities',
@@ -360,7 +373,7 @@ class PaymentManagementTest extends TestCase
                 'description' => '3x 20L water carboys for cardio zone',
             ]);
 
-        $recExpRes->assertStatus(201)
+        $adminExpRes->assertStatus(201)
             ->assertJson([
                 'status' => 'success',
                 'data' => [
@@ -369,12 +382,19 @@ class PaymentManagementTest extends TestCase
                     'status' => 'pending',
                 ],
             ]);
-        $expenseId = $recExpRes->json('data.id');
+        $expenseId = $adminExpRes->json('data.id');
 
         $this->app['auth']->forgetGuards();
 
-        // 2. Admin approves the expense -> paid
-        $approveRes = $this->withHeader('Authorization', "Bearer {$adminToken}")
+        // 2. Default Admin CANNOT approve their own or other pending expenses without Owner permission
+        $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->postJson("/api/expenses/{$expenseId}/approve")
+            ->assertStatus(403);
+
+        $this->app['auth']->forgetGuards();
+
+        // 3. Owner approves the Admin's expense -> paid
+        $approveRes = $this->withHeader('Authorization', "Bearer {$ownerToken}")
             ->postJson("/api/expenses/{$expenseId}/approve");
 
         $approveRes->assertStatus(200)
@@ -386,7 +406,38 @@ class PaymentManagementTest extends TestCase
                 ],
             ]);
 
-        // 3. Expense summary verified
+        $this->app['auth']->forgetGuards();
+
+        // 4. Owner grants expenses.approve to Admin -> Admin can now directly approve / record paid expenses
+        $this->withHeader('Authorization', "Bearer {$ownerToken}")
+            ->putJson("/api/users/{$admin->id}/permissions", [
+                'permissions' => ['expenses.view', 'expenses.create', 'expenses.approve', 'payments.view'],
+            ])
+            ->assertStatus(200);
+
+        $this->app['auth']->forgetGuards();
+
+        $directExpRes = $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->postJson('/api/expenses', [
+                'title' => 'Treadmill Belt Lubricant',
+                'category' => 'maintenance',
+                'amount' => 300.00,
+                'payment_method' => 'cash',
+                'expense_date' => now()->toDateString(),
+            ]);
+
+        $directExpRes->assertStatus(201)
+            ->assertJson([
+                'status' => 'success',
+                'data' => [
+                    'amount' => 300,
+                    'status' => 'paid',
+                ],
+            ]);
+
+        $this->app['auth']->forgetGuards();
+
+        // 5. Expense & payment summaries reflect approved/paid totals (450 + 300 = 750)
         $summaryRes = $this->withHeader('Authorization', "Bearer {$adminToken}")
             ->getJson('/api/expenses/summary');
 
@@ -394,11 +445,11 @@ class PaymentManagementTest extends TestCase
             ->assertJson([
                 'status' => 'success',
                 'data' => [
-                    'total_expenses' => 450,
+                    'total_expenses' => 750,
+                    'pending_count' => 0,
                 ],
             ]);
 
-        // 3b. Payments summary also exposes month_expenses for Net Profit calculations
         $paymentSummaryRes = $this->withHeader('Authorization', "Bearer {$adminToken}")
             ->getJson('/api/payments/summary');
 
@@ -406,13 +457,19 @@ class PaymentManagementTest extends TestCase
             ->assertJson([
                 'status' => 'success',
                 'data' => [
-                    'month_expenses' => 450,
+                    'month_expenses' => 750,
                 ],
             ]);
 
         $this->app['auth']->forgetGuards();
 
-        // 4. Owner soft deletes expense
+        // 6. Default Admin cannot delete expenses; Owner soft deletes expense
+        $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->deleteJson("/api/expenses/{$expenseId}")
+            ->assertStatus(403);
+
+        $this->app['auth']->forgetGuards();
+
         $deleteRes = $this->withHeader('Authorization', "Bearer {$ownerToken}")
             ->deleteJson("/api/expenses/{$expenseId}");
 
