@@ -347,38 +347,77 @@ body.theme-dark .trainer-action-icon-btn:hover,
 }
 
 .trainer-modal-shift-box {
-  padding: 10px;
-  border-radius: 8px;
-  border: 1px solid #cbd5e1;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
   background: #ffffff;
+  color: #0f172a;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 3px;
   transition: all 0.15s ease;
   text-align: left;
+  font-family: inherit;
+}
+
+.trainer-modal-shift-box:hover:not(.selected) {
+  border-color: #94a3b8;
+  background: #f8fafc;
 }
 
 body.theme-dark .trainer-modal-shift-box,
 [data-theme="dark"] .trainer-modal-shift-box {
-  background: #1e293b;
-  border-color: #334155;
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: #f8fafc;
+}
+
+body.theme-dark .trainer-modal-shift-box:hover:not(.selected),
+[data-theme="dark"] .trainer-modal-shift-box:hover:not(.selected) {
+  border-color: rgba(148, 163, 184, 0.4);
+  background: rgba(30, 41, 59, 0.85);
 }
 
 .trainer-modal-shift-box.selected {
+  border-color: #ff7a00;
+  background: rgba(255, 122, 0, 0.08);
+  box-shadow: 0 0 0 1px rgba(255, 122, 0, 0.35);
+}
+
+body.theme-dark .trainer-modal-shift-box.selected,
+[data-theme="dark"] .trainer-modal-shift-box.selected {
+  background: rgba(255, 122, 0, 0.14);
   border-color: #ff8a00;
-  background: rgba(255, 138, 0, 0.08);
-  box-shadow: 0 0 0 1px #ff8a00;
 }
 
 .trainer-modal-shift-title {
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.trainer-modal-shift-box.selected .trainer-modal-shift-title {
+  color: #ea580c;
+}
+
+body.theme-dark .trainer-modal-shift-box.selected .trainer-modal-shift-title,
+[data-theme="dark"] .trainer-modal-shift-box.selected .trainer-modal-shift-title {
+  color: #fb923c;
 }
 
 .trainer-modal-shift-hours {
-  font-size: 10.5px;
+  font-size: 11px;
   color: #64748b;
+  font-weight: 600;
+}
+
+body.theme-dark .trainer-modal-shift-hours,
+[data-theme="dark"] .trainer-modal-shift-hours {
+  color: #94a3b8;
 }
 
 /* ── Quick ETB Chips in Modals ── */
@@ -548,7 +587,7 @@ body.theme-dark .trainer-filter-select,
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   z-index: 9999;
   padding: 20px 16px;
@@ -564,6 +603,7 @@ body.theme-dark .trainer-filter-select,
 .trainer-modal-card {
   width: min(94vw, 820px);
   max-width: 820px;
+  margin: auto;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
@@ -575,6 +615,20 @@ body.theme-dark .trainer-filter-select,
   overflow: visible;
   max-height: none;
   animation: trainerModalSlideDown 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.trainer-modal-card.coach-modal-xl {
+  width: min(96vw, 1240px);
+  max-width: 1240px;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.trainer-modal-card.coach-modal-lg {
+  width: min(95vw, 980px);
+  max-width: 980px;
+  border-radius: 18px;
+  overflow: hidden;
 }
 
 @keyframes trainerModalSlideDown {
@@ -2151,4 +2205,345 @@ body.theme-dark .relaxed-empty-state,
   font-size: 13px;
   color: #64748b;
   margin: 0 0 16px;
+}
+
+/* ========================================================================= */
+/* SPACIOUS COACH REGISTRATION & EDIT MODAL LAYOUT                           */
+/* ========================================================================= */
+.coach-modal-header {
+  padding: 16px 26px;
+}
+
+.coach-modal-header .trainer-modal-icon-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 122, 0, 0.25);
+}
+
+.coach-modal-header .trainer-modal-title {
+  font-size: 17.5px;
+}
+
+.coach-modal-header .trainer-modal-subtitle {
+  font-size: 12.5px;
+}
+
+.coach-modal-body {
+  padding: 20px 26px;
+  gap: 16px;
+}
+
+.coach-modal-footer {
+  padding: 14px 26px;
+  gap: 12px;
+}
+
+.coach-modal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.24fr) minmax(0, 0.96fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+.coach-modal-grid.is-balanced {
+  grid-template-columns: 1fr 1fr;
+}
+
+.coach-modal-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.coach-section-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 15px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+body.theme-dark .coach-section-card,
+[data-theme="dark"] .coach-section-card {
+  background: rgba(30, 41, 59, 0.45);
+  border-color: rgba(148, 163, 184, 0.16);
+}
+
+.coach-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #ea580c;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+body.theme-dark .coach-section-heading,
+[data-theme="dark"] .coach-section-heading {
+  color: #fb923c;
+  border-bottom-color: rgba(148, 163, 184, 0.15);
+}
+
+.coach-section-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #64748b;
+  background: rgba(148, 163, 184, 0.14);
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+body.theme-dark .coach-section-pill,
+[data-theme="dark"] .coach-section-pill {
+  color: #94a3b8;
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.coach-avatar-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+body.theme-dark .coach-avatar-bar,
+[data-theme="dark"] .coach-avatar-bar {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: rgba(148, 163, 184, 0.16);
+}
+
+.coach-form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.coach-form-row-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.15fr;
+  gap: 12px;
+}
+
+.coach-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.coach-field-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+body.theme-dark .coach-field-label,
+[data-theme="dark"] .coach-field-label {
+  color: #cbd5e1;
+}
+
+.coach-field-hint {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+body.theme-dark .coach-field-hint,
+[data-theme="dark"] .coach-field-hint {
+  color: #94a3b8;
+}
+
+.coach-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 500;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+body.theme-dark .coach-input,
+[data-theme="dark"] .coach-input {
+  background-color: #0f172a;
+  border-color: rgba(148, 163, 184, 0.25);
+  color: #f8fafc;
+}
+
+.coach-input:focus {
+  border-color: #ff7a00;
+  box-shadow: 0 0 0 3px rgba(255, 122, 0, 0.15);
+}
+
+.coach-rates-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.coach-rate-card {
+  padding: 11px 13px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.coach-rate-card.is-primary {
+  background: rgba(255, 122, 0, 0.06);
+  border-color: rgba(255, 122, 0, 0.32);
+}
+
+.coach-rate-card.has-error {
+  border-color: #ef4444;
+}
+
+body.theme-dark .coach-rate-card,
+[data-theme="dark"] .coach-rate-card {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: rgba(148, 163, 184, 0.18);
+}
+
+body.theme-dark .coach-rate-card.is-primary,
+[data-theme="dark"] .coach-rate-card.is-primary {
+  background: rgba(255, 122, 0, 0.1);
+  border-color: rgba(255, 122, 0, 0.35);
+}
+
+.coach-rate-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.coach-rate-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.coach-rate-card.is-primary .coach-rate-label {
+  color: #ea580c;
+}
+
+body.theme-dark .coach-rate-label,
+[data-theme="dark"] .coach-rate-label {
+  color: #f1f5f9;
+}
+
+body.theme-dark .coach-rate-card.is-primary .coach-rate-label,
+[data-theme="dark"] .coach-rate-card.is-primary .coach-rate-label {
+  color: #fb923c;
+}
+
+.coach-rate-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.coach-rate-input {
+  width: 92px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 13.5px;
+  font-weight: 800;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.coach-rate-input:focus {
+  border-color: #ff7a00;
+  box-shadow: 0 0 0 2px rgba(255, 122, 0, 0.16);
+}
+
+body.theme-dark .coach-rate-input,
+[data-theme="dark"] .coach-rate-input {
+  background: #0f172a;
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #f8fafc;
+}
+
+.coach-rate-currency {
+  font-size: 11px;
+  font-weight: 800;
+  color: #64748b;
+}
+
+.coach-rate-card.is-primary .coach-rate-currency {
+  color: #ea580c;
+}
+
+body.theme-dark .coach-rate-card.is-primary .coach-rate-currency,
+[data-theme="dark"] .coach-rate-card.is-primary .coach-rate-currency {
+  color: #fb923c;
+}
+
+.coach-rate-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.coach-rate-chips .trainer-fee-chip-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+@media (max-width: 1020px) {
+  .coach-modal-grid,
+  .coach-modal-grid.is-balanced {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .coach-form-row-2,
+  .coach-form-row-3,
+  .coach-rates-grid,
+  .trainer-modal-shift-grid {
+    grid-template-columns: 1fr;
+  }
+  .coach-modal-header,
+  .coach-modal-body,
+  .coach-modal-footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
 }

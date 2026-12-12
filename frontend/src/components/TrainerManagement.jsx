@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/useAuth';
 import { useDebounce } from '../hooks/useDebounce';
 import apiClient from '../services/api';
+import ActionMenu from './ActionMenu';
+import PermissionSelector from './PermissionSelector';
 import './TrainerManagement.css';
 import { CardGridSkeleton, TablePanelSkeleton, ListStreamSkeleton } from './SkeletonUI';
 import {
@@ -176,6 +178,24 @@ const Icons = {
       <polyline points="22 4 12 14.01 9 11.01" />
     </svg>
   ),
+  XCircle: ({ size = 14, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <line x1="15" y1="9" x2="9" y2="15" />
+      <line x1="9" y1="9" x2="15" y2="15" />
+    </svg>
+  ),
+  Check: ({ size = 13, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  ),
+  Close: ({ size = 16, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+  ),
 };
 
 const PRESET_COACH_AVATARS = [
@@ -196,9 +216,14 @@ const SPECIALIZATIONS = [
 ];
 
 export default function TrainerManagement() {
-  const { user, hasRole, updateUser } = useAuth();
-  const canManageTrainers = hasRole('owner') || hasRole('admin');
-  const canAssignOrBook = hasRole('owner') || hasRole('admin') || hasRole('receptionist');
+  const { user, hasRole, hasPermission, updateUser } = useAuth();
+  const canManageTrainers = hasRole('owner') || hasPermission('trainers.manage');
+  const canAssignOrBook = hasRole('owner') || hasPermission('members.edit') || hasPermission('trainers.manage');
+  const canConfigurePermissions = hasRole('owner') || (hasRole('admin') && hasPermission('users.permissions'));
+
+  const [permissionCatalog, setPermissionCatalog] = useState([]);
+  const [roleDefaults, setRoleDefaults] = useState({});
+  const [grantableKeys, setGrantableKeys] = useState([]);
 
   // Subtabs: 'directory' | 'roster' | 'sessions'
   const [activeTab, setActiveTab] = useState('directory');
@@ -217,12 +242,14 @@ export default function TrainerManagement() {
   const [selectedShift, setSelectedShift] = useState('all'); // all, morning, evening, full_day
   const [statusFilter, setStatusFilter] = useState('all'); // all, active, inactive
   const [sortBy, setSortBy] = useState('name_asc'); // name_asc, fee_desc, fee_asc, clients_desc
+  const [showDirFilters, setShowDirFilters] = useState(false);
 
   // Roster Tab Filters
   const [rosterSearch, setRosterSearch] = useState('');
   const [rosterTrainerFilter, setRosterTrainerFilter] = useState('all');
   const [rosterShiftFilter, setRosterShiftFilter] = useState('all');
   const [rosterStatusFilter, setRosterStatusFilter] = useState('all');
+  const [showRosterFilters, setShowRosterFilters] = useState(false);
 
   // Modals
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
@@ -259,6 +286,7 @@ export default function TrainerManagement() {
     status: 'active',
     avatar: PRESET_COACH_AVATARS[0].url,
     avatar_preview: PRESET_COACH_AVATARS[0].url,
+    permissions: null,
   });
 
   const [editForm, setEditForm] = useState({
@@ -276,6 +304,7 @@ export default function TrainerManagement() {
     status: 'active',
     avatar: '',
     avatar_preview: '',
+    permissions: null,
   });
 
   const [formErrors, setFormErrors] = useState({});
@@ -367,6 +396,23 @@ export default function TrainerManagement() {
       loadSessions();
     }, 0);
   }, [loadSessions]);
+
+  useEffect(() => {
+    if (!canConfigurePermissions) return;
+    let ignore = false;
+    apiClient.getRoles()
+      .then((res) => {
+        if (!ignore && res) {
+          if (Array.isArray(res.permission_catalog)) setPermissionCatalog(res.permission_catalog);
+          if (res.role_defaults) setRoleDefaults(res.role_defaults);
+          if (Array.isArray(res.grantable_permissions)) setGrantableKeys(res.grantable_permissions);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      ignore = true;
+    };
+  }, [canConfigurePermissions]);
 
   const needsMembersList = activeTab === 'roster' || isAssignOpen || isChangeOpen || isScheduleSessionOpen;
   useEffect(() => {
@@ -540,6 +586,9 @@ export default function TrainerManagement() {
         bio: registerForm.bio ? registerForm.bio.trim() : undefined,
         status: registerForm.status,
         avatar: registerForm.avatar || undefined,
+        ...(canConfigurePermissions && Array.isArray(registerForm.permissions)
+          ? { permissions: registerForm.permissions }
+          : {}),
       };
 
       const res = await apiClient.createTrainer(payload);
@@ -560,6 +609,7 @@ export default function TrainerManagement() {
         status: 'active',
         avatar: PRESET_COACH_AVATARS[0].url,
         avatar_preview: PRESET_COACH_AVATARS[0].url,
+        permissions: null,
       });
       loadTrainers();
     } catch (err) {
@@ -595,6 +645,7 @@ export default function TrainerManagement() {
       status: t.status || 'active',
       avatar: t.avatar || PRESET_COACH_AVATARS[0].url,
       avatar_preview: t.avatar || PRESET_COACH_AVATARS[0].url,
+      permissions: Array.isArray(t.permissions) ? t.permissions : null,
     });
     setIsEditOpen(true);
   };
@@ -655,6 +706,9 @@ export default function TrainerManagement() {
         bio: editForm.bio ? editForm.bio.trim() : undefined,
         status: editForm.status,
         avatar: editForm.avatar || undefined,
+        ...(canConfigurePermissions && Array.isArray(editForm.permissions)
+          ? { permissions: editForm.permissions }
+          : {}),
       };
 
       const res = await apiClient.updateTrainer(editForm.id, payload);
@@ -1344,22 +1398,25 @@ export default function TrainerManagement() {
                                   </span>
                                 </td>
                                 <td style={{ textAlign: 'right' }}>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setChangeForm({
-                                        member_id: c.member_id,
-                                        new_trainer_id: '',
-                                        reason: `Transferred from Coach ${selectedTrainerDetail.name}`,
-                                      });
-                                      setIsChangeOpen(true);
-                                    }}
-                                    className="roster-btn-action"
-                                    title="Reassign to another coach"
-                                  >
-                                    <Icons.Switch size={12} />
-                                    <span>Switch Coach</span>
-                                  </button>
+                                  <ActionMenu
+                                    ariaLabel={`Actions for ${c.name}`}
+                                    title="Athlete Actions"
+                                    items={[
+                                      {
+                                        id: 'switch-coach',
+                                        label: 'Switch Coach',
+                                        icon: <Icons.Switch size={13} />,
+                                        onClick: () => {
+                                          setChangeForm({
+                                            member_id: c.member_id,
+                                            new_trainer_id: '',
+                                            reason: `Transferred from Coach ${selectedTrainerDetail.name}`,
+                                          });
+                                          setIsChangeOpen(true);
+                                        },
+                                      },
+                                    ]}
+                                  />
                                 </td>
                               </tr>
                             ))}
@@ -1656,12 +1713,51 @@ export default function TrainerManagement() {
             {/* ========================================================================= */}
             {activeTab === 'directory' && (
           <>
-            {/* Well-Organized Search & Filter Toolbar */}
-            <div className="trainer-controls-bar">
-              {/* Search Bar with Search Icon Inside */}
-              <div className="trainer-search-wrapper" style={{ position: 'relative' }}>
+            {/* Search & Unified Filter Controls Toolbar (Matching Payments & Expenses) */}
+            <div className="gymflow-controls-bar" style={{ marginBottom: 14, flexWrap: 'wrap' }}>
+              <div className="search-bar-wrapper" style={{ flex: '1 1 260px', position: 'relative' }}>
+                <input
+                  type="text"
+                  className="form-input search-input-field"
+                  placeholder="Search coach, specialization, phone..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  style={{
+                    paddingLeft: 36,
+                    paddingRight: search ? 34 : 14,
+                    width: '100%',
+                    height: 42,
+                    minHeight: 42,
+                    boxSizing: 'border-box',
+                    fontSize: 13.5,
+                    borderRadius: 8,
+                  }}
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      color: 'var(--gym-text-muted, #94a3b8)',
+                      fontSize: 15,
+                      padding: '4px 6px',
+                      borderRadius: 4,
+                      lineHeight: 1,
+                    }}
+                    title="Clear search"
+                  >
+                    ✕
+                  </button>
+                )}
                 <span
-                  className="trainer-search-icon"
+                  className="search-bar-icon"
                   style={{
                     position: 'absolute',
                     left: 12,
@@ -1670,93 +1766,57 @@ export default function TrainerManagement() {
                     display: 'flex',
                     alignItems: 'center',
                     pointerEvents: 'none',
-                    color: '#94a3b8',
-                    zIndex: 2,
                   }}
                 >
                   <Icons.Search size={15} />
                 </span>
-                <input
-                  type="text"
-                  className="trainer-search-input"
-                  placeholder="Search coach, specialization, phone..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  style={{
-                    width: '100%',
-                    paddingLeft: 38,
-                    paddingRight: search ? 32 : 12,
-                    boxSizing: 'border-box',
-                  }}
-                />
-                {search && (
+              </div>
+
+              {(() => {
+                const dirFilterCount =
+                  Number(selectedShift !== 'all')
+                  + Number(statusFilter !== 'all')
+                  + Number(sortBy !== 'name_asc');
+                return (
                   <button
                     type="button"
-                    className="trainer-search-clear-btn"
-                    onClick={() => setSearch('')}
-                    title="Clear search"
-                    style={{
-                      position: 'absolute',
-                      right: 10,
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      zIndex: 2,
-                    }}
+                    className={`gymflow-filter-btn ${showDirFilters || dirFilterCount > 0 ? 'active' : ''}`}
+                    onClick={() => setShowDirFilters((prev) => !prev)}
+                    style={{ borderRadius: 8, height: 42, padding: '0 16px' }}
+                    title="Toggle shift, status, and sort filters"
                   >
-                    ✕
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                    </svg>
+                    <span>FILTERS</span>
+                    {dirFilterCount > 0 && (
+                      <span
+                        style={{
+                          background: '#ff7a00',
+                          color: '#ffffff',
+                          borderRadius: 999,
+                          fontSize: 10.5,
+                          fontWeight: 800,
+                          minWidth: 18,
+                          height: 18,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '0 5px',
+                        }}
+                      >
+                        {dirFilterCount}
+                      </span>
+                    )}
                   </button>
-                )}
-              </div>
+                );
+              })()}
 
-              {/* Shift Filter Dropdown (Organized like Status and Sort) */}
-              <div className="trainer-filter-item">
-                <select
-                  value={selectedShift}
-                  onChange={(e) => setSelectedShift(e.target.value)}
-                  className="trainer-filter-select"
-                  title="Filter by shift"
-                >
-                  <option value="all">All Shifts ({totalCoaches})</option>
-                  <option value="morning">🌅 Morning Shift ({morningCount})</option>
-                  <option value="evening">🌆 Evening Shift ({eveningCount})</option>
-                  <option value="full_day">☀️ Full Day ({fullDayCount})</option>
-                </select>
-              </div>
-
-              {/* Status Filter Dropdown */}
-              <div className="trainer-filter-item">
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="trainer-filter-select"
-                  title="Filter by status"
-                >
-                  <option value="all">All Statuses</option>
-                  <option value="active">Active Only ({activeCoaches})</option>
-                  <option value="inactive">Inactive Only ({totalCoaches - activeCoaches})</option>
-                </select>
-              </div>
-
-              {/* Sort By Dropdown */}
-              <div className="trainer-filter-item">
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className="trainer-filter-select"
-                  title="Sort coaches"
-                >
-                  <option value="name_asc">Sort: Name (A-Z)</option>
-                  <option value="fee_desc">Sort: Fee (High to Low)</option>
-                  <option value="fee_asc">Sort: Fee (Low to High)</option>
-                  <option value="clients_desc">Sort: Most Active Clients</option>
-                </select>
-              </div>
-
-              {/* Quick Reset Button if any filter active */}
               {(search || selectedShift !== 'all' || statusFilter !== 'all' || sortBy !== 'name_asc') && (
                 <button
                   type="button"
-                  className="btn-clean-schedule"
+                  className="gymflow-filter-btn"
+                  style={{ borderRadius: 8, height: 42, padding: '0 14px' }}
                   onClick={() => {
                     setSearch('');
                     setSelectedShift('all');
@@ -1764,12 +1824,60 @@ export default function TrainerManagement() {
                     setSortBy('name_asc');
                   }}
                   title="Reset all filters"
-                  style={{ height: 38, fontSize: 12, padding: '0 12px', whiteSpace: 'nowrap' }}
                 >
-                  <span>Reset Filters</span>
+                  <Icons.XCircle size={14} />
+                  <span>CLEAR</span>
                 </button>
               )}
             </div>
+
+            {showDirFilters && (
+              <div className="gymflow-expanded-filters" style={{ marginBottom: 14, flexWrap: 'wrap', alignItems: 'center', borderRadius: 10 }}>
+                <div className="filter-group">
+                  <label>Shift:</label>
+                  <select
+                    value={selectedShift}
+                    onChange={(e) => setSelectedShift(e.target.value)}
+                    className="gymflow-select"
+                    title="Filter by shift"
+                  >
+                    <option value="all">All Shifts ({totalCoaches})</option>
+                    <option value="morning">Morning Shift ({morningCount})</option>
+                    <option value="evening">Evening Shift ({eveningCount})</option>
+                    <option value="full_day">Full Day ({fullDayCount})</option>
+                  </select>
+                </div>
+
+                <div className="filter-group">
+                  <label>Status:</label>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="gymflow-select"
+                    title="Filter by status"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="active">Active Only ({activeCoaches})</option>
+                    <option value="inactive">Inactive Only ({totalCoaches - activeCoaches})</option>
+                  </select>
+                </div>
+
+                <div className="filter-group">
+                  <label>Sort:</label>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    className="gymflow-select"
+                    title="Sort coaches"
+                  >
+                    <option value="name_asc">Name (A–Z)</option>
+                    <option value="fee_desc">Fee (High to Low)</option>
+                    <option value="fee_asc">Fee (Low to High)</option>
+                    <option value="clients_desc">Most Active Clients</option>
+                  </select>
+                </div>
+              </div>
+            )}
 
             {/* Coach Cards Grid */}
             {isLoading ? (
@@ -1910,128 +2018,88 @@ export default function TrainerManagement() {
                       </div>
 
                       {/* Card Footer Actions */}
-                      <div className="class-card-footer">
-                        <button
-                          type="button"
-                          className="btn-clean-schedule"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenClientsDrawer(t);
-                          }}
-                          style={{ height: 28, fontSize: 11.5, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                          title="View athlete roster"
-                        >
-                          <Icons.Users size={12} />
-                          <span>Roster ({clientsCount})</span>
-                        </button>
-
+                      <div className="class-card-footer" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
                         {confirmDeactivateId === t.id ? (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span style={{ fontSize: 11, fontWeight: 700, color: '#ef4444' }}>Turn off?</span>
-                            <button
-                              type="button"
-                              className="btn-clean-add-member"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeactivateTrainer(t);
-                              }}
-                              style={{ height: 26, fontSize: 11, padding: '0 8px', background: '#ef4444', borderColor: '#ef4444' }}
-                            >
-                              Yes, Turn Off
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-clean-schedule"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setConfirmDeactivateId(null);
-                              }}
-                              style={{ height: 26, fontSize: 11, padding: '0 8px' }}
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        ) : t.status === 'inactive' ? (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            {canManageTrainers && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', justifyContent: 'space-between' }}>
+                            <span style={{ fontSize: 11, fontWeight: 700, color: '#ef4444' }}>Turn off coach?</span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                               <button
                                 type="button"
                                 className="btn-clean-add-member"
                                 onClick={(e) => {
-                                e.stopPropagation();
-                                handleTurnOnTrainer(t);
-                              }}
-                                style={{ height: 28, fontSize: 11.5, padding: '0 12px', background: '#10b981', borderColor: '#10b981', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                                title="Turn this coach back on (Active)"
+                                  e.stopPropagation();
+                                  handleDeactivateTrainer(t);
+                                }}
+                                style={{ height: 26, fontSize: 11, padding: '0 8px', background: '#ef4444', borderColor: '#ef4444' }}
                               >
-                                <span>⚡ Turn On Coach</span>
+                                Yes, Turn Off
                               </button>
-                            )}
-                            {canManageTrainers && (
                               <button
                                 type="button"
                                 className="btn-clean-schedule"
                                 onClick={(e) => {
-                                e.stopPropagation();
-                                handleOpenEdit(t);
-                              }}
-                                style={{ height: 28, width: 28, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                                title="Edit Coach Details & Fee"
+                                  e.stopPropagation();
+                                  setConfirmDeactivateId(null);
+                                }}
+                                style={{ height: 26, fontSize: 11, padding: '0 8px' }}
                               >
-                                <Icons.Edit size={12} />
+                                Cancel
                               </button>
-                            )}
+                            </div>
                           </div>
                         ) : (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            {canAssignOrBook && (
-                              <button
-                                type="button"
-                                className="btn-clean-schedule"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedTrainer(t);
-                                  setAssignForm((prev) => ({ ...prev, trainer_id: t.id }));
-                                  setIsAssignOpen(true);
-                                }}
-                                style={{ height: 28, fontSize: 11.5, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                                title="Assign an athlete to this coach"
-                              >
-                                <Icons.UserPlus size={12} />
-                                <span>+ Assign</span>
-                              </button>
-                            )}
-
-                            {canManageTrainers && (
-                              <button
-                                type="button"
-                                className="btn-clean-schedule"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleOpenEdit(t);
-                                }}
-                                style={{ height: 28, width: 28, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                                title="Edit Coach Details & Fee"
-                              >
-                                <Icons.Edit size={12} />
-                              </button>
-                            )}
-
-                            {canManageTrainers && (
-                              <button
-                                type="button"
-                                className="btn-clean-schedule"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setConfirmDeactivateId(t.id);
-                                }}
-                                style={{ height: 28, width: 28, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#ef4444' }}
-                                title="Turn Off / Deactivate Coach"
-                              >
-                                <Icons.Trash size={12} />
-                              </button>
-                            )}
-                          </div>
+                          <>
+                            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--gym-text-muted, #64748b)' }}>
+                              {clientsCount} Coached Member{clientsCount === 1 ? '' : 's'}
+                            </span>
+                            <ActionMenu
+                              ariaLabel={`Actions for Coach ${t.name}`}
+                              title="Coach Actions"
+                              items={[
+                                {
+                                  id: 'roster',
+                                  label: `Open Athlete Roster (${clientsCount})`,
+                                  icon: <Icons.Users size={14} />,
+                                  onClick: () => handleOpenClientsDrawer(t),
+                                },
+                                t.status !== 'inactive' && canAssignOrBook && {
+                                  id: 'assign',
+                                  label: 'Assign Athlete',
+                                  icon: <Icons.UserPlus size={14} color="#ff7a00" />,
+                                  onClick: () => {
+                                    setSelectedTrainer(t);
+                                    setAssignForm((prev) => ({ ...prev, trainer_id: t.id }));
+                                    setIsAssignOpen(true);
+                                  },
+                                },
+                                canManageTrainers && {
+                                  id: 'edit',
+                                  label: 'Edit Coach Profile & Fee',
+                                  icon: <Icons.Edit size={14} />,
+                                  onClick: () => handleOpenEdit(t),
+                                },
+                                canManageTrainers && (
+                                  t.status === 'inactive'
+                                    ? {
+                                        id: 'turn-on',
+                                        label: 'Turn On Coach (Active)',
+                                        icon: <Icons.RotateCcw size={14} />,
+                                        tone: 'success',
+                                        dividerBefore: true,
+                                        onClick: () => handleTurnOnTrainer(t),
+                                      }
+                                    : {
+                                        id: 'deactivate',
+                                        label: 'Deactivate Coach',
+                                        icon: <Icons.Trash size={14} />,
+                                        tone: 'danger',
+                                        dividerBefore: true,
+                                        onClick: () => setConfirmDeactivateId(t.id),
+                                      }
+                                ),
+                              ]}
+                            />
+                          </>
                         )}
                       </div>
                     </div>
@@ -2063,11 +2131,51 @@ export default function TrainerManagement() {
               </div>
             </div>
 
-            {/* Unified Controls & Filters Bar */}
-            <div className="trainer-controls-bar" style={{ marginTop: 0, marginBottom: 4 }}>
-              {/* Search Bar with embedded icon as placeholder */}
-              <div className="trainer-search-wrapper" style={{ minWidth: 230 }}>
+            {/* Search & Unified Filter Controls Bar (Matching Payments & Expenses) */}
+            <div className="gymflow-controls-bar" style={{ marginTop: 0, marginBottom: 8, flexWrap: 'wrap' }}>
+              <div className="search-bar-wrapper" style={{ flex: '1 1 260px', position: 'relative' }}>
+                <input
+                  type="text"
+                  className="form-input search-input-field"
+                  placeholder="Search athlete, code, or coach..."
+                  value={rosterSearch}
+                  onChange={(e) => setRosterSearch(e.target.value)}
+                  style={{
+                    paddingLeft: 36,
+                    paddingRight: rosterSearch ? 34 : 14,
+                    width: '100%',
+                    height: 42,
+                    minHeight: 42,
+                    boxSizing: 'border-box',
+                    fontSize: 13.5,
+                    borderRadius: 8,
+                  }}
+                />
+                {rosterSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setRosterSearch('')}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      color: 'var(--gym-text-muted, #94a3b8)',
+                      fontSize: 15,
+                      padding: '4px 6px',
+                      borderRadius: 4,
+                      lineHeight: 1,
+                    }}
+                    title="Clear search"
+                  >
+                    ✕
+                  </button>
+                )}
                 <span
+                  className="search-bar-icon"
                   style={{
                     position: 'absolute',
                     left: 12,
@@ -2076,68 +2184,57 @@ export default function TrainerManagement() {
                     display: 'flex',
                     alignItems: 'center',
                     pointerEvents: 'none',
-                    color: '#94a3b8',
-                    zIndex: 2,
                   }}
                 >
-                  <Icons.Search size={14} />
+                  <Icons.Search size={15} />
                 </span>
-                <input
-                  type="text"
-                  className="trainer-search-input"
-                  placeholder="Filter athlete, code, or coach..."
-                  value={rosterSearch}
-                  onChange={(e) => setRosterSearch(e.target.value)}
-                  style={{ paddingLeft: 36, height: 36, fontSize: 12.5 }}
-                />
               </div>
 
-              {/* Filter: Coach */}
-              <select
-                value={rosterTrainerFilter}
-                onChange={(e) => setRosterTrainerFilter(e.target.value)}
-                className="trainer-filter-select"
-                style={{ height: 36, fontSize: 12.5, minWidth: 150 }}
-              >
-                <option value="all">All Coaches ({trainers.length})</option>
-                {trainers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.active_clients_count || 0})
-                  </option>
-                ))}
-              </select>
+              {(() => {
+                const rosterFilterCount =
+                  Number(rosterTrainerFilter !== 'all')
+                  + Number(rosterShiftFilter !== 'all')
+                  + Number(rosterStatusFilter !== 'all');
+                return (
+                  <button
+                    type="button"
+                    className={`gymflow-filter-btn ${showRosterFilters || rosterFilterCount > 0 ? 'active' : ''}`}
+                    onClick={() => setShowRosterFilters((prev) => !prev)}
+                    style={{ borderRadius: 8, height: 42, padding: '0 16px' }}
+                    title="Toggle coach, shift, and cycle status filters"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                    </svg>
+                    <span>FILTERS</span>
+                    {rosterFilterCount > 0 && (
+                      <span
+                        style={{
+                          background: '#ff7a00',
+                          color: '#ffffff',
+                          borderRadius: 999,
+                          fontSize: 10.5,
+                          fontWeight: 800,
+                          minWidth: 18,
+                          height: 18,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '0 5px',
+                        }}
+                      >
+                        {rosterFilterCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
 
-              {/* Filter: Shift */}
-              <select
-                value={rosterShiftFilter}
-                onChange={(e) => setRosterShiftFilter(e.target.value)}
-                className="trainer-filter-select"
-                style={{ height: 36, fontSize: 12.5 }}
-              >
-                <option value="all">All Shifts</option>
-                <option value="morning">Morning Shift</option>
-                <option value="evening">Evening Shift</option>
-                <option value="full_day">Full Day</option>
-              </select>
-
-              {/* Filter: Cycle Status */}
-              <select
-                value={rosterStatusFilter}
-                onChange={(e) => setRosterStatusFilter(e.target.value)}
-                className="trainer-filter-select"
-                style={{ height: 36, fontSize: 12.5 }}
-              >
-                <option value="all">All Cycles</option>
-                <option value="active">Active (&gt; 10d left)</option>
-                <option value="expiring">Expiring Soon (6–10d)</option>
-                <option value="urgent">Urgent Renewal (≤ 5d)</option>
-              </select>
-
-              {/* Reset button if filtered */}
               {isRosterFiltered && (
                 <button
                   type="button"
-                  className="btn-clean-schedule"
+                  className="gymflow-filter-btn"
+                  style={{ borderRadius: 8, height: 42, padding: '0 14px' }}
                   onClick={() => {
                     setRosterSearch('');
                     setRosterTrainerFilter('all');
@@ -2145,10 +2242,9 @@ export default function TrainerManagement() {
                     setRosterStatusFilter('all');
                   }}
                   title="Reset all filters"
-                  style={{ height: 36, padding: '0 12px', fontSize: 12, gap: 5 }}
                 >
-                  <Icons.RotateCcw size={12} />
-                  <span>Reset</span>
+                  <Icons.XCircle size={14} />
+                  <span>CLEAR</span>
                 </button>
               )}
 
@@ -2163,7 +2259,7 @@ export default function TrainerManagement() {
                     type="button"
                     className="btn-clean-add-member"
                     onClick={() => setIsAssignOpen(true)}
-                    style={{ height: 36, padding: '0 14px', fontSize: 12.5 }}
+                    style={{ height: 40, padding: '0 14px', fontSize: 12.5 }}
                   >
                     <Icons.UserPlus size={14} />
                     <span>Assign Athlete</span>
@@ -2171,6 +2267,57 @@ export default function TrainerManagement() {
                 )}
               </div>
             </div>
+
+            {showRosterFilters && (
+              <div
+                className="gymflow-expanded-filters"
+                style={{ marginBottom: 12, flexWrap: 'wrap', alignItems: 'center', borderRadius: 10 }}
+              >
+                <div className="filter-group">
+                  <label>Coach:</label>
+                  <select
+                    className="gymflow-select"
+                    value={rosterTrainerFilter}
+                    onChange={(e) => setRosterTrainerFilter(e.target.value)}
+                  >
+                    <option value="all">All Coaches ({trainers.length})</option>
+                    {trainers.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({t.active_clients_count || 0})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="filter-group">
+                  <label>Shift:</label>
+                  <select
+                    className="gymflow-select"
+                    value={rosterShiftFilter}
+                    onChange={(e) => setRosterShiftFilter(e.target.value)}
+                  >
+                    <option value="all">All Shifts</option>
+                    <option value="morning">Morning Shift</option>
+                    <option value="evening">Evening Shift</option>
+                    <option value="full_day">Full Day</option>
+                  </select>
+                </div>
+
+                <div className="filter-group">
+                  <label>Cycle Status:</label>
+                  <select
+                    className="gymflow-select"
+                    value={rosterStatusFilter}
+                    onChange={(e) => setRosterStatusFilter(e.target.value)}
+                  >
+                    <option value="all">All Cycles</option>
+                    <option value="active">Active (&gt; 10d left)</option>
+                    <option value="expiring">Expiring Soon (6–10d)</option>
+                    <option value="urgent">Urgent Renewal (≤ 5d)</option>
+                  </select>
+                </div>
+              </div>
+            )}
 
             {/* Roster Table Card */}
             {filteredRosterMembers.length === 0 ? (
@@ -2297,31 +2444,29 @@ export default function TrainerManagement() {
 
                             {/* 6. Actions */}
                             <td style={{ textAlign: 'right' }}>
-                              <div className="roster-actions-group">
-                                {canAssignOrBook && (
-                                  <button
-                                    type="button"
-                                    className="roster-btn-action"
-                                    onClick={() => {
+                              <ActionMenu
+                                ariaLabel={`Actions for ${m.name}`}
+                                title="Coaching Actions"
+                                items={[
+                                  canAssignOrBook && {
+                                    id: 'switch',
+                                    label: 'Switch Coach',
+                                    icon: <Icons.Switch size={13} />,
+                                    onClick: () => {
                                       setChangeForm({
                                         member_id: m.user_id || m.id,
                                         new_trainer_id: '',
                                         reason: `Reassignment from Coach ${at?.name || 'current coach'}`,
                                       });
                                       setIsChangeOpen(true);
-                                    }}
-                                    title="Switch athlete to a different coach"
-                                  >
-                                    <Icons.Switch size={11} />
-                                    <span>Switch</span>
-                                  </button>
-                                )}
-
-                                {canAssignOrBook && (
-                                  <button
-                                    type="button"
-                                    className="roster-btn-action btn-renew"
-                                    onClick={() => {
+                                    },
+                                  },
+                                  canAssignOrBook && {
+                                    id: 'renew',
+                                    label: 'Renew Coaching Cycle',
+                                    icon: <Icons.Plus size={13} />,
+                                    tone: 'primary',
+                                    onClick: () => {
                                       setAssignForm({
                                         trainer_id: at?.trainer_id || '',
                                         member_id: m.user_id || m.id,
@@ -2331,14 +2476,10 @@ export default function TrainerManagement() {
                                         notes: 'Renewal of coaching month',
                                       });
                                       setIsAssignOpen(true);
-                                    }}
-                                    title="Extend coaching cycle"
-                                  >
-                                    <Icons.Plus size={11} />
-                                    <span>Renew</span>
-                                  </button>
-                                )}
-                              </div>
+                                    },
+                                  },
+                                ]}
+                              />
                             </td>
                           </tr>
                         );
@@ -2464,21 +2605,21 @@ export default function TrainerManagement() {
   )}
 
       {/* ========================================================================= */}
-      {/* MODAL 1: REGISTER NEW COACH & TRAINER (NON-SCROLLABLE, TOP, BLURRED)       */}
+      {/* MODAL 1: REGISTER NEW COACH & TRAINER (AIRY, WIDE, NON-SCROLLABLE)        */}
       {/* ========================================================================= */}
       {isRegisterOpen && (
         <div className="trainer-modal-backdrop">
-          <div className="trainer-modal-card" style={{ maxWidth: 820 }}>
+          <div className={`trainer-modal-card ${canConfigurePermissions ? 'coach-modal-xl' : 'coach-modal-lg'}`}>
             {/* Modal Header */}
-            <div className="trainer-modal-header">
+            <div className="trainer-modal-header coach-modal-header">
               <div className="trainer-modal-header-left">
                 <div className="trainer-modal-icon-badge">
-                  <Icons.UserPlus size={18} />
+                  <Icons.UserPlus size={19} />
                 </div>
                 <div>
-                  <h3 className="trainer-modal-title">Register New Coach & Trainer</h3>
+                  <h3 className="trainer-modal-title">Register New Coach &amp; Trainer</h3>
                   <span className="trainer-modal-subtitle">
-                    Add salaried staff profile, work shift schedule & monthly coaching fee.
+                    Set up coach identity, shift schedule, coaching rates, and portal permissions.
                   </span>
                 </div>
               </div>
@@ -2487,390 +2628,470 @@ export default function TrainerManagement() {
                 className="trainer-modal-close-btn"
                 onClick={() => setIsRegisterOpen(false)}
                 title="Close"
+                aria-label="Close modal"
               >
-                ×
+                <Icons.Close size={16} />
               </button>
             </div>
 
             <form onSubmit={handleRegisterTrainer} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-              <div className="trainer-modal-body">
+              <div className="trainer-modal-body coach-modal-body">
                 {/* Validation Error Banner */}
                 {Object.values(formErrors).some(Boolean) && (
                   <div style={{
-                    padding: '8px 12px',
+                    padding: '10px 14px',
                     background: 'rgba(239, 68, 68, 0.1)',
                     border: '1px solid rgba(239, 68, 68, 0.3)',
-                    borderRadius: 8,
+                    borderRadius: 10,
                     color: '#ef4444',
-                    fontSize: 12,
+                    fontSize: 12.5,
                     fontWeight: 600,
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
-                    marginBottom: 10,
                   }}>
-                    <Icons.AlertCircle size={15} color="#ef4444" />
+                    <Icons.AlertCircle size={16} color="#ef4444" />
                     <span>Please correct the highlighted validation errors below before saving.</span>
                   </div>
                 )}
 
-                {/* Photo Upload Section - Compact Horizontal Row */}
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 10,
-                  padding: '9px 12px',
-                  background: 'var(--gym-bg-subtle, #f8fafc)',
-                  borderRadius: 10,
-                  border: '1px solid var(--gym-card-border, #e2e8f0)',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <img
-                      src={registerForm.avatar_preview || PRESET_COACH_AVATARS[0].url}
-                      alt="Preview"
-                      style={{ width: 44, height: 44, borderRadius: 9, objectFit: 'cover', border: '2px solid #ff8a00' }}
-                    />
-                    <div>
-                      <label className="btn-clean-schedule" style={{ cursor: 'pointer', height: 26, fontSize: 11, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                        <Icons.Camera size={12} />
-                        <span>Upload Photo</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          style={{ display: 'none' }}
-                          onChange={(e) => handleImageFileSelect(e, false)}
-                        />
-                      </label>
-                      <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>
-                        Or choose preset:
+                {(() => {
+                  const identitySection = (
+                    <div className="coach-section-card">
+                      <div className="coach-section-heading">
+                        <span>1. Coach Profile &amp; Credentials</span>
+                        <span className="coach-section-pill">Account Login</span>
+                      </div>
+
+                      {/* Avatar Picker Bar */}
+                      <div className="coach-avatar-bar">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <img
+                            src={registerForm.avatar_preview || PRESET_COACH_AVATARS[0].url}
+                            alt="Coach avatar preview"
+                            style={{
+                              width: 48,
+                              height: 48,
+                              borderRadius: 11,
+                              objectFit: 'cover',
+                              border: '2px solid #ff7a00',
+                              flexShrink: 0,
+                            }}
+                          />
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                            <label
+                              className="btn-clean-schedule"
+                              style={{
+                                cursor: 'pointer',
+                                height: 28,
+                                fontSize: 11.5,
+                                padding: '0 11px',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                                width: 'fit-content',
+                              }}
+                            >
+                              <Icons.Camera size={12} />
+                              <span>Upload Photo</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                style={{ display: 'none' }}
+                                onChange={(e) => handleImageFileSelect(e, false)}
+                              />
+                            </label>
+                            <span className="coach-field-hint">Upload image or select a preset</span>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                          {PRESET_COACH_AVATARS.map((p, idx) => (
+                            <img
+                              key={idx}
+                              src={p.url}
+                              alt={p.label}
+                              title={p.label}
+                              onClick={() => setRegisterForm({ ...registerForm, avatar: p.url, avatar_preview: p.url })}
+                              style={{
+                                width: 34,
+                                height: 34,
+                                borderRadius: 8,
+                                objectFit: 'cover',
+                                cursor: 'pointer',
+                                border: registerForm.avatar === p.url ? '2px solid #ff7a00' : '1px solid #cbd5e1',
+                                opacity: registerForm.avatar === p.url ? 1 : 0.62,
+                                transition: 'all 0.14s ease',
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Name & Phone */}
+                      <div className="coach-form-row-2">
+                        <div className="coach-form-group">
+                          <label className="coach-field-label">
+                            <span>Coach Full Name <span style={{ color: '#ea580c' }}>*</span></span>
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={registerForm.name}
+                            onChange={(e) => {
+                              setRegisterForm({ ...registerForm, name: e.target.value });
+                              if (formErrors.name) setFormErrors((prev) => ({ ...prev, name: null }));
+                            }}
+                            placeholder="e.g. Coach Abel Tesfaye"
+                            className="coach-input"
+                            style={formErrors.name ? { borderColor: '#ef4444' } : {}}
+                          />
+                          <FieldError error={formErrors.name} />
+                        </div>
+
+                        <div className="coach-form-group">
+                          <label className="coach-field-label">
+                            <span>Phone Number</span>
+                            <span className="coach-field-hint">09... or +251...</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={registerForm.phone}
+                            onChange={(e) => {
+                              setRegisterForm({ ...registerForm, phone: e.target.value });
+                              if (formErrors.phone) setFormErrors((prev) => ({ ...prev, phone: null }));
+                            }}
+                            placeholder="+251 911 234 567"
+                            className="coach-input"
+                            style={formErrors.phone ? { borderColor: '#ef4444' } : {}}
+                          />
+                          <FieldError error={formErrors.phone} />
+                        </div>
+                      </div>
+
+                      {/* Email & Password */}
+                      <div className="coach-form-row-2">
+                        <div className="coach-form-group">
+                          <label className="coach-field-label">
+                            <span>Email Address <span style={{ color: '#ea580c' }}>*</span></span>
+                          </label>
+                          <input
+                            type="email"
+                            required
+                            value={registerForm.email}
+                            onChange={(e) => {
+                              setRegisterForm({ ...registerForm, email: e.target.value });
+                              if (formErrors.email) setFormErrors((prev) => ({ ...prev, email: null }));
+                            }}
+                            placeholder="coach@tigatgym.com"
+                            className="coach-input"
+                            style={formErrors.email ? { borderColor: '#ef4444' } : {}}
+                          />
+                          <FieldError error={formErrors.email} />
+                        </div>
+
+                        <div className="coach-form-group">
+                          <label className="coach-field-label">
+                            <span>Login Password</span>
+                            <span className="coach-field-hint">Default: Password123!</span>
+                          </label>
+                          <div style={{ position: 'relative' }}>
+                            <input
+                              type={showPassword ? 'text' : 'password'}
+                              value={registerForm.password}
+                              onChange={(e) => {
+                                setRegisterForm({ ...registerForm, password: e.target.value });
+                                if (formErrors.password) setFormErrors((prev) => ({ ...prev, password: null }));
+                              }}
+                              placeholder="Min 8 chars (optional)"
+                              className="coach-input"
+                              style={{ paddingRight: 38, ...(formErrors.password ? { borderColor: '#ef4444' } : {}) }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPassword(!showPassword)}
+                              style={{
+                                position: 'absolute',
+                                right: 10,
+                                top: '50%',
+                                transform: 'translateY(-50%)',
+                                background: 'none',
+                                border: 'none',
+                                cursor: 'pointer',
+                                color: '#64748b',
+                                display: 'flex',
+                                alignItems: 'center',
+                                padding: 2,
+                              }}
+                              title={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                              {showPassword ? <Icons.EyeOff size={15} /> : <Icons.Eye size={15} />}
+                            </button>
+                          </div>
+                          <FieldError error={formErrors.password} />
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  );
 
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    {PRESET_COACH_AVATARS.map((p, idx) => (
-                      <img
-                        key={idx}
-                        src={p.url}
-                        alt={p.label}
-                        title={p.label}
-                        onClick={() => setRegisterForm({ ...registerForm, avatar: p.url, avatar_preview: p.url })}
-                        style={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 7,
-                          objectFit: 'cover',
-                          cursor: 'pointer',
-                          border: registerForm.avatar === p.url ? '2px solid #ff8a00' : '1px solid #cbd5e1',
-                          opacity: registerForm.avatar === p.url ? 1 : 0.6,
-                          transition: 'all 0.12s ease',
-                        }}
-                      />
-                    ))}
-                    {editForm.avatar && (
-                      <button
-                        type="button"
-                        onClick={handleQuickSaveCoachPhoto}
-                        disabled={isSubmitting}
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 700,
-                          padding: '4px 8px',
-                          borderRadius: 6,
-                          background: 'rgba(255,138,0,0.1)',
-                          border: '1px solid #ff8a00',
-                          color: '#ea580c',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        ⚡ Save Photo Now
-                      </button>
-                    )}
-                  </div>
-                </div>
+                  const coachingSection = (
+                    <div className="coach-section-card">
+                      <div className="coach-section-heading">
+                        <span>2. Specialization, Shift &amp; Coaching Rates</span>
+                        <span className="coach-section-pill">Service Setup</span>
+                      </div>
 
-                {/* Row 1: Coach Name & Phone */}
-                <div className="trainer-form-row-2">
-                  <div className="trainer-form-group">
-                    <label className="trainer-form-label">Coach Full Name *</label>
-                    <input
-                      type="text"
-                      required
-                      value={registerForm.name}
-                      onChange={(e) => {
-                        setRegisterForm({ ...registerForm, name: e.target.value });
-                        if (formErrors.name) setFormErrors((prev) => ({ ...prev, name: null }));
-                      }}
-                      placeholder="e.g. Coach Abel Tesfaye"
-                      className="trainer-modal-input"
-                      style={formErrors.name ? { borderColor: '#ef4444' } : {}}
-                    />
-                    <FieldError error={formErrors.name} />
-                  </div>
+                      {/* Specialization, Certifications & Bio */}
+                      {canConfigurePermissions ? (
+                        <div className="coach-form-row-3">
+                          <div className="coach-form-group">
+                            <label className="coach-field-label">
+                              <span>Specialization <span style={{ color: '#ea580c' }}>*</span></span>
+                            </label>
+                            <select
+                              value={registerForm.specialization}
+                              onChange={(e) => setRegisterForm({ ...registerForm, specialization: e.target.value })}
+                              className="coach-input"
+                              style={{ cursor: 'pointer' }}
+                            >
+                              {SPECIALIZATIONS.map((s) => (
+                                <option key={s} value={s}>{s}</option>
+                              ))}
+                            </select>
+                          </div>
 
-                  <div className="trainer-form-group">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <label className="trainer-form-label">Phone Number</label>
-                      <span style={{ fontSize: 10.5, color: '#64748b' }}>e.g. 0911223344 or +251911223344</span>
-                    </div>
-                    <input
-                      type="text"
-                      value={registerForm.phone}
-                      onChange={(e) => {
-                        setRegisterForm({ ...registerForm, phone: e.target.value });
-                        if (formErrors.phone) setFormErrors((prev) => ({ ...prev, phone: null }));
-                      }}
-                      placeholder="+251 911 234 567"
-                      className="trainer-modal-input"
-                      style={formErrors.phone ? { borderColor: '#ef4444' } : {}}
-                    />
-                    <FieldError error={formErrors.phone} />
-                  </div>
-                </div>
+                          <div className="coach-form-group">
+                            <label className="coach-field-label">Certifications</label>
+                            <input
+                              type="text"
+                              value={registerForm.certifications}
+                              onChange={(e) => setRegisterForm({ ...registerForm, certifications: e.target.value })}
+                              placeholder="e.g. ISSA Certified"
+                              className="coach-input"
+                            />
+                          </div>
 
-                {/* Row 2: Email & Password */}
-                <div className="trainer-form-row-2">
-                  <div className="trainer-form-group">
-                    <label className="trainer-form-label">Email Address *</label>
-                    <input
-                      type="email"
-                      required
-                      value={registerForm.email}
-                      onChange={(e) => {
-                        setRegisterForm({ ...registerForm, email: e.target.value });
-                        if (formErrors.email) setFormErrors((prev) => ({ ...prev, email: null }));
-                      }}
-                      placeholder="coach@tigatgym.com"
-                      className="trainer-modal-input"
-                      style={formErrors.email ? { borderColor: '#ef4444' } : {}}
-                    />
-                    <FieldError error={formErrors.email} />
-                  </div>
+                          <div className="coach-form-group">
+                            <label className="coach-field-label">Bio / Philosophy</label>
+                            <input
+                              type="text"
+                              value={registerForm.bio}
+                              onChange={(e) => setRegisterForm({ ...registerForm, bio: e.target.value })}
+                              placeholder="e.g. Strength & hypertrophy"
+                              className="coach-input"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="coach-form-row-2">
+                            <div className="coach-form-group">
+                              <label className="coach-field-label">
+                                <span>Specialization <span style={{ color: '#ea580c' }}>*</span></span>
+                              </label>
+                              <select
+                                value={registerForm.specialization}
+                                onChange={(e) => setRegisterForm({ ...registerForm, specialization: e.target.value })}
+                                className="coach-input"
+                                style={{ cursor: 'pointer' }}
+                              >
+                                {SPECIALIZATIONS.map((s) => (
+                                  <option key={s} value={s}>{s}</option>
+                                ))}
+                              </select>
+                            </div>
 
-                  <div className="trainer-form-group">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <label className="trainer-form-label">Login Password</label>
-                      <span style={{ fontSize: 10.5, color: '#64748b' }}>Default: Password123!</span>
-                    </div>
-                    <div style={{ position: 'relative' }}>
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        value={registerForm.password}
-                        onChange={(e) => {
-                          setRegisterForm({ ...registerForm, password: e.target.value });
-                          if (formErrors.password) setFormErrors((prev) => ({ ...prev, password: null }));
-                        }}
-                        placeholder="Min 8 chars (or leave blank for default)"
-                        className="trainer-modal-input"
-                        style={{ paddingRight: 36, ...(formErrors.password ? { borderColor: '#ef4444' } : {}) }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        style={{
-                          position: 'absolute',
-                          right: 8,
-                          top: '50%',
-                          transform: 'translateY(-50%)',
-                          background: 'none',
-                          border: 'none',
-                          cursor: 'pointer',
-                          color: '#94a3b8',
-                          display: 'flex',
-                          alignItems: 'center',
-                          padding: 2,
-                        }}
-                        title={showPassword ? 'Hide password' : 'Show password'}
-                      >
-                        {showPassword ? <Icons.EyeOff size={14} /> : <Icons.Eye size={14} />}
-                      </button>
-                    </div>
-                    <FieldError error={formErrors.password} />
-                  </div>
-                </div>
+                            <div className="coach-form-group">
+                              <label className="coach-field-label">Certifications</label>
+                              <input
+                                type="text"
+                                value={registerForm.certifications}
+                                onChange={(e) => setRegisterForm({ ...registerForm, certifications: e.target.value })}
+                                placeholder="e.g. ISSA Certified Trainer"
+                                className="coach-input"
+                              />
+                            </div>
+                          </div>
 
-                {/* Row 3: Specialization & Work Shift Schedule */}
-                <div className="trainer-form-row-2">
-                  <div className="trainer-form-group">
-                    <label className="trainer-form-label">Primary Specialization *</label>
-                    <select
-                      value={registerForm.specialization}
-                      onChange={(e) => setRegisterForm({ ...registerForm, specialization: e.target.value })}
-                      className="trainer-modal-input"
-                      style={{ cursor: 'pointer' }}
-                    >
-                      {SPECIALIZATIONS.map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
-                  </div>
+                          <div className="coach-form-group">
+                            <label className="coach-field-label">Bio / Philosophy</label>
+                            <input
+                              type="text"
+                              value={registerForm.bio}
+                              onChange={(e) => setRegisterForm({ ...registerForm, bio: e.target.value })}
+                              placeholder="e.g. Specializes in strength, mobility & hypertrophy"
+                              className="coach-input"
+                            />
+                          </div>
+                        </>
+                      )}
 
-                  <div className="trainer-form-group">
-                    <label className="trainer-form-label">Work Shift Schedule *</label>
-                    <select
-                      value={registerForm.shift}
-                      onChange={(e) => setRegisterForm({ ...registerForm, shift: e.target.value })}
-                      className="trainer-modal-input"
-                      style={{ cursor: 'pointer', fontWeight: 600 }}
-                    >
-                      <option value="morning">🌅 Morning Shift (6:00 AM – 2:00 PM)</option>
-                      <option value="evening">🌆 Evening Shift (2:00 PM – 10:00 PM)</option>
-                      <option value="full_day">☀️ Full Day Shift (Standard Operating Hours)</option>
-                    </select>
-                  </div>
-                </div>
+                      {/* Work Shift Selector Cards */}
+                      <div className="coach-form-group">
+                        <label className="coach-field-label">
+                          <span>Work Shift Schedule <span style={{ color: '#ea580c' }}>*</span></span>
+                          <span className="coach-field-hint">Select active gym hours</span>
+                        </label>
+                        <div className="trainer-modal-shift-grid">
+                          {[
+                            { value: 'morning', title: 'Morning Shift', hours: '6:00 AM – 2:00 PM', icon: <Icons.Sun size={13} /> },
+                            { value: 'evening', title: 'Evening Shift', hours: '2:00 PM – 10:00 PM', icon: <Icons.Moon size={13} /> },
+                            { value: 'full_day', title: 'Full Day', hours: 'Standard Hours', icon: <Icons.Clock size={13} /> },
+                          ].map((s) => {
+                            const active = registerForm.shift === s.value;
+                            return (
+                              <button
+                                key={s.value}
+                                type="button"
+                                className={`trainer-modal-shift-box ${active ? 'selected' : ''}`}
+                                onClick={() => setRegisterForm({ ...registerForm, shift: s.value })}
+                              >
+                                <span className="trainer-modal-shift-title">
+                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                    {s.icon}
+                                    <span>{s.title}</span>
+                                  </span>
+                                  {active && <Icons.Check size={13} />}
+                                </span>
+                                <span className="trainer-modal-shift-hours">{s.hours}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
 
-                {/* Row 4: Monthly Coaching Fee & Hourly Rate */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  {/* Monthly Coaching Fee in Birr (ETB) */}
-                  <div style={{
-                    padding: '9px 12px',
-                    background: 'rgba(255, 138, 0, 0.08)',
-                    border: formErrors.monthly_fee ? '1px solid #ef4444' : '1px solid rgba(255, 138, 0, 0.25)',
-                    borderRadius: 10,
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, flexWrap: 'wrap', gap: 4 }}>
-                      <span style={{ fontSize: 11.5, fontWeight: 800, color: '#ea580c' }}>
-                        Monthly Fee (Birr) *
-                      </span>
+                      {/* Monthly Fee & Hourly Rate Cards */}
+                      <div className="coach-rates-grid">
+                        <div className={`coach-rate-card is-primary ${formErrors.monthly_fee ? 'has-error' : ''}`}>
+                          <div className="coach-rate-top">
+                            <span className="coach-rate-label">Monthly Fee *</span>
+                            <div className="coach-rate-input-wrap">
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                required
+                                value={registerForm.monthly_fee}
+                                onChange={(e) => {
+                                  setRegisterForm({ ...registerForm, monthly_fee: e.target.value });
+                                  if (formErrors.monthly_fee) setFormErrors((prev) => ({ ...prev, monthly_fee: null }));
+                                }}
+                                className="coach-rate-input"
+                                placeholder="1500"
+                              />
+                              <span className="coach-rate-currency">ETB</span>
+                            </div>
+                          </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          required
-                          value={registerForm.monthly_fee}
-                          onChange={(e) => {
-                            setRegisterForm({ ...registerForm, monthly_fee: e.target.value });
-                            if (formErrors.monthly_fee) setFormErrors((prev) => ({ ...prev, monthly_fee: null }));
-                          }}
-                          className="trainer-modal-input"
-                          style={{
-                            width: 80,
-                            height: 28,
-                            padding: '0 6px',
-                            fontWeight: 800,
-                            textAlign: 'right',
-                            borderColor: formErrors.monthly_fee ? '#ef4444' : undefined,
-                          }}
-                          placeholder="1500"
-                        />
-                        <strong style={{ fontSize: 10.5, color: '#ea580c' }}>ETB</strong>
+                          <div className="coach-rate-chips">
+                            {[1000, 1500, 2000, 2500, 3000].map((amt) => (
+                              <button
+                                key={amt}
+                                type="button"
+                                onClick={() => {
+                                  setRegisterForm({ ...registerForm, monthly_fee: amt });
+                                  if (formErrors.monthly_fee) setFormErrors((prev) => ({ ...prev, monthly_fee: null }));
+                                }}
+                                className={`trainer-fee-chip-btn ${Number(registerForm.monthly_fee) === amt ? 'selected' : ''}`}
+                              >
+                                {amt.toLocaleString()}
+                              </button>
+                            ))}
+                          </div>
+                          <FieldError error={formErrors.monthly_fee} />
+                        </div>
+
+                        <div className={`coach-rate-card ${formErrors.hourly_rate ? 'has-error' : ''}`}>
+                          <div className="coach-rate-top">
+                            <span className="coach-rate-label">Hourly Rate</span>
+                            <div className="coach-rate-input-wrap">
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={registerForm.hourly_rate}
+                                onChange={(e) => {
+                                  setRegisterForm({ ...registerForm, hourly_rate: e.target.value });
+                                  if (formErrors.hourly_rate) setFormErrors((prev) => ({ ...prev, hourly_rate: null }));
+                                }}
+                                className="coach-rate-input"
+                                placeholder="350"
+                              />
+                              <span className="coach-rate-currency">ETB</span>
+                            </div>
+                          </div>
+
+                          <div className="coach-rate-chips">
+                            {[250, 350, 500, 750].map((amt) => (
+                              <button
+                                key={amt}
+                                type="button"
+                                onClick={() => {
+                                  setRegisterForm({ ...registerForm, hourly_rate: amt });
+                                  if (formErrors.hourly_rate) setFormErrors((prev) => ({ ...prev, hourly_rate: null }));
+                                }}
+                                className={`trainer-fee-chip-btn ${Number(registerForm.hourly_rate) === amt ? 'selected' : ''}`}
+                              >
+                                {amt.toLocaleString()}
+                              </button>
+                            ))}
+                          </div>
+                          <FieldError error={formErrors.hourly_rate} />
+                        </div>
                       </div>
                     </div>
+                  );
 
-                    <div className="trainer-modal-fee-chips" style={{ margin: 0, gap: 4 }}>
-                      {[1000, 1500, 2000, 2500, 3000].map((amt) => (
-                        <button
-                          key={amt}
-                          type="button"
-                          onClick={() => {
-                            setRegisterForm({ ...registerForm, monthly_fee: amt });
-                            if (formErrors.monthly_fee) setFormErrors((prev) => ({ ...prev, monthly_fee: null }));
-                          }}
-                          className={`trainer-fee-chip-btn ${Number(registerForm.monthly_fee) === amt ? 'selected' : ''}`}
-                          style={{ padding: '2px 6px', fontSize: 10.5 }}
-                        >
-                          {amt.toLocaleString()}
-                        </button>
-                      ))}
-                    </div>
-                    <FieldError error={formErrors.monthly_fee} />
-                  </div>
-
-                  {/* Hourly Session Rate in Birr (ETB) */}
-                  <div style={{
-                    padding: '9px 12px',
-                    background: 'var(--gym-bg-subtle, #f8fafc)',
-                    border: formErrors.hourly_rate ? '1px solid #ef4444' : '1px solid var(--gym-card-border, #e2e8f0)',
-                    borderRadius: 10,
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, flexWrap: 'wrap', gap: 4 }}>
-                      <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
-                        Hourly Rate (Birr)
-                      </span>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={registerForm.hourly_rate}
-                          onChange={(e) => {
-                            setRegisterForm({ ...registerForm, hourly_rate: e.target.value });
-                            if (formErrors.hourly_rate) setFormErrors((prev) => ({ ...prev, hourly_rate: null }));
-                          }}
-                          className="trainer-modal-input"
-                          style={{
-                            width: 80,
-                            height: 28,
-                            padding: '0 6px',
-                            fontWeight: 700,
-                            textAlign: 'right',
-                            borderColor: formErrors.hourly_rate ? '#ef4444' : undefined,
-                          }}
-                          placeholder="350"
-                        />
-                        <strong style={{ fontSize: 10.5, color: 'var(--gym-text-secondary, #64748b)' }}>ETB</strong>
+                  if (canConfigurePermissions) {
+                    return (
+                      <div className="coach-modal-grid">
+                        <div className="coach-modal-col">
+                          {identitySection}
+                          {coachingSection}
+                        </div>
+                        <div className="coach-modal-col">
+                          <div className="coach-section-card" style={{ height: '100%' }}>
+                            <div className="coach-section-heading">
+                              <span>3. Coach Portal Permissions</span>
+                              <span className="coach-section-pill">Module Access</span>
+                            </div>
+                            <PermissionSelector
+                              catalog={permissionCatalog}
+                              roleDefaults={roleDefaults}
+                              grantableKeys={grantableKeys}
+                              targetRole="trainer"
+                              value={registerForm.permissions}
+                              onChange={(nextKeys, meta) =>
+                                setRegisterForm((prev) => ({
+                                  ...prev,
+                                  permissions: meta?.resetToDefault ? null : nextKeys,
+                                }))
+                              }
+                              compact
+                              isActorOwner={hasRole('owner')}
+                            />
+                          </div>
+                        </div>
                       </div>
+                    );
+                  }
+
+                  return (
+                    <div className="coach-modal-grid is-balanced">
+                      <div className="coach-modal-col">{identitySection}</div>
+                      <div className="coach-modal-col">{coachingSection}</div>
                     </div>
-
-                    <div className="trainer-modal-fee-chips" style={{ margin: 0, gap: 4 }}>
-                      {[250, 350, 500, 750].map((amt) => (
-                        <button
-                          key={amt}
-                          type="button"
-                          onClick={() => {
-                            setRegisterForm({ ...registerForm, hourly_rate: amt });
-                            if (formErrors.hourly_rate) setFormErrors((prev) => ({ ...prev, hourly_rate: null }));
-                          }}
-                          className={`trainer-fee-chip-btn ${Number(registerForm.hourly_rate) === amt ? 'selected' : ''}`}
-                          style={{ padding: '2px 6px', fontSize: 10.5 }}
-                        >
-                          {amt.toLocaleString()}
-                        </button>
-                      ))}
-                    </div>
-                    <FieldError error={formErrors.hourly_rate} />
-                  </div>
-                </div>
-
-                {/* Row 5: Certifications & Bio */}
-                <div className="trainer-form-row-2">
-                  <div className="trainer-form-group">
-                    <label className="trainer-form-label">Certifications</label>
-                    <input
-                      type="text"
-                      value={registerForm.certifications}
-                      onChange={(e) => setRegisterForm({ ...registerForm, certifications: e.target.value })}
-                      placeholder="e.g. ISSA Certified Trainer"
-                      className="trainer-modal-input"
-                    />
-                  </div>
-
-                  <div className="trainer-form-group">
-                    <label className="trainer-form-label">Bio / Philosophy</label>
-                    <input
-                      type="text"
-                      value={registerForm.bio}
-                      onChange={(e) => setRegisterForm({ ...registerForm, bio: e.target.value })}
-                      placeholder="e.g. Specializes in strength & hypertrophy"
-                      className="trainer-modal-input"
-                    />
-                  </div>
-                </div>
+                  );
+                })()}
               </div>
 
               {/* Modal Footer */}
-              <div className="trainer-modal-footer">
+              <div className="trainer-modal-footer coach-modal-footer">
                 <button
                   type="button"
                   className="btn-clean-schedule"
                   onClick={() => setIsRegisterOpen(false)}
-                  style={{ height: 34, padding: '0 16px', fontSize: 12.5 }}
+                  style={{ height: 38, padding: '0 18px', fontSize: 13, borderRadius: 9 }}
                 >
                   Cancel
                 </button>
@@ -2878,7 +3099,7 @@ export default function TrainerManagement() {
                   type="submit"
                   className="btn-clean-add-member"
                   disabled={isSubmitting}
-                  style={{ height: 34, padding: '0 18px', fontSize: 12.5 }}
+                  style={{ height: 38, padding: '0 22px', fontSize: 13, borderRadius: 9 }}
                 >
                   {isSubmitting ? 'Registering...' : '+ Save & Register Coach'}
                 </button>
@@ -2889,20 +3110,20 @@ export default function TrainerManagement() {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 2: EDIT COACH PROFILE & FEE (NON-SCROLLABLE, TOP, BLURRED)           */}
+      {/* MODAL 2: EDIT COACH PROFILE & FEE (AIRY, WIDE, NON-SCROLLABLE)            */}
       {/* ========================================================================= */}
       {isEditOpen && (
         <div className="trainer-modal-backdrop">
-          <div className="trainer-modal-card" style={{ maxWidth: 820 }}>
-            <div className="trainer-modal-header">
+          <div className={`trainer-modal-card ${canConfigurePermissions ? 'coach-modal-xl' : 'coach-modal-lg'}`}>
+            <div className="trainer-modal-header coach-modal-header">
               <div className="trainer-modal-header-left">
                 <div className="trainer-modal-icon-badge">
-                  <Icons.Edit size={17} />
+                  <Icons.Edit size={18} />
                 </div>
                 <div>
                   <h3 className="trainer-modal-title">Edit Coach Profile</h3>
                   <span className="trainer-modal-subtitle">
-                    Update {editForm.name}&apos;s rate, shift, photo, or status.
+                    Update {editForm.name}&apos;s profile, work shift, coaching fee, or module permissions.
                   </span>
                 </div>
               </div>
@@ -2911,397 +3132,497 @@ export default function TrainerManagement() {
                 className="trainer-modal-close-btn"
                 onClick={() => setIsEditOpen(false)}
                 title="Close"
+                aria-label="Close modal"
               >
-                ×
+                <Icons.Close size={16} />
               </button>
             </div>
 
             <form onSubmit={handleUpdateTrainer} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-              <div className="trainer-modal-body">
+              <div className="trainer-modal-body coach-modal-body">
                 {/* Validation Error Banner */}
                 {Object.values(formErrors).some(Boolean) && (
                   <div style={{
-                    padding: '8px 12px',
+                    padding: '10px 14px',
                     background: 'rgba(239, 68, 68, 0.1)',
                     border: '1px solid rgba(239, 68, 68, 0.3)',
-                    borderRadius: 8,
+                    borderRadius: 10,
                     color: '#ef4444',
-                    fontSize: 12,
+                    fontSize: 12.5,
                     fontWeight: 600,
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
-                    marginBottom: 10,
                   }}>
-                    <Icons.AlertCircle size={15} color="#ef4444" />
+                    <Icons.AlertCircle size={16} color="#ef4444" />
                     <span>Please correct the highlighted validation errors below before saving.</span>
                   </div>
                 )}
 
-                {/* Photo Update */}
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 10,
-                  padding: '9px 12px',
-                  background: 'var(--gym-bg-subtle, #f8fafc)',
-                  borderRadius: 10,
-                  border: '1px solid var(--gym-card-border, #e2e8f0)',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <img
-                      src={editForm.avatar_preview || PRESET_COACH_AVATARS[0].url}
-                      alt="Preview"
-                      style={{ width: 44, height: 44, borderRadius: 9, objectFit: 'cover', border: '2px solid #ff8a00' }}
-                    />
-                    <div>
-                      <label className="btn-clean-schedule" style={{ cursor: 'pointer', height: 26, fontSize: 11, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                        <Icons.Camera size={12} />
-                        <span>Change Photo File</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          style={{ display: 'none' }}
-                          onChange={(e) => handleImageFileSelect(e, true)}
-                        />
-                      </label>
-                      <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>
-                        Or choose preset:
+                {(() => {
+                  const editIdentitySection = (
+                    <div className="coach-section-card">
+                      <div className="coach-section-heading">
+                        <span>1. Coach Profile &amp; Account</span>
+                        <span className="coach-section-pill">
+                          {editForm.status === 'active' ? 'Active Coach' : 'Inactive'}
+                        </span>
+                      </div>
+
+                      {/* Photo Update Bar */}
+                      <div className="coach-avatar-bar">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <img
+                            src={editForm.avatar_preview || PRESET_COACH_AVATARS[0].url}
+                            alt="Coach avatar preview"
+                            style={{
+                              width: 48,
+                              height: 48,
+                              borderRadius: 11,
+                              objectFit: 'cover',
+                              border: '2px solid #ff7a00',
+                              flexShrink: 0,
+                            }}
+                          />
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                            <label
+                              className="btn-clean-schedule"
+                              style={{
+                                cursor: 'pointer',
+                                height: 28,
+                                fontSize: 11.5,
+                                padding: '0 11px',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                                width: 'fit-content',
+                              }}
+                            >
+                              <Icons.Camera size={12} />
+                              <span>Change Photo</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                style={{ display: 'none' }}
+                                onChange={(e) => handleImageFileSelect(e, true)}
+                              />
+                            </label>
+                            <span className="coach-field-hint">Upload image or select preset</span>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                          {PRESET_COACH_AVATARS.map((p, idx) => (
+                            <img
+                              key={idx}
+                              src={p.url}
+                              alt={p.label}
+                              title={p.label}
+                              onClick={() => setEditForm((prev) => ({ ...prev, avatar: p.url, avatar_preview: p.url }))}
+                              style={{
+                                width: 34,
+                                height: 34,
+                                borderRadius: 8,
+                                objectFit: 'cover',
+                                cursor: 'pointer',
+                                border: editForm.avatar === p.url ? '2px solid #ff7a00' : '1px solid #cbd5e1',
+                                opacity: editForm.avatar === p.url ? 1 : 0.62,
+                                transition: 'all 0.14s ease',
+                              }}
+                            />
+                          ))}
+                          {editForm.avatar && (
+                            <button
+                              type="button"
+                              onClick={handleQuickSaveCoachPhoto}
+                              disabled={isSubmitting}
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                height: 30,
+                                padding: '0 10px',
+                                borderRadius: 8,
+                                background: 'rgba(255, 122, 0, 0.1)',
+                                border: '1px solid rgba(255, 122, 0, 0.45)',
+                                color: '#ea580c',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Save Photo
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Name, Phone & Status */}
+                      <div className="coach-form-row-3">
+                        <div className="coach-form-group">
+                          <label className="coach-field-label">
+                            <span>Coach Name <span style={{ color: '#ea580c' }}>*</span></span>
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={editForm.name}
+                            onChange={(e) => {
+                              setEditForm({ ...editForm, name: e.target.value });
+                              if (formErrors.name) setFormErrors((prev) => ({ ...prev, name: null }));
+                            }}
+                            className="coach-input"
+                            style={formErrors.name ? { borderColor: '#ef4444' } : {}}
+                          />
+                          <FieldError error={formErrors.name} />
+                        </div>
+
+                        <div className="coach-form-group">
+                          <label className="coach-field-label">Phone Number</label>
+                          <input
+                            type="text"
+                            value={editForm.phone}
+                            onChange={(e) => {
+                              setEditForm({ ...editForm, phone: e.target.value });
+                              if (formErrors.phone) setFormErrors((prev) => ({ ...prev, phone: null }));
+                            }}
+                            placeholder="09... or +251..."
+                            className="coach-input"
+                            style={formErrors.phone ? { borderColor: '#ef4444' } : {}}
+                          />
+                          <FieldError error={formErrors.phone} />
+                        </div>
+
+                        <div className="coach-form-group">
+                          <label className="coach-field-label">Status</label>
+                          <select
+                            value={editForm.status}
+                            onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                            className="coach-input"
+                            style={{ fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Email & Optional Password Reset */}
+                      <div className="coach-form-row-2">
+                        <div className="coach-form-group">
+                          <label className="coach-field-label">
+                            <span>Email Address <span style={{ color: '#ea580c' }}>*</span></span>
+                          </label>
+                          <input
+                            type="email"
+                            required
+                            value={editForm.email}
+                            onChange={(e) => {
+                              setEditForm({ ...editForm, email: e.target.value });
+                              if (formErrors.email) setFormErrors((prev) => ({ ...prev, email: null }));
+                            }}
+                            className="coach-input"
+                            style={formErrors.email ? { borderColor: '#ef4444' } : {}}
+                          />
+                          <FieldError error={formErrors.email} />
+                        </div>
+
+                        <div className="coach-form-group">
+                          <label className="coach-field-label">
+                            <span>New Password</span>
+                            <span className="coach-field-hint">Optional reset</span>
+                          </label>
+                          <div style={{ position: 'relative' }}>
+                            <input
+                              type={showPassword ? 'text' : 'password'}
+                              value={editForm.password || ''}
+                              onChange={(e) => {
+                                setEditForm({ ...editForm, password: e.target.value });
+                                if (formErrors.password) setFormErrors((prev) => ({ ...prev, password: null }));
+                              }}
+                              placeholder="Min 8 chars to reset"
+                              className="coach-input"
+                              style={{ paddingRight: 38, ...(formErrors.password ? { borderColor: '#ef4444' } : {}) }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPassword(!showPassword)}
+                              style={{
+                                position: 'absolute',
+                                right: 10,
+                                top: '50%',
+                                transform: 'translateY(-50%)',
+                                background: 'none',
+                                border: 'none',
+                                color: '#64748b',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                padding: 2,
+                              }}
+                              title={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                              {showPassword ? <Icons.EyeOff size={15} /> : <Icons.Eye size={15} />}
+                            </button>
+                          </div>
+                          <FieldError error={formErrors.password} />
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  );
 
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    {PRESET_COACH_AVATARS.map((p, idx) => (
-                      <img
-                        key={idx}
-                        src={p.url}
-                        alt={p.label}
-                        title={p.label}
-                        onClick={() => setEditForm((prev) => ({ ...prev, avatar: p.url, avatar_preview: p.url }))}
-                        style={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 7,
-                          objectFit: 'cover',
-                          cursor: 'pointer',
-                          border: editForm.avatar === p.url ? '2px solid #ff8a00' : '1px solid #cbd5e1',
-                          opacity: editForm.avatar === p.url ? 1 : 0.6,
-                          transition: 'all 0.12s ease',
-                        }}
-                      />
-                    ))}
-                    {editForm.avatar && (
-                      <button
-                        type="button"
-                        onClick={handleQuickSaveCoachPhoto}
-                        disabled={isSubmitting}
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 700,
-                          padding: '4px 8px',
-                          borderRadius: 6,
-                          background: 'rgba(255,138,0,0.1)',
-                          border: '1px solid #ff8a00',
-                          color: '#ea580c',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        ⚡ Save Photo Now
-                      </button>
-                    )}
-                  </div>
-                </div>
+                  const editCoachingSection = (
+                    <div className="coach-section-card">
+                      <div className="coach-section-heading">
+                        <span>2. Specialization, Shift &amp; Coaching Rates</span>
+                        <span className="coach-section-pill">Service Setup</span>
+                      </div>
 
-                {/* Name & Phone */}
-                <div className="trainer-form-row-2">
-                  <div className="trainer-form-group">
-                    <label className="trainer-form-label">Coach Name *</label>
-                    <input
-                      type="text"
-                      required
-                      value={editForm.name}
-                      onChange={(e) => {
-                        setEditForm({ ...editForm, name: e.target.value });
-                        if (formErrors.name) setFormErrors((prev) => ({ ...prev, name: null }));
-                      }}
-                      className="trainer-modal-input"
-                      style={formErrors.name ? { borderColor: '#ef4444' } : {}}
-                    />
-                    <FieldError error={formErrors.name} />
-                  </div>
+                      {canConfigurePermissions ? (
+                        <div className="coach-form-row-3">
+                          <div className="coach-form-group">
+                            <label className="coach-field-label">
+                              <span>Specialization <span style={{ color: '#ea580c' }}>*</span></span>
+                            </label>
+                            <select
+                              value={editForm.specialization}
+                              onChange={(e) => setEditForm({ ...editForm, specialization: e.target.value })}
+                              className="coach-input"
+                              style={{ cursor: 'pointer' }}
+                            >
+                              {SPECIALIZATIONS.map((s) => (
+                                <option key={s} value={s}>{s}</option>
+                              ))}
+                            </select>
+                          </div>
 
-                  <div className="trainer-form-group">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <label className="trainer-form-label">Phone Number</label>
-                      <span style={{ fontSize: 10.5, color: '#64748b' }}>e.g. 0911223344 or +251911223344</span>
-                    </div>
-                    <input
-                      type="text"
-                      value={editForm.phone}
-                      onChange={(e) => {
-                        setEditForm({ ...editForm, phone: e.target.value });
-                        if (formErrors.phone) setFormErrors((prev) => ({ ...prev, phone: null }));
-                      }}
-                      className="trainer-modal-input"
-                      style={formErrors.phone ? { borderColor: '#ef4444' } : {}}
-                    />
-                    <FieldError error={formErrors.phone} />
-                  </div>
-                </div>
+                          <div className="coach-form-group">
+                            <label className="coach-field-label">Certifications</label>
+                            <input
+                              type="text"
+                              value={editForm.certifications}
+                              onChange={(e) => setEditForm({ ...editForm, certifications: e.target.value })}
+                              placeholder="e.g. ISSA Certified"
+                              className="coach-input"
+                            />
+                          </div>
 
-                {/* Email & Status */}
-                <div className="trainer-form-row-2">
-                  <div className="trainer-form-group">
-                    <label className="trainer-form-label">Email Address *</label>
-                    <input
-                      type="email"
-                      required
-                      value={editForm.email}
-                      onChange={(e) => {
-                        setEditForm({ ...editForm, email: e.target.value });
-                        if (formErrors.email) setFormErrors((prev) => ({ ...prev, email: null }));
-                      }}
-                      className="trainer-modal-input"
-                      style={formErrors.email ? { borderColor: '#ef4444' } : {}}
-                    />
-                    <FieldError error={formErrors.email} />
-                  </div>
+                          <div className="coach-form-group">
+                            <label className="coach-field-label">Bio / Philosophy</label>
+                            <input
+                              type="text"
+                              value={editForm.bio}
+                              onChange={(e) => setEditForm({ ...editForm, bio: e.target.value })}
+                              placeholder="Coaching specialty & focus"
+                              className="coach-input"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="coach-form-row-2">
+                            <div className="coach-form-group">
+                              <label className="coach-field-label">
+                                <span>Specialization <span style={{ color: '#ea580c' }}>*</span></span>
+                              </label>
+                              <select
+                                value={editForm.specialization}
+                                onChange={(e) => setEditForm({ ...editForm, specialization: e.target.value })}
+                                className="coach-input"
+                                style={{ cursor: 'pointer' }}
+                              >
+                                {SPECIALIZATIONS.map((s) => (
+                                  <option key={s} value={s}>{s}</option>
+                                ))}
+                              </select>
+                            </div>
 
-                  <div className="trainer-form-group">
-                    <label className="trainer-form-label">Status</label>
-                    <select
-                      value={editForm.status}
-                      onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
-                      className="trainer-modal-input"
-                      style={{ fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      <option value="active">Active</option>
-                      <option value="inactive">Inactive</option>
-                    </select>
-                  </div>
-                </div>
+                            <div className="coach-form-group">
+                              <label className="coach-field-label">Certifications</label>
+                              <input
+                                type="text"
+                                value={editForm.certifications}
+                                onChange={(e) => setEditForm({ ...editForm, certifications: e.target.value })}
+                                placeholder="e.g. ISSA Certified Trainer"
+                                className="coach-input"
+                              />
+                            </div>
+                          </div>
 
-                {/* Reset / New Login Password (Optional) */}
-                <div className="trainer-form-group">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label className="trainer-form-label">New Login Password (Optional)</label>
-                    <span style={{ fontSize: 10.5, color: '#64748b' }}>Leave blank to keep existing password</span>
-                  </div>
-                  <div style={{ position: 'relative' }}>
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={editForm.password || ''}
-                      onChange={(e) => {
-                        setEditForm({ ...editForm, password: e.target.value });
-                        if (formErrors.password) setFormErrors((prev) => ({ ...prev, password: null }));
-                      }}
-                      placeholder="Enter min 8 characters to reset coach password"
-                      className="trainer-modal-input"
-                      style={{ paddingRight: 36, ...(formErrors.password ? { borderColor: '#ef4444' } : {}) }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      style={{
-                        position: 'absolute',
-                        right: 8,
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        background: 'none',
-                        border: 'none',
-                        color: '#64748b',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        padding: 2,
-                      }}
-                      title={showPassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showPassword ? <Icons.EyeOff size={14} /> : <Icons.Eye size={14} />}
-                    </button>
-                  </div>
-                  <FieldError error={formErrors.password} />
-                </div>
+                          <div className="coach-form-group">
+                            <label className="coach-field-label">Bio / Philosophy</label>
+                            <input
+                              type="text"
+                              value={editForm.bio}
+                              onChange={(e) => setEditForm({ ...editForm, bio: e.target.value })}
+                              placeholder="Coaching specialty & focus"
+                              className="coach-input"
+                            />
+                          </div>
+                        </>
+                      )}
 
-                {/* Specialization & Work Shift Schedule */}
-                <div className="trainer-form-row-2">
-                  <div className="trainer-form-group">
-                    <label className="trainer-form-label">Specialization *</label>
-                    <select
-                      value={editForm.specialization}
-                      onChange={(e) => setEditForm({ ...editForm, specialization: e.target.value })}
-                      className="trainer-modal-input"
-                      style={{ cursor: 'pointer' }}
-                    >
-                      {SPECIALIZATIONS.map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
-                  </div>
+                      {/* Work Shift Selector Cards */}
+                      <div className="coach-form-group">
+                        <label className="coach-field-label">
+                          <span>Work Shift Schedule <span style={{ color: '#ea580c' }}>*</span></span>
+                          <span className="coach-field-hint">Select active gym hours</span>
+                        </label>
+                        <div className="trainer-modal-shift-grid">
+                          {[
+                            { value: 'morning', title: 'Morning Shift', hours: '6:00 AM – 2:00 PM', icon: <Icons.Sun size={13} /> },
+                            { value: 'evening', title: 'Evening Shift', hours: '2:00 PM – 10:00 PM', icon: <Icons.Moon size={13} /> },
+                            { value: 'full_day', title: 'Full Day', hours: 'Standard Hours', icon: <Icons.Clock size={13} /> },
+                          ].map((s) => {
+                            const active = editForm.shift === s.value;
+                            return (
+                              <button
+                                key={s.value}
+                                type="button"
+                                className={`trainer-modal-shift-box ${active ? 'selected' : ''}`}
+                                onClick={() => setEditForm({ ...editForm, shift: s.value })}
+                              >
+                                <span className="trainer-modal-shift-title">
+                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                    {s.icon}
+                                    <span>{s.title}</span>
+                                  </span>
+                                  {active && <Icons.Check size={13} />}
+                                </span>
+                                <span className="trainer-modal-shift-hours">{s.hours}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
 
-                  <div className="trainer-form-group">
-                    <label className="trainer-form-label">Work Shift Schedule *</label>
-                    <select
-                      value={editForm.shift}
-                      onChange={(e) => setEditForm({ ...editForm, shift: e.target.value })}
-                      className="trainer-modal-input"
-                      style={{ cursor: 'pointer', fontWeight: 600 }}
-                    >
-                      <option value="morning">🌅 Morning Shift (6:00 AM – 2:00 PM)</option>
-                      <option value="evening">🌆 Evening Shift (2:00 PM – 10:00 PM)</option>
-                      <option value="full_day">☀️ Full Day Shift (Standard Operating Hours)</option>
-                    </select>
-                  </div>
-                </div>
+                      {/* Monthly Fee & Hourly Rate Cards */}
+                      <div className="coach-rates-grid">
+                        <div className={`coach-rate-card is-primary ${formErrors.monthly_fee ? 'has-error' : ''}`}>
+                          <div className="coach-rate-top">
+                            <span className="coach-rate-label">Monthly Fee *</span>
+                            <div className="coach-rate-input-wrap">
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                required
+                                value={editForm.monthly_fee}
+                                onChange={(e) => {
+                                  setEditForm({ ...editForm, monthly_fee: e.target.value });
+                                  if (formErrors.monthly_fee) setFormErrors((prev) => ({ ...prev, monthly_fee: null }));
+                                }}
+                                className="coach-rate-input"
+                              />
+                              <span className="coach-rate-currency">ETB</span>
+                            </div>
+                          </div>
 
-                {/* Monthly Coaching Fee & Hourly Rate */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  {/* Monthly Coaching Fee in Birr (ETB) */}
-                  <div style={{
-                    padding: '9px 12px',
-                    background: 'rgba(255, 138, 0, 0.08)',
-                    border: formErrors.monthly_fee ? '1px solid #ef4444' : '1px solid rgba(255, 138, 0, 0.25)',
-                    borderRadius: 10,
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, flexWrap: 'wrap', gap: 4 }}>
-                      <span style={{ fontSize: 11.5, fontWeight: 800, color: '#ea580c' }}>
-                        Monthly Fee (Birr) *
-                      </span>
+                          <div className="coach-rate-chips">
+                            {[1000, 1500, 2000, 2500, 3000].map((amt) => (
+                              <button
+                                key={amt}
+                                type="button"
+                                onClick={() => {
+                                  setEditForm({ ...editForm, monthly_fee: amt });
+                                  if (formErrors.monthly_fee) setFormErrors((prev) => ({ ...prev, monthly_fee: null }));
+                                }}
+                                className={`trainer-fee-chip-btn ${Number(editForm.monthly_fee) === amt ? 'selected' : ''}`}
+                              >
+                                {amt.toLocaleString()}
+                              </button>
+                            ))}
+                          </div>
+                          <FieldError error={formErrors.monthly_fee} />
+                        </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          required
-                          value={editForm.monthly_fee}
-                          onChange={(e) => {
-                            setEditForm({ ...editForm, monthly_fee: e.target.value });
-                            if (formErrors.monthly_fee) setFormErrors((prev) => ({ ...prev, monthly_fee: null }));
-                          }}
-                          className="trainer-modal-input"
-                          style={{
-                            width: 80,
-                            height: 28,
-                            padding: '0 6px',
-                            fontWeight: 800,
-                            textAlign: 'right',
-                            borderColor: formErrors.monthly_fee ? '#ef4444' : undefined,
-                          }}
-                        />
-                        <strong style={{ fontSize: 10.5, color: '#ea580c' }}>ETB</strong>
+                        <div className={`coach-rate-card ${formErrors.hourly_rate ? 'has-error' : ''}`}>
+                          <div className="coach-rate-top">
+                            <span className="coach-rate-label">Hourly Rate</span>
+                            <div className="coach-rate-input-wrap">
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={editForm.hourly_rate}
+                                onChange={(e) => {
+                                  setEditForm({ ...editForm, hourly_rate: e.target.value });
+                                  if (formErrors.hourly_rate) setFormErrors((prev) => ({ ...prev, hourly_rate: null }));
+                                }}
+                                className="coach-rate-input"
+                                placeholder="350"
+                              />
+                              <span className="coach-rate-currency">ETB</span>
+                            </div>
+                          </div>
+
+                          <div className="coach-rate-chips">
+                            {[250, 350, 500, 750].map((amt) => (
+                              <button
+                                key={amt}
+                                type="button"
+                                onClick={() => {
+                                  setEditForm({ ...editForm, hourly_rate: amt });
+                                  if (formErrors.hourly_rate) setFormErrors((prev) => ({ ...prev, hourly_rate: null }));
+                                }}
+                                className={`trainer-fee-chip-btn ${Number(editForm.hourly_rate) === amt ? 'selected' : ''}`}
+                              >
+                                {amt.toLocaleString()}
+                              </button>
+                            ))}
+                          </div>
+                          <FieldError error={formErrors.hourly_rate} />
+                        </div>
                       </div>
                     </div>
+                  );
 
-                    <div className="trainer-modal-fee-chips" style={{ margin: 0, gap: 4 }}>
-                      {[1000, 1500, 2000, 2500, 3000].map((amt) => (
-                        <button
-                          key={amt}
-                          type="button"
-                          onClick={() => {
-                            setEditForm({ ...editForm, monthly_fee: amt });
-                            if (formErrors.monthly_fee) setFormErrors((prev) => ({ ...prev, monthly_fee: null }));
-                          }}
-                          className={`trainer-fee-chip-btn ${Number(editForm.monthly_fee) === amt ? 'selected' : ''}`}
-                          style={{ padding: '2px 6px', fontSize: 10.5 }}
-                        >
-                          {amt.toLocaleString()}
-                        </button>
-                      ))}
-                    </div>
-                    <FieldError error={formErrors.monthly_fee} />
-                  </div>
-
-                  {/* Hourly Session Rate in Birr (ETB) */}
-                  <div style={{
-                    padding: '9px 12px',
-                    background: 'var(--gym-bg-subtle, #f8fafc)',
-                    border: formErrors.hourly_rate ? '1px solid #ef4444' : '1px solid var(--gym-card-border, #e2e8f0)',
-                    borderRadius: 10,
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, flexWrap: 'wrap', gap: 4 }}>
-                      <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gym-text-primary, #0f172a)' }}>
-                        Hourly Rate (Birr)
-                      </span>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={editForm.hourly_rate}
-                          onChange={(e) => {
-                            setEditForm({ ...editForm, hourly_rate: e.target.value });
-                            if (formErrors.hourly_rate) setFormErrors((prev) => ({ ...prev, hourly_rate: null }));
-                          }}
-                          className="trainer-modal-input"
-                          style={{
-                            width: 80,
-                            height: 28,
-                            padding: '0 6px',
-                            fontWeight: 700,
-                            textAlign: 'right',
-                            borderColor: formErrors.hourly_rate ? '#ef4444' : undefined,
-                          }}
-                          placeholder="350"
-                        />
-                        <strong style={{ fontSize: 10.5, color: 'var(--gym-text-secondary, #64748b)' }}>ETB</strong>
+                  if (canConfigurePermissions) {
+                    return (
+                      <div className="coach-modal-grid">
+                        <div className="coach-modal-col">
+                          {editIdentitySection}
+                          {editCoachingSection}
+                        </div>
+                        <div className="coach-modal-col">
+                          <div className="coach-section-card" style={{ height: '100%' }}>
+                            <div className="coach-section-heading">
+                              <span>3. Coach Portal Permissions</span>
+                              <span className="coach-section-pill">Module Access</span>
+                            </div>
+                            <PermissionSelector
+                              catalog={permissionCatalog}
+                              roleDefaults={roleDefaults}
+                              grantableKeys={grantableKeys}
+                              targetRole="trainer"
+                              value={editForm.permissions}
+                              onChange={(nextKeys, meta) =>
+                                setEditForm((prev) => ({
+                                  ...prev,
+                                  permissions: meta?.resetToDefault ? null : nextKeys,
+                                }))
+                              }
+                              compact
+                              isActorOwner={hasRole('owner')}
+                            />
+                          </div>
+                        </div>
                       </div>
+                    );
+                  }
+
+                  return (
+                    <div className="coach-modal-grid is-balanced">
+                      <div className="coach-modal-col">{editIdentitySection}</div>
+                      <div className="coach-modal-col">{editCoachingSection}</div>
                     </div>
-
-                    <div className="trainer-modal-fee-chips" style={{ margin: 0, gap: 4 }}>
-                      {[250, 350, 500, 750].map((amt) => (
-                        <button
-                          key={amt}
-                          type="button"
-                          onClick={() => {
-                            setEditForm({ ...editForm, hourly_rate: amt });
-                            if (formErrors.hourly_rate) setFormErrors((prev) => ({ ...prev, hourly_rate: null }));
-                          }}
-                          className={`trainer-fee-chip-btn ${Number(editForm.hourly_rate) === amt ? 'selected' : ''}`}
-                          style={{ padding: '2px 6px', fontSize: 10.5 }}
-                        >
-                          {amt.toLocaleString()}
-                        </button>
-                      ))}
-                    </div>
-                    <FieldError error={formErrors.hourly_rate} />
-                  </div>
-                </div>
-
-                {/* Certifications & Bio */}
-                <div className="trainer-form-row-2">
-                  <div className="trainer-form-group">
-                    <label className="trainer-form-label">Certifications</label>
-                    <input
-                      type="text"
-                      value={editForm.certifications}
-                      onChange={(e) => setEditForm({ ...editForm, certifications: e.target.value })}
-                      className="trainer-modal-input"
-                    />
-                  </div>
-
-                  <div className="trainer-form-group">
-                    <label className="trainer-form-label">Bio / Philosophy</label>
-                    <input
-                      type="text"
-                      value={editForm.bio}
-                      onChange={(e) => setEditForm({ ...editForm, bio: e.target.value })}
-                      className="trainer-modal-input"
-                    />
-                  </div>
-                </div>
+                  );
+                })()}
               </div>
 
-              <div className="trainer-modal-footer">
+              <div className="trainer-modal-footer coach-modal-footer">
                 <button
                   type="button"
                   className="btn-clean-schedule"
                   onClick={() => setIsEditOpen(false)}
-                  style={{ height: 34, padding: '0 16px', fontSize: 12.5 }}
+                  style={{ height: 38, padding: '0 18px', fontSize: 13, borderRadius: 9 }}
                 >
                   Cancel
                 </button>
@@ -3309,9 +3630,9 @@ export default function TrainerManagement() {
                   type="submit"
                   className="btn-clean-add-member"
                   disabled={isSubmitting}
-                  style={{ height: 34, padding: '0 18px', fontSize: 12.5 }}
+                  style={{ height: 38, padding: '0 22px', fontSize: 13, borderRadius: 9 }}
                 >
-                  {isSubmitting ? 'Saving...' : 'Update Coach'}
+                  {isSubmitting ? 'Saving...' : 'Save Coach Changes'}
                 </button>
               </div>
             </form>
@@ -3706,23 +4027,26 @@ export default function TrainerManagement() {
                               </span>
                             </td>
                             <td style={{ textAlign: 'right' }}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setIsClientsDrawerOpen(false);
-                                  setChangeForm({
-                                    member_id: c.member_id,
-                                    new_trainer_id: '',
-                                    reason: `Transferred from Coach ${selectedTrainer.name}`,
-                                  });
-                                  setIsChangeOpen(true);
-                                }}
-                                className="roster-btn-action"
-                                title="Reassign to another coach"
-                              >
-                                <Icons.Switch size={11} />
-                                <span>Switch</span>
-                              </button>
+                              <ActionMenu
+                                ariaLabel={`Actions for ${c.name}`}
+                                title="Athlete Actions"
+                                items={[
+                                  {
+                                    id: 'switch-coach-drawer',
+                                    label: 'Switch Coach',
+                                    icon: <Icons.Switch size={13} />,
+                                    onClick: () => {
+                                      setIsClientsDrawerOpen(false);
+                                      setChangeForm({
+                                        member_id: c.member_id,
+                                        new_trainer_id: '',
+                                        reason: `Transferred from Coach ${selectedTrainer.name}`,
+                                      });
+                                      setIsChangeOpen(true);
+                                    },
+                                  },
+                                ]}
+                              />
                             </td>
                           </tr>
                         ))}
