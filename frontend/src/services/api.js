@@ -230,6 +230,18 @@ export const apiClient = {
     return this.get('/auth/me');
   },
 
+  forgotPassword(email) {
+    return this.post('/auth/forgot-password', { email });
+  },
+
+  resetPassword(payload) {
+    return this.post('/auth/reset-password', payload);
+  },
+
+  adminResetUserPassword(userId, payload) {
+    return this.post(`/users/${userId}/reset-password`, payload);
+  },
+
   getAuthUser() {
     return this.getMe();
   },
@@ -296,6 +308,10 @@ export const apiClient = {
 
   removeRole(userId, role) {
     return this.delete(`/users/${userId}/roles/${role}`);
+  },
+
+  updateUserPermissions(userId, permissions) {
+    return this.put(`/users/${userId}/permissions`, { permissions });
   },
 
   // Member management endpoints (Module A)

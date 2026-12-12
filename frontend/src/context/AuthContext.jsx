@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import apiClient from '../services/api';
 import { AuthContext } from './AuthContextCore';
 
@@ -170,7 +170,7 @@ export function AuthProvider({ children }) {
     });
   };
 
-  const hasRole = (roleName) => {
+  const hasRole = useCallback((roleName) => {
     if (!user) return false;
     const target = String(roleName).toLowerCase();
     if (user.role_names && Array.isArray(user.role_names)) {
@@ -184,12 +184,35 @@ export function AuthProvider({ children }) {
     if (user.primary_role && String(user.primary_role).toLowerCase() === target) return true;
     if (user.role && String(user.role).toLowerCase() === target) return true;
     return false;
-  };
+  }, [user]);
 
-  const hasAnyRole = (roles = []) => {
+  const hasAnyRole = useCallback((roles = []) => {
     if (!user) return false;
     return roles.some((r) => hasRole(r));
-  };
+  }, [user, hasRole]);
+
+  const permissions = useMemo(
+    () => (Array.isArray(user?.permissions) ? user.permissions : []),
+    [user]
+  );
+
+  const hasPermission = useCallback((permKey) => {
+    if (!user) return false;
+    if (hasRole('owner')) return true;
+    if (!permKey) return true;
+    // Fallback gracefully while an older cached session without .permissions refreshes via /auth/me
+    if (!Array.isArray(user.permissions)) {
+      return !['expenses.approve', 'expenses.delete', 'audit.view'].includes(permKey);
+    }
+    return user.permissions.includes(permKey);
+  }, [user, hasRole]);
+
+  const hasAnyPermission = useCallback((keys = []) => {
+    if (!user) return false;
+    if (hasRole('owner')) return true;
+    if (!Array.isArray(keys) || keys.length === 0) return true;
+    return keys.some((k) => hasPermission(k));
+  }, [user, hasRole, hasPermission]);
 
   const primaryRole = user?.primary_role || (user?.role_names?.[0] ?? 'guest');
 
@@ -205,6 +228,9 @@ export function AuthProvider({ children }) {
     updateUser,
     hasRole,
     hasAnyRole,
+    permissions,
+    hasPermission,
+    hasAnyPermission,
     primaryRole,
     refreshUser: restoreSession,
   };
