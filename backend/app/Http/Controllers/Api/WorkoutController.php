@@ -57,6 +57,13 @@ class WorkoutController extends Controller
      */
     public function storeExercise(Request $request): JsonResponse
     {
+        if (! $request->user()->hasPermission('exercises.manage')) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Unauthorized. You do not have permission to add exercises.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'category' => ['required', 'string', 'max:50'],
@@ -90,10 +97,10 @@ class WorkoutController extends Controller
     public function destroyExercise(Request $request, Exercise $exercise): JsonResponse
     {
         $currentUser = $request->user();
-        if (! $currentUser->hasAnyRole('owner', 'admin', 'trainer')) {
+        if (! $currentUser->hasPermission('exercises.manage')) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Unauthorized. Only trainers and administrators can delete movements.',
+                'message' => 'Unauthorized. You do not have permission to delete movements.',
             ], Response::HTTP_FORBIDDEN);
         }
 
@@ -191,7 +198,7 @@ class WorkoutController extends Controller
     public function storePlan(Request $request): JsonResponse
     {
         $currentUser = $request->user();
-        $isStaff = $currentUser->hasAnyRole('owner', 'admin', 'trainer');
+        $isStaff = $currentUser->hasPermission('workouts.manage');
         $isMember = $currentUser->hasRole('member') && ! $isStaff;
 
         if (! $isStaff && ! $isMember) {
@@ -326,7 +333,7 @@ class WorkoutController extends Controller
     public function updatePlan(Request $request, WorkoutPlan $plan): JsonResponse
     {
         $currentUser = $request->user();
-        $isStaff = $currentUser->hasAnyRole('owner', 'admin', 'trainer');
+        $isStaff = $currentUser->hasPermission('workouts.manage');
         $isMember = $currentUser->hasRole('member') && ! $isStaff;
 
         if (! $isStaff && ! $isMember) {
@@ -453,7 +460,7 @@ class WorkoutController extends Controller
     public function destroyPlan(Request $request, WorkoutPlan $plan): JsonResponse
     {
         $currentUser = $request->user();
-        $isStaff = $currentUser->hasAnyRole('owner', 'admin', 'trainer');
+        $isStaff = $currentUser->hasPermission('workouts.manage');
         $isMember = $currentUser->hasRole('member') && ! $isStaff;
 
         if (! $isStaff && ! $isMember) {
@@ -527,7 +534,7 @@ class WorkoutController extends Controller
     public function storeAssignment(Request $request): JsonResponse
     {
         $currentUser = $request->user();
-        $isStaff = $currentUser->hasAnyRole('owner', 'admin', 'trainer');
+        $isStaff = $currentUser->hasPermission('workouts.manage');
         $isMember = $currentUser->hasRole('member') && ! $isStaff;
 
         if (! $isStaff && ! $isMember) {
@@ -626,7 +633,7 @@ class WorkoutController extends Controller
     public function completeAssignment(Request $request, WorkoutAssignment $assignment): JsonResponse
     {
         $currentUser = $request->user();
-        if (! $currentUser->hasAnyRole('owner', 'admin', 'trainer')) {
+        if (! $currentUser->hasPermission('workouts.manage')) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Unauthorized.',

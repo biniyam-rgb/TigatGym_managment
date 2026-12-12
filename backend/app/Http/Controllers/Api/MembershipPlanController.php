@@ -23,7 +23,7 @@ class MembershipPlanController extends Controller
         $this->authorize('viewAny', MembershipPlan::class);
 
         $currentUser = $request->user();
-        $isStaff = $currentUser && $currentUser->hasAnyRole('owner', 'admin', 'receptionist');
+        $isStaff = $currentUser && $currentUser->hasAnyPermission('memberships.view', 'memberships.manage', 'memberships.cancel_plans', 'members.view');
 
         $query = MembershipPlan::withCount(['subscriptions' => function ($q) {
             $q->where('status', 'active');
@@ -62,7 +62,7 @@ class MembershipPlanController extends Controller
             'description' => ['nullable', 'string'],
             'price' => ['required', new ValidMoneyAmount(0, 1000000, true)],
             'currency' => ['nullable', 'string', 'size:3'],
-            'duration_type' => ['required', 'string', 'in:day,week,month,year'],
+            'duration_type' => ['required', 'string', 'in:day,week,month,3_months,6_months,year'],
             'duration_value' => ['required', 'integer', 'min:1', 'max:365'],
             'access_hours_type' => ['nullable', 'string', 'in:all_day,off_peak,morning,evening'],
             'has_trainer_access' => ['nullable', 'boolean'],
@@ -70,6 +70,14 @@ class MembershipPlanController extends Controller
             'max_class_bookings' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
         ]);
+
+        if ($validated['duration_type'] === '3_months') {
+            $validated['duration_type'] = 'month';
+            $validated['duration_value'] = 3;
+        } elseif ($validated['duration_type'] === '6_months') {
+            $validated['duration_type'] = 'month';
+            $validated['duration_value'] = 6;
+        }
 
         $baseSlug = Str::slug($validated['name']);
         $slug = $baseSlug;
@@ -138,7 +146,7 @@ class MembershipPlanController extends Controller
             'description' => ['nullable', 'string'],
             'price' => ['sometimes', 'required', new ValidMoneyAmount(0, 1000000, true)],
             'currency' => ['nullable', 'string', 'size:3'],
-            'duration_type' => ['sometimes', 'required', 'string', 'in:day,week,month,year'],
+            'duration_type' => ['sometimes', 'required', 'string', 'in:day,week,month,3_months,6_months,year'],
             'duration_value' => ['sometimes', 'required', 'integer', 'min:1', 'max:365'],
             'access_hours_type' => ['nullable', 'string', 'in:all_day,off_peak,morning,evening'],
             'has_trainer_access' => ['nullable', 'boolean'],
@@ -147,8 +155,24 @@ class MembershipPlanController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ]);
 
+        if (($validated['duration_type'] ?? null) === '3_months') {
+            $validated['duration_type'] = 'month';
+            $validated['duration_value'] = 3;
+        } elseif (($validated['duration_type'] ?? null) === '6_months') {
+            $validated['duration_type'] = 'month';
+            $validated['duration_value'] = 6;
+        }
+
         if (isset($validated['name']) && $validated['name'] !== $membership_plan->name) {
-            $baseSlug = Str::slug($validated['name']);
+            if ($validated['duration_type'] === '3_months') {
+            $validated['duration_type'] = 'month';
+            $validated['duration_value'] = 3;
+        } elseif ($validated['duration_type'] === '6_months') {
+            $validated['duration_type'] = 'month';
+            $validated['duration_value'] = 6;
+        }
+
+        $baseSlug = Str::slug($validated['name']);
             $slug = $baseSlug;
             $counter = 1;
             while (MembershipPlan::withTrashed()->where('slug', $slug)->where('id', '!=', $membership_plan->id)->exists()) {

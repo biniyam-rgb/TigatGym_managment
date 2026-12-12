@@ -52,8 +52,8 @@ class EquipmentController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin')) {
-            return response()->json(['message' => 'Unauthorized. Only management can register equipment.'], Response::HTTP_FORBIDDEN);
+        if (! $request->user()->hasPermission('equipment.manage')) {
+            return response()->json(['message' => 'Unauthorized. You do not have permission to register equipment.'], Response::HTTP_FORBIDDEN);
         }
 
         $validated = $request->validate([
@@ -138,7 +138,7 @@ class EquipmentController extends Controller
      */
     public function update(Request $request, Equipment $equipment): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if (! $request->user()->hasPermission('equipment.manage')) {
             return response()->json(['message' => 'Unauthorized.'], Response::HTTP_FORBIDDEN);
         }
 
@@ -214,8 +214,8 @@ class EquipmentController extends Controller
      */
     public function destroy(Request $request, Equipment $equipment): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin')) {
-            return response()->json(['message' => 'Unauthorized. Only management can remove equipment assets.'], Response::HTTP_FORBIDDEN);
+        if (! $request->user()->hasPermission('equipment.manage')) {
+            return response()->json(['message' => 'Unauthorized. You do not have permission to remove equipment assets.'], Response::HTTP_FORBIDDEN);
         }
 
         $code = $equipment->equipment_code;

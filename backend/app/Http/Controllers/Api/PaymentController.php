@@ -6,6 +6,7 @@ use App\Events\MembershipActivated;
 use App\Exceptions\ChapaException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PaymentResource;
+use App\Models\MembershipDocumentDelivery;
 use App\Models\MembershipPlan;
 use App\Models\Payment;
 use App\Models\PaymentTransaction;
@@ -1829,7 +1830,7 @@ class PaymentController extends Controller
     public function monthlySummary(Request $request): JsonResponse
     {
         $currentUser = $request->user();
-        if (! $currentUser->hasAnyRole('owner', 'admin')) {
+        if (! $currentUser->hasAnyRole('owner', 'admin') || ! $currentUser->hasPermission('payments.view')) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Unauthorized.',
@@ -1845,15 +1846,29 @@ class PaymentController extends Controller
     /**
      * Send or resend payment receipt to member registered email.
      */
-    public function sendReceiptEmail(Payment $payment): JsonResponse
+    public function sendReceiptEmail(Request $request, Payment $payment): JsonResponse
     {
         $this->authorize('view', $payment);
+
+        $validated = $request->validate([
+            'recipient_email' => ['nullable', 'email', 'max:255'],
+        ]);
 
         $payment->load([
             'user.memberProfile',
             'payable' => fn ($m) => $m->morphWith([\App\Models\Subscription::class => ['plan']]),
+            'documentDelivery',
         ]);
         $user = $payment->user;
+
+        if (! empty($validated['recipient_email']) && $user) {
+            $newEmail = trim($validated['recipient_email']);
+            if (empty($user->email) || str_ends_with($user->email, '@members.tigatgym.com')) {
+                $user->update(['email' => $newEmail]);
+                $user->refresh();
+            }
+        }
+
         if (! $user || empty($user->email) || str_ends_with($user->email, '@members.tigatgym.com')) {
             return response()->json([
                 'status' => 'error',
@@ -1861,18 +1876,73 @@ class PaymentController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
+        $subscriptionId = ($payment->payable_type === Subscription::class && $payment->payable_id)
+            ? (int) $payment->payable_id
+            : null;
+        $receiptNum = $payment->receipt_number ?: "PAY-{$payment->id}";
+        $safeReceiptNum = preg_replace('/[^A-Za-z0-9_-]/', '', $receiptNum);
+        $receiptFilename = "TigatGym-Payment-Receipt-{$safeReceiptNum}.pdf";
+
+        $delivery = MembershipDocumentDelivery::firstOrNew(['payment_id' => $payment->id]);
         $sent = GymMailService::sendPaymentReceipt($payment);
+        $now = now();
 
         if ($sent) {
+            $delivery->fill([
+                'subscription_id' => $delivery->subscription_id ?: $subscriptionId,
+                'user_id' => $user->id,
+                'recipient_email' => $user->email,
+                'status' => 'sent',
+                'receipt_filename' => $delivery->receipt_filename ?: $receiptFilename,
+                'sent_at' => $now,
+                'last_attempt_at' => $now,
+                'attempts' => ((int) $delivery->attempts) + 1,
+                'error_message' => null,
+            ]);
+            $delivery->save();
+
             return response()->json([
                 'status' => 'success',
                 'message' => "Payment receipt #{$payment->receipt_number} emailed successfully to {$user->email}.",
+                'document_delivery' => [
+                    'id' => $delivery->id,
+                    'status' => $delivery->status,
+                    'recipient_email' => $delivery->recipient_email,
+                    'sent_at' => $delivery->sent_at?->toIso8601String(),
+                    'last_attempt_at' => $delivery->last_attempt_at?->toIso8601String(),
+                    'attempts' => $delivery->attempts,
+                    'card_filename' => $delivery->card_filename,
+                    'receipt_filename' => $delivery->receipt_filename,
+                    'error_message' => $delivery->error_message,
+                ],
             ]);
         }
+
+        $delivery->fill([
+            'subscription_id' => $delivery->subscription_id ?: $subscriptionId,
+            'user_id' => $user->id,
+            'recipient_email' => $user->email,
+            'status' => 'failed',
+            'last_attempt_at' => $now,
+            'attempts' => ((int) $delivery->attempts) + 1,
+            'error_message' => 'Could not send receipt email. Please check server email/SMTP configuration.',
+        ]);
+        $delivery->save();
 
         return response()->json([
             'status' => 'error',
             'message' => 'Could not send receipt email. Please check server email/SMTP configuration.',
+            'document_delivery' => [
+                'id' => $delivery->id,
+                'status' => $delivery->status,
+                'recipient_email' => $delivery->recipient_email,
+                'sent_at' => $delivery->sent_at?->toIso8601String(),
+                'last_attempt_at' => $delivery->last_attempt_at?->toIso8601String(),
+                'attempts' => $delivery->attempts,
+                'card_filename' => $delivery->card_filename,
+                'receipt_filename' => $delivery->receipt_filename,
+                'error_message' => $delivery->error_message,
+            ],
         ], Response::HTTP_INTERNAL_SERVER_ERROR);
     }
 }

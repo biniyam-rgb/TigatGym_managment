@@ -279,8 +279,8 @@ class FitnessClassController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin')) {
-            return response()->json(['message' => 'Unauthorized. Only managers can schedule classes.'], Response::HTTP_FORBIDDEN);
+        if (! $request->user()->hasPermission('classes.manage')) {
+            return response()->json(['message' => 'Unauthorized. You do not have permission to schedule classes.'], Response::HTTP_FORBIDDEN);
         }
 
         $validated = $request->validate([
@@ -368,8 +368,8 @@ class FitnessClassController extends Controller
      */
     public function update(Request $request, FitnessClass $fitnessClass): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin')) {
-            return response()->json(['message' => 'Unauthorized. Only managers can edit classes.'], Response::HTTP_FORBIDDEN);
+        if (! $request->user()->hasPermission('classes.manage')) {
+            return response()->json(['message' => 'Unauthorized. You do not have permission to edit classes.'], Response::HTTP_FORBIDDEN);
         }
 
         // Sessions that have already started or completed cannot be edited by admin
@@ -468,8 +468,8 @@ class FitnessClassController extends Controller
      */
     public function destroy(Request $request, FitnessClass $fitnessClass): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin')) {
-            return response()->json(['message' => 'Unauthorized. Only managers can cancel classes.'], Response::HTTP_FORBIDDEN);
+        if (! $request->user()->hasPermission('classes.manage')) {
+            return response()->json(['message' => 'Unauthorized. You do not have permission to cancel classes.'], Response::HTTP_FORBIDDEN);
         }
 
         // Classes that have already started or completed cannot be cancelled
@@ -665,7 +665,7 @@ class FitnessClassController extends Controller
     public function approveBooking(Request $request, FitnessClass $fitnessClass, ClassBooking $classBooking): JsonResponse
     {
         $currentUser = $request->user();
-        if (! $currentUser->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if (! $currentUser->hasPermission('classes.manage')) {
             return response()->json(['message' => 'Unauthorized to approve bookings.'], Response::HTTP_FORBIDDEN);
         }
 
@@ -713,7 +713,7 @@ class FitnessClassController extends Controller
     public function approveCancellation(Request $request, FitnessClass $fitnessClass, ClassBooking $classBooking): JsonResponse
     {
         $currentUser = $request->user();
-        if (! $currentUser->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if (! $currentUser->hasPermission('classes.manage')) {
             return response()->json(['message' => 'Unauthorized to approve cancellations.'], Response::HTTP_FORBIDDEN);
         }
 
@@ -779,7 +779,7 @@ class FitnessClassController extends Controller
     public function rejectCancellation(Request $request, FitnessClass $fitnessClass, ClassBooking $classBooking): JsonResponse
     {
         $currentUser = $request->user();
-        if (! $currentUser->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if (! $currentUser->hasPermission('classes.manage')) {
             return response()->json(['message' => 'Unauthorized to reject cancellations.'], Response::HTTP_FORBIDDEN);
         }
 
@@ -812,7 +812,7 @@ class FitnessClassController extends Controller
      */
     public function removeBooking(Request $request, FitnessClass $fitnessClass, ClassBooking $classBooking): JsonResponse
     {
-        if (! $request->user()->hasAnyRole('owner', 'admin', 'receptionist')) {
+        if (! $request->user()->hasPermission('classes.manage')) {
             return response()->json(['message' => 'Unauthorized to remove reservations.'], Response::HTTP_FORBIDDEN);
         }
 

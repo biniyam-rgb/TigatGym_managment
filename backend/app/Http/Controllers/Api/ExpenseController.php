@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ExpenseResource;
 use App\Models\Expense;
-use App\Rules\ValidMoneyAmount;
 use App\Services\AppCache;
 use App\Services\AuditLogger;
 use Carbon\Carbon;
@@ -86,6 +85,7 @@ class ExpenseController extends Controller
         $totalPaidExpenses = Expense::whereIn('status', ['paid', 'approved'])->sum('amount');
         $monthPaidExpenses = Expense::whereIn('status', ['paid', 'approved'])->where('expense_date', '>=', $startOfMonth)->sum('amount');
         $pendingExpenses = Expense::where('status', 'pending')->sum('amount');
+        $pendingCount = Expense::where('status', 'pending')->count();
 
         $byCategory = Expense::whereIn('status', ['paid', 'approved'])
             ->select('category', DB::raw('SUM(amount) as total'), DB::raw('COUNT(*) as count'))
@@ -100,6 +100,7 @@ class ExpenseController extends Controller
                 'total_expenses' => (float) $totalPaidExpenses,
                 'month_expenses' => (float) $monthPaidExpenses,
                 'pending_expenses' => (float) $pendingExpenses,
+                'pending_count' => (int) $pendingCount,
                 'by_category' => $byCategory,
             ],
         ]);
@@ -115,7 +116,7 @@ class ExpenseController extends Controller
         $validated = $request->validate([
             'title' => ['required', 'string', 'min:2', 'max:150'],
             'category' => ['required', 'string', 'in:rent,utilities,equipment,maintenance,salary,marketing,cleaning,supplies,tax,other'],
-            'amount' => ['required', new ValidMoneyAmount(0.01, 100000000)],
+            'amount' => ['required', 'numeric', 'gt:0', 'max:9999999999.99'],
             'payment_method' => ['required', 'string', 'in:cash,bank_transfer,check,card,telebirr,cbe_birr,pos,other'],
             'expense_date' => ['required', 'date', 'before_or_equal:today'],
             'recipient' => ['nullable', 'string', 'max:150'],
@@ -123,9 +124,9 @@ class ExpenseController extends Controller
         ]);
 
         $currentUser = $request->user();
-        $isExecutive = $currentUser->hasAnyRole('owner', 'admin');
-        $status = $isExecutive ? 'paid' : 'pending';
-        $approvedBy = $isExecutive ? $currentUser->id : null;
+        $canApproveExpense = $currentUser->isOwner() || $currentUser->hasPermission('expenses.approve');
+        $status = $canApproveExpense ? 'paid' : 'pending';
+        $approvedBy = $canApproveExpense ? $currentUser->id : null;
 
         $expense = DB::transaction(function () use ($validated, $currentUser, $status, $approvedBy) {
             $expenseNumber = Expense::generateNextExpenseNumber();
@@ -166,7 +167,9 @@ class ExpenseController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'message' => "Expense {$expense->expense_number} recorded successfully.",
+            'message' => $status === 'paid'
+                ? "Expense {$expense->expense_number} recorded and approved."
+                : "Expense {$expense->expense_number} submitted and awaiting Owner approval.",
             'data' => new ExpenseResource($expense),
         ], Response::HTTP_CREATED);
     }
@@ -196,7 +199,7 @@ class ExpenseController extends Controller
         $validated = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'min:2', 'max:150'],
             'category' => ['sometimes', 'required', 'string', 'in:rent,utilities,equipment,maintenance,salary,marketing,cleaning,supplies,tax,other'],
-            'amount' => ['sometimes', 'required', new ValidMoneyAmount(0.01, 100000000)],
+            'amount' => ['sometimes', 'required', 'numeric', 'gt:0', 'max:9999999999.99'],
             'payment_method' => ['sometimes', 'required', 'string', 'in:cash,bank_transfer,check,card,telebirr,cbe_birr,pos,other'],
             'expense_date' => ['sometimes', 'required', 'date', 'before_or_equal:today'],
             'recipient' => ['nullable', 'string', 'max:150'],

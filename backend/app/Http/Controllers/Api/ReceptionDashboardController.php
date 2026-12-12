@@ -28,11 +28,11 @@ class ReceptionDashboardController extends Controller
     {
         $user = $request->user();
 
-        // Enforce role permission: Receptionists, Admins, and Owners only
-        if (! $user->hasAnyRole('owner', 'admin', 'receptionist')) {
+        // Enforce role and permission access: Receptionists, Admins, and Owners with dashboard or notification access
+        if (! $user->hasAnyRole('owner', 'admin', 'receptionist') || ! $user->hasAnyPermission('dashboard.view', 'notifications.view')) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Unauthorized. Only reception staff and management can access this dashboard.',
+                'message' => 'Unauthorized. You do not have permission to access this dashboard.',
             ], Response::HTTP_FORBIDDEN);
         }
 
@@ -579,7 +579,7 @@ class ReceptionDashboardController extends Controller
                     $notifications->push([
                         'id' => 'act_adm_'.$log->id,
                         'type' => 'admin_activity',
-                        'badge' => 'Admin Activity',
+                        'badge' => $log->action === 'expense.recorded' ? 'Approval Required' : 'Admin Activity',
                         'title' => self::formatActivityTitle($log->action, $log->user?->name, 'admin'),
                         'message' => $log->notes ?: "Performed {$log->action}",
                         'actor_name' => $log->user?->name ?? 'Admin',
@@ -611,11 +611,16 @@ class ReceptionDashboardController extends Controller
                     $monthExpenses = (float) Expense::whereIn('status', ['approved', 'paid'])
                         ->where('expense_date', '>=', $today->copy()->startOfMonth()->toDateString())
                         ->sum('amount');
+                    $pendingExpensesQuery = Expense::where('status', 'pending');
+                    $pendingExpensesCount = (clone $pendingExpensesQuery)->count();
+                    $pendingExpensesAmount = (float) $pendingExpensesQuery->sum('amount');
 
                     return [
                         'stats' => [
                             'active_subscriptions' => $activeSubscriptions,
                             'month_expenses' => $monthExpenses,
+                            'pending_expenses_count' => $pendingExpensesCount,
+                            'pending_expenses_amount' => $pendingExpensesAmount,
                             'total_trainers' => $trainers->count(),
                         ],
                         'trainers' => $trainers->values()->all(),
