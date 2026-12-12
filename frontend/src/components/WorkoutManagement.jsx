@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/useAuth';
 import apiClient from '../services/api';
+import ActionMenu from './ActionMenu';
 import './WorkoutManagement.css';
 
 const Icons = {
@@ -130,9 +131,9 @@ const preventNegativeKey = (e) => {
 const makeClientUid = () => 'ex_' + Math.random().toString(36).substring(2, 11);
 
 export default function WorkoutManagement({ onNavigate }) {
-  const { user, primaryRole, hasRole } = useAuth();
-  const isTrainerOrAdmin = hasRole('owner') || hasRole('admin') || hasRole('trainer') || primaryRole === 'trainer';
-  const isMember = (primaryRole === 'member' || hasRole('member')) && !isTrainerOrAdmin;
+  const { user, primaryRole, hasRole, hasPermission } = useAuth();
+  const isTrainerOrAdmin = hasRole('owner') || hasPermission('workouts.manage');
+  const isMember = (primaryRole === 'member' || hasRole('member')) && !hasRole('owner') && !hasRole('admin') && !hasRole('trainer') && !hasRole('receptionist');
 
   // Trainer Assignment State for Members
   const [assignedTrainer, setAssignedTrainer] = useState(user?.assigned_trainer || null);
@@ -1346,55 +1347,45 @@ export default function WorkoutManagement({ onNavigate }) {
                     </div>
 
                     {/* Card Actions Footer */}
-                    <div className="plan-card-actions">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <button
-                          type="button"
-                          className="coach-btn-secondary"
-                          onClick={() => handleOpenEditModal(p)}
-                          style={{ height: 30, padding: '0 10px', fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                          title="Edit routine plan and exercise schedule"
-                        >
-                          <Icons.Edit size={12} />
-                          <span>Edit</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          className="coach-btn-secondary"
-                          onClick={() => handleDeletePlan(p)}
-                          style={{ height: 30, padding: '0 8px', fontSize: 11.5, color: '#ef4444' }}
-                          title="Delete routine"
-                        >
-                          <Icons.Trash size={12} />
-                        </button>
-                      </div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        {isDraft ? (
-                          <button
-                            type="button"
-                            className="coach-btn-primary"
-                            onClick={() => handleQuickPublishDraft(p)}
-                            style={{ height: 30, padding: '0 12px', fontSize: 11.5, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                            title="Publish this routine"
-                          >
-                            <Icons.CheckCircle size={12} />
-                            <span>Publish</span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="coach-btn-primary"
-                            onClick={() => handleOpenAssignModal(p)}
-                            style={{ height: 30, padding: '0 12px', fontSize: 11.5, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                            title={`Send ${p.title} to an athlete`}
-                          >
-                            <Icons.Send size={11} />
-                            <span>Assign</span>
-                          </button>
-                        )}
-                      </div>
+                    <div className="plan-card-actions" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 11.5, fontWeight: 600, color: isDraft ? '#d97706' : '#10b981' }}>
+                        {isDraft ? 'Draft Routine' : 'Published & Ready'}
+                      </span>
+                      <ActionMenu
+                        ariaLabel={`Actions for ${p.title}`}
+                        title="Routine Actions"
+                        items={[
+                          {
+                            id: 'edit',
+                            label: 'Edit Routine & Schedule',
+                            icon: <Icons.Edit size={13} />,
+                            onClick: () => handleOpenEditModal(p),
+                          },
+                          isDraft
+                            ? {
+                                id: 'publish',
+                                label: 'Publish Routine',
+                                icon: <Icons.CheckCircle size={13} />,
+                                tone: 'success',
+                                onClick: () => handleQuickPublishDraft(p),
+                              }
+                            : {
+                                id: 'assign',
+                                label: 'Assign to Athlete',
+                                icon: <Icons.Send size={13} />,
+                                tone: 'primary',
+                                onClick: () => handleOpenAssignModal(p),
+                              },
+                          {
+                            id: 'delete',
+                            label: 'Delete Routine',
+                            icon: <Icons.Trash size={13} />,
+                            tone: 'danger',
+                            dividerBefore: true,
+                            onClick: () => handleDeletePlan(p),
+                          },
+                        ]}
+                      />
                     </div>
                   </div>
                 );
@@ -1474,15 +1465,19 @@ export default function WorkoutManagement({ onNavigate }) {
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           {isActiveAssign ? (
-                            <button
-                              type="button"
-                              className="coach-btn-secondary"
-                              onClick={() => handleCompleteAssignment(a)}
-                              style={{ height: 28, padding: '0 10px', fontSize: 11.5, fontWeight: 600 }}
-                              title="Mark program completed so athlete can receive a new program"
-                            >
-                              Finish Program
-                            </button>
+                            <ActionMenu
+                              ariaLabel={`Actions for ${a.member?.name || 'assignment'}`}
+                              title="Assignment Actions"
+                              items={[
+                                {
+                                  id: 'finish',
+                                  label: 'Finish Program',
+                                  icon: <Icons.CheckCircle size={13} />,
+                                  tone: 'success',
+                                  onClick: () => handleCompleteAssignment(a),
+                                },
+                              ]}
+                            />
                           ) : (
                             <span style={{ fontSize: 11, color: 'var(--gym-text-muted, #94a3b8)' }}>Completed</span>
                           )}

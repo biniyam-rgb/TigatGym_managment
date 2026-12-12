@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '../context/useAuth';
 import apiClient from '../services/api';
+import ActionMenu from './ActionMenu';
 import { TablePanelSkeleton } from './SkeletonUI';
 
 const Icons = {
@@ -1205,8 +1206,8 @@ const getEquipmentMuscleData = (name = '', category = '') => {
 };
 
 export default function EquipmentManagement() {
-  const { hasRole } = useAuth();
-  const canManage = hasRole('owner') || hasRole('admin');
+  const { hasRole, hasPermission } = useAuth();
+  const canManage = hasRole('owner') || hasPermission('equipment.manage');
 
   const [equipmentList, setEquipmentList] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -1945,26 +1946,38 @@ export default function EquipmentManagement() {
                   <th style={{ minWidth: 95 }}>Condition</th>
                   <th style={{ minWidth: 95 }}>Status</th>
                   <th style={{ minWidth: 110 }}>Last Maintenance</th>
-                  <th style={{ minWidth: 115, textAlign: 'right' }}>Actions</th>
+                  <th style={{ minWidth: 72, textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {paginatedEquipment.map((item) => (
                   <tr key={item.id}>
                     <td style={{ textAlign: 'center' }}>
-                      <div className="equipment-thumb-box" style={{ margin: 'auto' }} title={item.name}>
+                      <div
+                        className="equipment-thumb-box"
+                        style={{ margin: 'auto', cursor: 'pointer' }}
+                        onClick={() => handleOpenViewModal(item)}
+                        title={`View details for ${item.name}`}
+                      >
                         <EquipmentIllustration name={item.name} category={item.category} imageUrl={item.image_url} />
                       </div>
                     </td>
                     <td>
-                      <div className="equip-name-cell">
-                        <div className="equip-row-name" title={item.name}>{item.name}</div>
-                        <div className="equip-row-meta">
-                          <span className="equip-row-code">{item.equipment_code}</span>
-                          {item.brand && <span className="equip-row-brand">· {item.brand}</span>}
-                          {item.location_area && <span className="equip-row-brand" title={item.location_area}>· {item.location_area}</span>}
+                      <button
+                        type="button"
+                        className="member-cell-clickable"
+                        onClick={() => handleOpenViewModal(item)}
+                        title={`View Asset Details for ${item.name}`}
+                      >
+                        <div className="equip-name-cell">
+                          <div className="equip-row-name" title={item.name}>{item.name}</div>
+                          <div className="equip-row-meta">
+                            <span className="equip-row-code">{item.equipment_code}</span>
+                            {item.brand && <span className="equip-row-brand">· {item.brand}</span>}
+                            {item.location_area && <span className="equip-row-brand" title={item.location_area}>· {item.location_area}</span>}
+                          </div>
                         </div>
-                      </div>
+                      </button>
                     </td>
                     <td>
                       <span className="equip-category-cell">
@@ -1985,24 +1998,21 @@ export default function EquipmentManagement() {
                       </span>
                     </td>
                     <td className="equip-actions-cell">
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                        {/* View details eye button */}
-                        <button
-                          type="button"
-                          className="btn-action-icon"
-                          onClick={() => handleOpenViewModal(item)}
-                          title="View Asset Details & Machine Breakdown"
-                          aria-label="View Details"
-                        >
-                          <Icons.Eye size={13} />
-                        </button>
-
-                        {/* Edit / Inspect pencil button */}
-                        {canManage && (
-                          <button
-                            type="button"
-                            className="btn-action-icon"
-                            onClick={() => {
+                      <ActionMenu
+                        ariaLabel={`Actions for ${item.name}`}
+                        title="Equipment Actions"
+                        items={[
+                          {
+                            id: 'view',
+                            label: 'View Asset Details',
+                            icon: <Icons.Eye size={14} />,
+                            onClick: () => handleOpenViewModal(item),
+                          },
+                          canManage && {
+                            id: 'edit',
+                            label: 'Inspect / Edit Equipment',
+                            icon: <Icons.Edit size={14} />,
+                            onClick: () => {
                               setSelectedAsset(item);
                               setEditForm({
                                 name: item.name || '',
@@ -2020,27 +2030,18 @@ export default function EquipmentManagement() {
                                 remove_image: false,
                               });
                               setIsEditOpen(true);
-                            }}
-                            title="Inspect / Edit Equipment"
-                            aria-label="Edit Equipment"
-                          >
-                            <Icons.Edit size={13} />
-                          </button>
-                        )}
-
-                        {/* Delete trash button */}
-                        {canManage && (
-                          <button
-                            type="button"
-                            className="btn-action-icon btn-danger-icon"
-                            onClick={() => setDeleteConfirmAsset(item)}
-                            title="Delete Equipment Record"
-                            aria-label="Delete Asset"
-                          >
-                            <Icons.Trash size={13} />
-                          </button>
-                        )}
-                      </div>
+                            },
+                          },
+                          canManage && {
+                            id: 'delete',
+                            label: 'Delete Asset',
+                            icon: <Icons.Trash size={14} />,
+                            tone: 'danger',
+                            dividerBefore: true,
+                            onClick: () => setDeleteConfirmAsset(item),
+                          },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))}

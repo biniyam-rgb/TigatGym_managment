@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/useAuth';
 import apiClient from '../services/api';
+import ActionMenu from './ActionMenu';
 import './TrainerDashboard.css';
 
 const Icons = {
@@ -168,8 +169,8 @@ const WORKOUT_EQUIPMENT_SECTIONS = [
 ];
 
 export default function ExerciseLibrary({ onNavigate }) {
-  const { hasRole } = useAuth();
-  const canManage = hasRole('trainer') || hasRole('owner') || hasRole('admin');
+  const { hasRole, hasPermission } = useAuth();
+  const canManage = hasRole('owner') || hasPermission('exercises.manage');
 
   const [exercises, setExercises] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -956,40 +957,27 @@ export default function ExerciseLibrary({ onNavigate }) {
                     </div>
                   </td>
                   <td style={{ textAlign: 'right' }}>
-                    <div className="gymflow-table-actions" style={{ justifyContent: 'flex-end', gap: 6 }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-xs"
-                        onClick={() => setSelectedExercise(ex)}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}
-                        title={`View technique & details for ${ex.name}`}
-                      >
-                        <Icons.Eye size={13} />
-                        <span>Details</span>
-                      </button>
-                      {canManage && (
-                        <button
-                          type="button"
-                          className="btn btn-xs"
-                          onClick={() => handleDeleteExercise(ex)}
-                          disabled={deletingId === ex.id}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 5,
-                            fontWeight: 600,
-                            color: '#ef4444',
-                            background: 'rgba(239, 68, 68, 0.08)',
-                            border: '1px solid rgba(239, 68, 68, 0.25)',
-                            cursor: deletingId === ex.id ? 'not-allowed' : 'pointer',
-                          }}
-                          title={`Delete ${ex.name}`}
-                        >
-                          <Icons.Trash size={13} />
-                          <span>{deletingId === ex.id ? 'Deleting...' : 'Delete'}</span>
-                        </button>
-                      )}
-                    </div>
+                    <ActionMenu
+                      ariaLabel={`Actions for ${ex.name}`}
+                      title="Exercise Actions"
+                      items={[
+                        {
+                          id: 'details',
+                          label: 'View Technique & Details',
+                          icon: <Icons.Eye size={13} />,
+                          onClick: () => setSelectedExercise(ex),
+                        },
+                        canManage && {
+                          id: 'delete',
+                          label: deletingId === ex.id ? 'Deleting...' : 'Delete Movement',
+                          icon: <Icons.Trash size={13} />,
+                          tone: 'danger',
+                          dividerBefore: true,
+                          disabled: deletingId === ex.id,
+                          onClick: () => handleDeleteExercise(ex),
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
@@ -1030,40 +1018,27 @@ export default function ExerciseLibrary({ onNavigate }) {
 
               <div className="exercise-footer">
                 <span className="category-label">Category: {ex.category || 'General'}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-xs"
-                    onClick={() => setSelectedExercise(ex)}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}
-                    title={`View technique & details for ${ex.name}`}
-                  >
-                    <Icons.Eye size={13} />
-                    <span>Details</span>
-                  </button>
-                  {canManage && (
-                    <button
-                      type="button"
-                      className="btn btn-xs"
-                      onClick={() => handleDeleteExercise(ex)}
-                      disabled={deletingId === ex.id}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        fontWeight: 600,
-                        color: '#ef4444',
-                        background: 'rgba(239, 68, 68, 0.08)',
-                        border: '1px solid rgba(239, 68, 68, 0.25)',
-                        cursor: deletingId === ex.id ? 'not-allowed' : 'pointer',
-                      }}
-                      title={`Delete ${ex.name}`}
-                    >
-                      <Icons.Trash size={13} />
-                      <span>{deletingId === ex.id ? 'Deleting...' : 'Delete'}</span>
-                    </button>
-                  )}
-                </div>
+                <ActionMenu
+                  ariaLabel={`Actions for ${ex.name}`}
+                  title="Exercise Actions"
+                  items={[
+                    {
+                      id: 'details',
+                      label: 'View Technique & Details',
+                      icon: <Icons.Eye size={13} />,
+                      onClick: () => setSelectedExercise(ex),
+                    },
+                    canManage && {
+                      id: 'delete',
+                      label: deletingId === ex.id ? 'Deleting...' : 'Delete Movement',
+                      icon: <Icons.Trash size={13} />,
+                      tone: 'danger',
+                      dividerBefore: true,
+                      disabled: deletingId === ex.id,
+                      onClick: () => handleDeleteExercise(ex),
+                    },
+                  ]}
+                />
               </div>
             </div>
           ))}

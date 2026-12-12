@@ -4,6 +4,7 @@ import { useAuth } from '../context/useAuth';
 import { useDebounce } from '../hooks/useDebounce';
 import { decodeQRFromImageData } from '../utils/qrCodeDecoder';
 import PermanentMemberCard from './PermanentMemberCard';
+import ActionMenu from './ActionMenu';
 import { SkeletonBox, TablePanelSkeleton, ListStreamSkeleton } from './SkeletonUI';
 
 // Crisp, theme-aware Lucide-style SVG Icons (replacing all emojis)
@@ -158,12 +159,18 @@ const AttendanceIcons = {
       <polyline points="12 6 12 12 16 14" />
     </svg>
   ),
+  Edit: ({ size = 14, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+      <path d="m15 5 4 4" />
+    </svg>
+  ),
 };
 
 export default function AttendanceScanner({ onNavigateToMemberships }) {
-  const { hasRole } = useAuth();
-  const isStaff = hasRole('owner') || hasRole('admin') || hasRole('receptionist');
-  const isOwnerOrAdmin = hasRole('owner') || hasRole('admin');
+  const { hasRole, hasPermission, hasAnyPermission } = useAuth();
+  const isStaff = hasRole('owner') || hasAnyPermission(['attendance.manage', 'attendance.correct']);
+  const isOwnerOrAdmin = hasRole('owner') || hasPermission('attendance.correct');
 
   // Scanner & Search state
   const [scanInput, setScanInput] = useState('');
@@ -1362,21 +1369,19 @@ export default function AttendanceScanner({ onNavigateToMemberships }) {
                       {/* Actions */}
                       {isOwnerOrAdmin && (
                         <td style={{ textAlign: 'right' }}>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => handleOpenCorrection(r)}
-                            title="Correct Attendance History (Audited)"
-                            style={{
-                              padding: '3px 8px',
-                              fontSize: 11,
-                              background: 'rgba(255, 138, 0, 0.12)',
-                              color: '#ff8a00',
-                              border: '1px solid rgba(255, 138, 0, 0.25)',
-                            }}
-                          >
-                            Correct
-                          </button>
+                          <ActionMenu
+                            ariaLabel={`Actions for attendance record #${r.id}`}
+                            title="Attendance Actions"
+                            items={[
+                              {
+                                id: 'correct-attendance',
+                                label: 'Correct Attendance Status',
+                                icon: <AttendanceIcons.Edit size={13} color="#ff8a00" />,
+                                tone: 'primary',
+                                onClick: () => handleOpenCorrection(r),
+                              },
+                            ]}
+                          />
                         </td>
                       )}
                     </tr>

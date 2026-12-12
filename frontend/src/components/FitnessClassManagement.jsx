@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/useAuth';
 import apiClient from '../services/api';
+import ActionMenu from './ActionMenu';
 import { TablePanelSkeleton, CardGridSkeleton } from './SkeletonUI';
 
 const Icons = {
@@ -307,13 +308,13 @@ const formatTime = (isoString) => {
 };
 
 export default function FitnessClassManagement({ initialOpenSchedule = false }) {
-  const { user, hasRole, primaryRole } = useAuth();
+  const { user, hasRole, hasPermission, hasAnyPermission, primaryRole } = useAuth();
   const userId = user?.id;
-  const canSchedule = hasRole('owner') || hasRole('admin');
-  const canBookForOthers = hasRole('owner') || hasRole('admin') || hasRole('receptionist');
-  const canViewRoster = hasRole('owner') || hasRole('admin') || hasRole('trainer') || hasRole('receptionist');
+  const canSchedule = hasRole('owner') || hasPermission('classes.manage');
+  const canBookForOthers = hasRole('owner') || hasPermission('classes.manage');
+  const canViewRoster = hasRole('owner') || hasAnyPermission(['classes.view', 'classes.manage']);
   const isTrainer = primaryRole === 'trainer' || (!hasRole('owner') && !hasRole('admin') && hasRole('trainer'));
-  const isStaff = canSchedule || canBookForOthers || hasRole('trainer');
+  const isStaff = canSchedule || canBookForOthers || hasRole('trainer') || canViewRoster;
 
   // Core Data
   const [classes, setClasses] = useState([]);
@@ -521,21 +522,78 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
     }
   };
 
-  // Action Dropdown Menu State
-  const [openMenuClassId, setOpenMenuClassId] = useState(null);
-
-  // Close Action Dropdown on click outside
-  useEffect(() => {
-    const handleClickOutside = () => {
-      setOpenMenuClassId(null);
-    };
-    if (openMenuClassId) {
-      document.addEventListener('click', handleClickOutside);
+  const getClassMenuItems = (c, bookedCount, capacity, isStarted, isFull) => {
+    if (isStaff) {
+      return [
+        canViewRoster && {
+          id: 'roster',
+          label: `Open Roster (${bookedCount}/${capacity})`,
+          icon: <Icons.Users size={14} />,
+          onClick: () => handleOpenRoster(c),
+        },
+        canBookForOthers && {
+          id: 'book',
+          label: isStarted ? 'Booking Closed (Started)' : isFull ? 'Class Full (No Spots)' : 'Book Member Spot',
+          icon: <Icons.UserPlus size={14} color={isStarted || isFull ? '#94a3b8' : '#ff7a00'} />,
+          disabled: isFull || isStarted,
+          onClick: () => handleOpenBook(c),
+        },
+        canSchedule && {
+          id: 'edit',
+          label: isStarted ? 'Edit Session (Closed)' : 'Edit Session Details',
+          icon: <Icons.Edit size={14} color={isStarted ? '#94a3b8' : '#3b82f6'} />,
+          disabled: isStarted,
+          onClick: () => {
+            if (!isStarted) handleOpenEdit(c);
+          },
+        },
+        canSchedule && {
+          id: 'cancel',
+          label: isStarted ? 'Cancel Session (Closed)' : 'Cancel Session',
+          icon: <Icons.Trash2 size={14} color={isStarted ? '#94a3b8' : '#ef4444'} />,
+          tone: 'danger',
+          dividerBefore: true,
+          disabled: isStarted,
+          onClick: () => {
+            if (!isStarted) {
+              setCancelTargetClass(c);
+              setCancelReason('');
+            }
+          },
+        },
+      ];
     }
-    return () => {
-      document.removeEventListener('click', handleClickOutside);
-    };
-  }, [openMenuClassId]);
+
+    if (c.is_booked_by_current_user) {
+      return [
+        {
+          id: 'cancel-own',
+          label: 'Cancel Spot Reservation',
+          icon: <Icons.X size={14} />,
+          tone: 'danger',
+          disabled: isSubmitting,
+          onClick: () => handleCancelOwnBooking(c),
+        },
+      ];
+    }
+
+    return [
+      {
+        id: 'book-own',
+        label: isStarted ? 'Class Started (Closed)' : isFull ? 'Class Full' : c.price > 0 ? `Book Spot (${c.price} ETB)` : 'Reserve Spot',
+        icon: <Icons.Check size={14} />,
+        tone: 'primary',
+        disabled: isSubmitting || isFull || isStarted,
+        onClick: () => {
+          if (c.price > 0) {
+            handleOpenBook(c);
+          } else {
+            handleBookSelf(c);
+          }
+        },
+      },
+    ];
+  };
 
 
 
@@ -1696,94 +1754,79 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
                                 Cancel
                               </button>
                             </div>
-                          ) : b.status === 'pending' ? (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-primary"
-                                onClick={() => handleApproveBooking(b.id)}
-                                disabled={actionLoadingBookingId === b.id}
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', fontSize: 11.5, fontWeight: 700, background: '#10b981', borderColor: '#10b981' }}
-                                title="Approve booking and reserve spot"
-                              >
-                                {actionLoadingBookingId === b.id ? <span className="btn-spinner-tiny" /> : <Icons.Check size={12} />}
-                                <span>Approve Spot</span>
-                              </button>
-                              {canBookForOthers && (
-                                <button
-                                  type="button"
-                                  className="btn-roster-action-remove"
-                                  onClick={() => handlePromptRemoveBooking(b.id)}
-                                  disabled={actionLoadingBookingId === b.id}
-                                  title="Reject booking request"
-                                >
-                                  <Icons.Trash2 size={13} />
-                                </button>
-                              )}
-                            </div>
-                          ) : b.status === 'cancel_requested' ? (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
-                              <button
-                                type="button"
-                                className="btn btn-sm"
-                                onClick={() => handleApproveCancellation(b.id)}
-                                disabled={actionLoadingBookingId === b.id}
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', fontSize: 11.5, fontWeight: 700, background: '#ef4444', color: '#ffffff', border: 'none', borderRadius: 6 }}
-                                title="Approve cancellation and process refund"
-                              >
-                                {actionLoadingBookingId === b.id ? <span className="btn-spinner-tiny" /> : <Icons.Check size={12} />}
-                                <span>{b.refund_75_amount > 0 ? `Approve & 75% Refund (${b.refund_75_amount} ETB)` : 'Approve Cancel'}</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-secondary"
-                                onClick={() => handleRejectCancellation(b.id)}
-                                disabled={actionLoadingBookingId === b.id}
-                                style={{ padding: '4px 8px', fontSize: 11, fontWeight: 700 }}
-                                title="Reject cancellation request and restore spot"
-                              >
-                                <span>Reject Cancel</span>
-                              </button>
-                            </div>
                           ) : (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
-                              <button
-                                type="button"
-                                className={isAttended ? 'btn-roster-action-attended' : 'btn-roster-action-checkin'}
-                                onClick={() => handleCheckInToggle(b.id, b.status)}
-                                disabled={actionLoadingBookingId === b.id}
-                                title={isAttended ? 'Click to revert to Reserved' : 'Confirm attendee check-in'}
-                              >
-                                {actionLoadingBookingId === b.id ? (
-                                  <span className="btn-spinner-tiny" />
-                                ) : (
-                                  <Icons.Check size={12} />
-                                )}
-                                <span>{isAttended ? 'Attended' : 'Check In'}</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                className={`btn-roster-action-noshow ${isNoShow ? 'active' : ''}`}
-                                onClick={() => handleMarkNoShow(b.id)}
-                                disabled={actionLoadingBookingId === b.id}
-                                title="Mark member as No-Show"
-                              >
-                                No-Show
-                              </button>
-
-                              {canBookForOthers && (
-                                <button
-                                  type="button"
-                                  className="btn-roster-action-remove"
-                                  onClick={() => handlePromptRemoveBooking(b.id)}
-                                  disabled={actionLoadingBookingId === b.id}
-                                  title="Remove member reservation from roster"
-                                >
-                                  <Icons.Trash2 size={13} />
-                                </button>
-                              )}
-                            </div>
+                            <ActionMenu
+                              ariaLabel={`Actions for ${b.member?.name || 'attendee'}`}
+                              title="Attendee Actions"
+                              disabled={actionLoadingBookingId === b.id}
+                              items={
+                                b.status === 'pending'
+                                  ? [
+                                      {
+                                        id: 'approve-spot',
+                                        label: 'Approve Spot',
+                                        icon: <Icons.Check size={13} />,
+                                        tone: 'success',
+                                        disabled: actionLoadingBookingId === b.id,
+                                        onClick: () => handleApproveBooking(b.id),
+                                      },
+                                      canBookForOthers && {
+                                        id: 'reject-spot',
+                                        label: 'Reject Request',
+                                        icon: <Icons.Trash2 size={13} />,
+                                        tone: 'danger',
+                                        dividerBefore: true,
+                                        disabled: actionLoadingBookingId === b.id,
+                                        onClick: () => handlePromptRemoveBooking(b.id),
+                                      },
+                                    ]
+                                  : b.status === 'cancel_requested'
+                                    ? [
+                                        {
+                                          id: 'approve-cancel',
+                                          label: b.refund_75_amount > 0 ? `Approve & 75% Refund (${b.refund_75_amount} ETB)` : 'Approve Cancel',
+                                          icon: <Icons.Check size={13} />,
+                                          tone: 'danger',
+                                          disabled: actionLoadingBookingId === b.id,
+                                          onClick: () => handleApproveCancellation(b.id),
+                                        },
+                                        {
+                                          id: 'reject-cancel',
+                                          label: 'Reject Cancel (Restore)',
+                                          icon: <Icons.X size={13} />,
+                                          disabled: actionLoadingBookingId === b.id,
+                                          onClick: () => handleRejectCancellation(b.id),
+                                        },
+                                      ]
+                                    : [
+                                        {
+                                          id: 'toggle-checkin',
+                                          label: isAttended ? 'Revert to Reserved' : 'Confirm Check-In',
+                                          icon: <Icons.Check size={13} />,
+                                          tone: isAttended ? 'default' : 'success',
+                                          disabled: actionLoadingBookingId === b.id,
+                                          onClick: () => handleCheckInToggle(b.id, b.status),
+                                        },
+                                        {
+                                          id: 'no-show',
+                                          label: isNoShow ? 'Unmark No-Show' : 'Mark No-Show',
+                                          icon: <Icons.AlertTriangle size={13} />,
+                                          tone: 'warning',
+                                          disabled: actionLoadingBookingId === b.id,
+                                          onClick: () => handleMarkNoShow(b.id),
+                                        },
+                                        canBookForOthers && {
+                                          id: 'remove-booking',
+                                          label: 'Remove Reservation',
+                                          icon: <Icons.Trash2 size={13} />,
+                                          tone: 'danger',
+                                          dividerBefore: true,
+                                          disabled: actionLoadingBookingId === b.id,
+                                          onClick: () => handlePromptRemoveBooking(b.id),
+                                        },
+                                      ]
+                              }
+                            />
                           )}
                         </td>
                       </tr>
@@ -3192,118 +3235,25 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
                     </div>
 
                     {/* Card Footer Actions */}
-                    <div className="class-card-footer" style={{ padding: '8px 10px' }}>
-                      {isStaff ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
-                          {canBookForOthers && (
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm btn-card-book-member"
-                              onClick={() => handleOpenBook(c)}
-                              disabled={isStarted || isFull}
-                              title={isStarted ? 'Session already started or completed (booking closed)' : isFull ? 'Class is at max capacity' : 'Book a Member into this class'}
-                              style={{
-                                flex: 1.15,
-                                background: isStarted ? '#94a3b8' : isFull ? '#cbd5e1' : undefined,
-                                borderColor: isStarted ? '#94a3b8' : undefined,
-                                cursor: isStarted || isFull ? 'not-allowed' : 'pointer',
-                                opacity: isStarted ? 0.65 : 1,
-                                fontSize: 11,
-                                padding: '6px 8px',
-                              }}
-                            >
-                              <Icons.UserPlus size={13} />
-                              <span>{isStarted ? 'Closed (Started)' : isFull ? 'Full' : 'Book Member'}</span>
-                            </button>
-                          )}
-
-                          {canViewRoster && (
-                            <button
-                              type="button"
-                              className="btn-manage-roster"
-                              onClick={() => handleOpenRoster(c)}
-                              title="Open attendee roster and take attendance"
-                              style={{ flex: 1, padding: '6px 8px', fontSize: 11 }}
-                            >
-                              <Icons.Users size={13} />
-                              <span>Roster ({bookedCount}/{capacity})</span>
-                            </button>
-                          )}
-
-                          {canSchedule && (
-                            <div className="class-card-action-icons" style={{ display: 'flex', gap: 3 }}>
-                              <button
-                                type="button"
-                                className="btn-card-icon-action edit"
-                                onClick={() => handleOpenEdit(c)}
-                                disabled={isStarted}
-                                title={isStarted ? 'Cannot edit: class has already started or completed' : 'Edit Session Details'}
-                                style={isStarted ? { opacity: 0.35, cursor: 'not-allowed', pointerEvents: 'none' } : {}}
-                              >
-                                <Icons.Edit size={13} />
-                              </button>
-
-                              <button
-                                type="button"
-                                className="btn-card-icon-action cancel"
-                                onClick={() => {
-                                  if (!isStarted) {
-                                    setCancelTargetClass(c);
-                                    setCancelReason('');
-                                  }
-                                }}
-                                disabled={isStarted}
-                                title={isStarted ? 'Cannot cancel: class has already started or completed' : 'Cancel Session'}
-                                style={isStarted ? { opacity: 0.35, cursor: 'not-allowed', pointerEvents: 'none' } : {}}
-                              >
-                                <Icons.Trash2 size={13} />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        /* Member Self-Reservation */
-                        <div style={{ width: '100%' }}>
-                          {c.is_booked_by_current_user ? (
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              style={{ width: '100%', color: '#ef4444', borderColor: 'rgba(239, 68, 68, 0.3)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-                              onClick={() => handleCancelOwnBooking(c)}
-                              disabled={isSubmitting}
-                            >
-                              <Icons.Check size={14} />
-                              <span>Spot Confirmed (Cancel Booking)</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              style={{
-                                width: '100%',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                gap: 6,
-                                background: isStarted ? '#94a3b8' : undefined,
-                                borderColor: isStarted ? '#94a3b8' : undefined,
-                                cursor: isStarted || isFull ? 'not-allowed' : 'pointer',
-                                opacity: isStarted ? 0.65 : 1,
-                              }}
-                              onClick={() => {
-                                if (c.price > 0) {
-                                  handleOpenBook(c);
-                                } else {
-                                  handleBookSelf(c);
-                                }
-                              }}
-                              disabled={isSubmitting || isFull || isStarted}
-                            >
-                              <span>{isStarted ? 'Class Started (Closed)' : isFull ? 'Class Full' : c.price > 0 ? `Book Spot (${c.price} ETB)` : 'Reserve Spot'}</span>
-                            </button>
-                          )}
-                        </div>
-                      )}
+                    <div className="class-card-footer" style={{ padding: '8px 12px', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 11.5, fontWeight: 700, color: c.is_booked_by_current_user ? '#10b981' : 'var(--gym-text-muted, #64748b)' }}>
+                        {isStaff
+                          ? `${bookedCount}/${capacity} spots filled`
+                          : c.is_booked_by_current_user
+                            ? 'Spot Confirmed'
+                            : isStarted
+                              ? 'Session Started'
+                              : isFull
+                                ? 'Class Full'
+                                : c.price > 0
+                                  ? `${Number(c.price).toLocaleString()} ETB`
+                                  : 'Open Pass Spot'}
+                      </span>
+                      <ActionMenu
+                        ariaLabel={`Actions for ${c.name}`}
+                        title="Class Actions"
+                        items={getClassMenuItems(c, bookedCount, capacity, isStarted, isFull)}
+                      />
                     </div>
                   </div>
                 );
@@ -3440,146 +3390,11 @@ export default function FitnessClassManagement({ initialOpenSchedule = false }) 
                           )}
                         </td>
                         <td style={{ textAlign: 'right' }}>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, justifyContent: 'flex-end' }}>
-                            {isStaff ? (
-                              <>
-                                {canViewRoster && (
-                                  <button
-                                    type="button"
-                                    className="btn-manage-roster"
-                                    style={{ padding: '4px 9px', fontSize: 11, borderRadius: 6 }}
-                                    onClick={() => handleOpenRoster(c)}
-                                    title={`Open attendee roster (${bookedCount}/${capacity})`}
-                                  >
-                                    <Icons.Users size={12} />
-                                    <span>Roster ({bookedCount})</span>
-                                  </button>
-                                )}
-
-                                {(canBookForOthers || canSchedule) && (
-                                  <div className="gymflow-dropdown-wrap">
-                                    <button
-                                      type="button"
-                                      className={`btn-tbl-more ${openMenuClassId === `table-${c.id}` ? 'active' : ''}`}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setOpenMenuClassId(openMenuClassId === `table-${c.id}` ? null : `table-${c.id}`);
-                                      }}
-                                      title="More Management Actions"
-                                      aria-label="Actions menu"
-                                      style={{ width: 26, height: 26, borderRadius: 6 }}
-                                    >
-                                      <Icons.MoreVertical size={13} />
-                                    </button>
-
-                                    {openMenuClassId === `table-${c.id}` && (
-                                      <div
-                                        className="gymflow-dropdown-menu"
-                                        style={{ right: 0, top: 'calc(100% + 4px)', zIndex: 120, minWidth: 190 }}
-                                        onClick={(e) => e.stopPropagation()}
-                                      >
-                                        {canBookForOthers && (
-                                          <button
-                                            type="button"
-                                            className="dropdown-item"
-                                            onClick={() => {
-                                              setOpenMenuClassId(null);
-                                              handleOpenBook(c);
-                                            }}
-                                            disabled={isFull || isStarted}
-                                            style={isStarted || isFull ? { opacity: 0.5, cursor: 'not-allowed' } : {}}
-                                          >
-                                            <Icons.UserPlus size={14} color={isStarted ? '#94a3b8' : '#ff7a00'} />
-                                            <span>{isStarted ? 'Booking Closed (Started)' : isFull ? 'Class Full (No Spots)' : 'Book Member Spot'}</span>
-                                          </button>
-                                        )}
-
-                                        {canSchedule && (
-                                          <>
-                                            <button
-                                              type="button"
-                                              className="dropdown-item"
-                                              onClick={() => {
-                                                if (!isStarted) {
-                                                  setOpenMenuClassId(null);
-                                                  handleOpenEdit(c);
-                                                }
-                                              }}
-                                              disabled={isStarted}
-                                              style={isStarted ? { opacity: 0.4, cursor: 'not-allowed', pointerEvents: 'none' } : {}}
-                                            >
-                                              <Icons.Edit size={14} color={isStarted ? '#94a3b8' : '#3b82f6'} />
-                                              <span>{isStarted ? 'Edit Session (Closed — Started)' : 'Edit Session Details'}</span>
-                                            </button>
-
-                                            <div className="dropdown-divider" />
-
-                                            <button
-                                              type="button"
-                                              className="dropdown-item text-danger"
-                                              onClick={() => {
-                                                if (!isStarted) {
-                                                  setOpenMenuClassId(null);
-                                                  setCancelTargetClass(c);
-                                                  setCancelReason('');
-                                                }
-                                              }}
-                                              disabled={isStarted}
-                                              style={isStarted ? { opacity: 0.4, cursor: 'not-allowed', pointerEvents: 'none' } : {}}
-                                            >
-                                              <Icons.Trash2 size={14} color={isStarted ? '#94a3b8' : '#ef4444'} />
-                                              <span>{isStarted ? 'Cancel Session (Closed — Started)' : 'Cancel Session'}</span>
-                                            </button>
-                                          </>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </>
-                            ) : (
-                              /* Regular Member Actions in Table */
-                              c.is_booked_by_current_user ? (
-                                <button
-                                  type="button"
-                                  className="btn btn-secondary btn-xs"
-                                  style={{ color: '#ef4444', borderColor: 'rgba(239, 68, 68, 0.3)', padding: '4px 8px', fontSize: 11 }}
-                                  onClick={() => handleCancelOwnBooking(c)}
-                                  disabled={isSubmitting}
-                                  title="Cancel your reservation for this class"
-                                >
-                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                    <Icons.X size={12} />
-                                    <span>Cancel Spot</span>
-                                  </span>
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="btn btn-primary btn-xs"
-                                  style={{
-                                    padding: '4px 9px',
-                                    fontSize: 11,
-                                    background: isStarted ? '#94a3b8' : undefined,
-                                    borderColor: isStarted ? '#94a3b8' : undefined,
-                                    cursor: isStarted || isFull ? 'not-allowed' : 'pointer',
-                                    opacity: isStarted ? 0.65 : 1,
-                                  }}
-                                  onClick={() => {
-                                    if (c.price > 0) {
-                                      handleOpenBook(c);
-                                    } else {
-                                      handleBookSelf(c);
-                                    }
-                                  }}
-                                  disabled={isSubmitting || isFull || isStarted}
-                                  title={isStarted ? 'Class already started or completed' : isFull ? 'Class is at max capacity' : 'Reserve spot in this class'}
-                                >
-                                  {isStarted ? 'Started' : isFull ? 'Full' : c.price > 0 ? `Book (${c.price} ETB)` : 'Reserve Spot'}
-                                </button>
-                              )
-                            )}
-                          </div>
+                          <ActionMenu
+                            ariaLabel={`Actions for ${c.name}`}
+                            title="Class Actions"
+                            items={getClassMenuItems(c, bookedCount, capacity, isStarted, isFull)}
+                          />
                         </td>
                       </tr>
                     );
