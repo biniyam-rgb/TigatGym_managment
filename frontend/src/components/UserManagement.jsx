@@ -3,6 +3,9 @@ import apiClient from '../services/api';
 import { useAuth } from '../context/useAuth';
 import useDebounce from '../hooks/useDebounce';
 import { TableSkeletonRows } from './SkeletonUI';
+import ResetUserPasswordModal from './ResetUserPasswordModal';
+import ActionMenu from './ActionMenu';
+import PermissionSelector from './PermissionSelector';
 import {
   validateHumanName,
   validatePhoneNumber,
@@ -19,12 +22,51 @@ const Icons = {
       <line x1="21" y1="21" x2="16.65" y2="16.65" />
     </svg>
   ),
+  Shield: ({ size = 14 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    </svg>
+  ),
+  Check: ({ size = 14 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  ),
+  Clock: ({ size = 14 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <polyline points="12 6 12 12 16 14" />
+    </svg>
+  ),
+  AlertTriangle: ({ size = 14 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+      <line x1="12" y1="9" x2="12" y2="13" />
+      <line x1="12" y1="17" x2="12.01" y2="17" />
+    </svg>
+  ),
+  Key: ({ size = 14 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="7.5" cy="15.5" r="5.5" />
+      <path d="m21 2-9.6 9.6" />
+      <path d="m15.5 7.5 3 3L22 7l-3-3" />
+    </svg>
+  ),
+  Trash: ({ size = 14 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+    </svg>
+  ),
 };
 
 export default function UserManagement() {
-  const { user: currentUser, hasRole } = useAuth();
+  const { user: currentUser, hasRole, hasPermission } = useAuth();
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
+  const [permissionCatalog, setPermissionCatalog] = useState([]);
+  const [roleDefaults, setRoleDefaults] = useState({});
+  const [grantableKeys, setGrantableKeys] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 250);
@@ -45,10 +87,16 @@ export default function UserManagement() {
     email: '',
     phone: '',
     password: 'Password123!',
-    role: 'member',
+    role: 'receptionist',
     status: 'active',
+    permissions: null,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Granular Permissions Edit Modal state
+  const [permModalUser, setPermModalUser] = useState(null);
+  const [permSelection, setPermSelection] = useState(null);
+  const [isSavingPerms, setIsSavingPerms] = useState(false);
 
   // Role Assignment Modal state
   const [roleModalUser, setRoleModalUser] = useState(null);
@@ -58,6 +106,9 @@ export default function UserManagement() {
   const [suspendModalUser, setSuspendModalUser] = useState(null);
   const [suspensionReason, setSuspensionReason] = useState('');
   const [isSuspending, setIsSuspending] = useState(false);
+
+  // Admin Password Reset Modal state
+  const [passwordResetTarget, setPasswordResetTarget] = useState(null);
 
   const PRESET_SUSPENSION_REASONS = [
     'Facility Rule Violation',
@@ -91,13 +142,16 @@ export default function UserManagement() {
     }
   }, [debouncedSearch, selectedRole, selectedStatus, page]);
 
-  // Load roles once on mount
+  // Load roles and permission catalog metadata once on mount
   useEffect(() => {
     let ignore = false;
     apiClient.getRoles()
       .then((rolesRes) => {
-        if (!ignore && rolesRes?.roles) {
-          setRoles(rolesRes.roles);
+        if (!ignore && rolesRes) {
+          if (rolesRes.roles) setRoles(rolesRes.roles);
+          if (Array.isArray(rolesRes.permission_catalog)) setPermissionCatalog(rolesRes.permission_catalog);
+          if (rolesRes.role_defaults) setRoleDefaults(rolesRes.role_defaults);
+          if (Array.isArray(rolesRes.grantable_permissions)) setGrantableKeys(rolesRes.grantable_permissions);
         }
       })
       .catch((err) => console.warn('Could not fetch roles list:', err.message));
@@ -166,7 +220,12 @@ export default function UserManagement() {
 
     setIsSubmitting(true);
     try {
-      await apiClient.createUser(createForm);
+      const payload = { ...createForm };
+      if (!canConfigurePermissions || ['owner', 'member'].includes(payload.role) || payload.permissions === null) {
+        delete payload.permissions;
+      }
+
+      await apiClient.createUser(payload);
       setNotification({ type: 'success', message: `User "${createForm.name}" created successfully.` });
       setIsCreateOpen(false);
       setCreateForm({
@@ -174,8 +233,9 @@ export default function UserManagement() {
         email: '',
         phone: '',
         password: 'Password123!',
-        role: 'member',
+        role: 'receptionist',
         status: 'active',
+        permissions: null,
       });
       setFormErrors({});
       fetchUsers();
@@ -297,6 +357,37 @@ export default function UserManagement() {
 
   const isOwner = hasRole('owner');
   const isAdmin = hasRole('admin');
+  const canManageUsers = isOwner || hasPermission('users.manage');
+  const canConfigurePermissions = isOwner || (isAdmin && hasPermission('users.permissions'));
+
+  const handleOpenPermissionsModal = (targetUser) => {
+    const primaryTargetRole = targetUser?.roles?.[0]?.name || targetUser?.primary_role || 'receptionist';
+    const currentPerms = Array.isArray(targetUser?.permissions)
+      ? targetUser.permissions
+      : (roleDefaults[primaryTargetRole] || []);
+    setPermModalUser(targetUser);
+    setPermSelection(currentPerms);
+  };
+
+  const handleSaveUserPermissions = async (nextPermissions = permSelection) => {
+    if (!permModalUser) return;
+    setIsSavingPerms(true);
+    try {
+      const res = await apiClient.updateUserPermissions(permModalUser.id, nextPermissions);
+      setNotification({
+        type: 'success',
+        message: res?.message || `Permissions updated for ${permModalUser.name}.`,
+      });
+      setPermModalUser(null);
+      setPermSelection(null);
+      fetchUsers();
+      window.dispatchEvent(new CustomEvent('gymcore:refresh'));
+    } catch (err) {
+      setNotification({ type: 'danger', message: err.message || 'Failed to update permissions.' });
+    } finally {
+      setIsSavingPerms(false);
+    }
+  };
 
   return (
     <div className="user-management-section">
@@ -306,7 +397,7 @@ export default function UserManagement() {
           <span className="text-muted">Total accounts registered: {totalCount}</span>
         </div>
 
-        {(isOwner || isAdmin) && (
+        {canManageUsers && (
           <button
             type="button"
             className="btn btn-primary"
@@ -450,6 +541,11 @@ export default function UserManagement() {
                 const userRoles = u.roles || [];
                 const roleNames = userRoles.map((r) => r.name);
                 const isTargetOwner = roleNames.includes('owner');
+                const isTargetAdmin = roleNames.includes('admin');
+                const canModifyTarget = isOwner || (canManageUsers && isAdmin && !isTargetOwner && !isTargetAdmin);
+                const canEditTargetPermissions = canConfigurePermissions
+                  && u.id !== currentUser?.id
+                  && (isOwner || (!isTargetOwner && !isTargetAdmin));
 
                 return (
                   <tr key={u.id} className={u.id === currentUser?.id ? 'row-current-user' : ''}>
@@ -473,7 +569,7 @@ export default function UserManagement() {
                         {userRoles.map((r) => (
                           <span key={r.id} className={`role-pill role-pill-${r.name}`}>
                             {r.display_name}
-                            {(isOwner || (isAdmin && !isTargetOwner)) && userRoles.length > 1 && (
+                            {canModifyTarget && userRoles.length > 1 && (
                               <button
                                 type="button"
                                 className="btn-remove-role"
@@ -485,7 +581,15 @@ export default function UserManagement() {
                             )}
                           </span>
                         ))}
-                        {(isOwner || (isAdmin && !isTargetOwner)) && (
+                        {u.has_custom_permissions && !isTargetOwner && (
+                          <span
+                            className="perm-tag tag-amber"
+                            title="This user has customized granular permissions"
+                          >
+                            Custom Access ({Array.isArray(u.permissions) ? u.permissions.length : 0})
+                          </span>
+                        )}
+                        {canModifyTarget && (
                           <button
                             type="button"
                             className="btn-add-role-tiny"
@@ -527,32 +631,61 @@ export default function UserManagement() {
                       {u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}
                     </td>
                     <td className="text-right">
-                      <div className="action-buttons-group">
-                        {/* Status switcher */}
-                        {(isOwner || (isAdmin && !isTargetOwner)) && u.id !== currentUser?.id && (
-                          <select
-                            className="status-dropdown-sm"
-                            value={u.status}
-                            onChange={(e) => handleStatusChange(u, e.target.value)}
-                          >
-                            <option value="active">Active</option>
-                            <option value="inactive">Inactive</option>
-                            <option value="suspended">Suspended</option>
-                          </select>
-                        )}
-
-                        {/* Delete button */}
-                        {(isOwner || (isAdmin && !isTargetOwner)) && u.id !== currentUser?.id && (
-                          <button
-                            type="button"
-                            className="btn-action-icon btn-danger-icon"
-                            onClick={() => handleDeleteUser(u)}
-                            title="Delete user"
-                          >
-                            🗑️
-                          </button>
-                        )}
-                      </div>
+                      <ActionMenu
+                        ariaLabel={`Actions for ${u.name}`}
+                        title="Account Actions"
+                        items={[
+                          canEditTargetPermissions && {
+                            id: 'edit-permissions',
+                            label: 'Configure Permissions',
+                            icon: <Icons.Shield size={14} />,
+                            onClick: () => handleOpenPermissionsModal(u),
+                          },
+                          canModifyTarget && u.id !== currentUser?.id && u.status !== 'active' && {
+                            id: 'set-active',
+                            label: 'Set Status: Active',
+                            icon: <Icons.Check size={14} />,
+                            tone: 'success',
+                            dividerBefore: canEditTargetPermissions,
+                            onClick: () => handleStatusChange(u, 'active'),
+                          },
+                          canModifyTarget && u.id !== currentUser?.id && u.status !== 'inactive' && {
+                            id: 'set-inactive',
+                            label: 'Set Status: Inactive',
+                            icon: <Icons.Clock size={14} />,
+                            tone: 'warning',
+                            onClick: () => handleStatusChange(u, 'inactive'),
+                          },
+                          canModifyTarget && u.id !== currentUser?.id && u.status !== 'suspended' && {
+                            id: 'set-suspended',
+                            label: 'Suspend Account',
+                            icon: <Icons.AlertTriangle size={14} />,
+                            tone: 'warning',
+                            onClick: () => handleStatusChange(u, 'suspended'),
+                          },
+                          (isOwner || (canManageUsers && isAdmin && !isTargetOwner && (!isTargetAdmin || u.id === currentUser?.id))) && {
+                            id: 'reset-password',
+                            label: 'Reset Password',
+                            icon: <Icons.Key size={14} />,
+                            dividerBefore: u.id !== currentUser?.id,
+                            onClick: () =>
+                              setPasswordResetTarget({
+                                userId: u.id,
+                                name: u.name,
+                                email: u.email,
+                                subtitle: u.email,
+                              }),
+                          },
+                          canModifyTarget && u.id !== currentUser?.id && {
+                            id: 'delete-user',
+                            label: 'Delete User',
+                            icon: <Icons.Trash size={14} />,
+                            tone: 'danger',
+                            dividerBefore: true,
+                            onClick: () => handleDeleteUser(u),
+                          },
+                        ]}
+                      />
                     </td>
                   </tr>
                 );
@@ -588,7 +721,10 @@ export default function UserManagement() {
       {/* Create User Modal */}
       {isCreateOpen && (
         <div className="modal-backdrop" onClick={() => setIsCreateOpen(false)}>
-          <div className="modal-card modal-wide-lg" onClick={(e) => e.stopPropagation()}>
+          <div
+            className={`modal-card ${canConfigurePermissions && !['owner', 'member'].includes(createForm.role) ? 'modal-wide-xl' : 'modal-wide-lg'}`}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="renew-modal-header">
               <div className="renew-header-left">
                 <div className="renew-header-icon">
@@ -602,7 +738,7 @@ export default function UserManagement() {
                 <div>
                   <h3 className="renew-header-title">Create New User Account</h3>
                   <div className="renew-header-sub">
-                    Provision staff or role-based access to GymCore
+                    Provision staff credentials and select exact module permissions
                   </div>
                 </div>
               </div>
@@ -619,7 +755,17 @@ export default function UserManagement() {
               </button>
             </div>
             <form onSubmit={handleCreateUser} className="modal-form">
-              <div className="modal-grid-2">
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns:
+                    canConfigurePermissions && !['owner', 'member'].includes(createForm.role)
+                      ? 'minmax(300px, 370px) minmax(0, 1fr)'
+                      : '1fr 1fr',
+                  gap: 18,
+                  alignItems: 'start',
+                }}
+              >
                 <div className="modal-col">
                   <div className="form-group" style={{ margin: 0 }}>
                     <label>Full Name *</label>
@@ -667,9 +813,7 @@ export default function UserManagement() {
                     />
                     <FieldError error={formErrors.phone} />
                   </div>
-                </div>
 
-                <div className="modal-col">
                   <div className="form-group" style={{ margin: 0 }}>
                     <label>Temporary Password *</label>
                     <input
@@ -692,10 +836,16 @@ export default function UserManagement() {
                       <select
                         className="form-control"
                         value={createForm.role}
-                        onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
+                        onChange={(e) =>
+                          setCreateForm({
+                            ...createForm,
+                            role: e.target.value,
+                            permissions: null,
+                          })
+                        }
                       >
                         {roles
-                          .filter((r) => isOwner || r.name !== 'owner')
+                          .filter((r) => isOwner || !['owner', 'admin'].includes(r.name))
                           .map((r) => (
                             <option key={r.id} value={r.name}>
                               {r.display_name}
@@ -718,6 +868,43 @@ export default function UserManagement() {
                     </div>
                   </div>
                 </div>
+
+                {canConfigurePermissions && !['owner', 'member'].includes(createForm.role) ? (
+                  <div className="modal-col" style={{ gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <label style={{ fontSize: 12, fontWeight: 700, margin: 0 }}>
+                        Module Permissions ({createForm.role === 'admin' ? 'Admin Scope' : createForm.role === 'trainer' ? 'Coach Scope' : 'Front Desk Scope'})
+                      </label>
+                    </div>
+                    <PermissionSelector
+                      catalog={permissionCatalog}
+                      roleDefaults={roleDefaults}
+                      grantableKeys={grantableKeys}
+                      targetRole={createForm.role}
+                      value={createForm.permissions}
+                      onChange={(nextKeys, meta) =>
+                        setCreateForm((prev) => ({
+                          ...prev,
+                          permissions: meta?.resetToDefault ? null : nextKeys,
+                        }))
+                      }
+                      compact
+                      isActorOwner={isOwner}
+                    />
+                  </div>
+                ) : (
+                  <div className="modal-col">
+                    <PermissionSelector
+                      catalog={permissionCatalog}
+                      roleDefaults={roleDefaults}
+                      grantableKeys={grantableKeys}
+                      targetRole={createForm.role}
+                      value={null}
+                      onChange={() => {}}
+                      isActorOwner={isOwner}
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="renew-modal-footer">
@@ -738,6 +925,79 @@ export default function UserManagement() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Configure User Permissions Modal */}
+      {permModalUser && (
+        <div className="modal-backdrop" onClick={() => !isSavingPerms && setPermModalUser(null)}>
+          <div className="modal-card modal-wide-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="renew-modal-header">
+              <div className="renew-header-left">
+                <div className="renew-header-icon">
+                  <Icons.Shield size={18} />
+                </div>
+                <div>
+                  <h3 className="renew-header-title">Configure Permissions: {permModalUser.name}</h3>
+                  <div className="renew-header-sub">
+                    Choose what <strong>{permModalUser.name}</strong> ({permModalUser.roles?.[0]?.display_name || 'Staff'}) can and cannot do across GymCore
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => !isSavingPerms && setPermModalUser(null)}
+                aria-label="Close modal"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+
+            <PermissionSelector
+              catalog={permissionCatalog}
+              roleDefaults={roleDefaults}
+              grantableKeys={grantableKeys}
+              targetRole={permModalUser.roles?.[0]?.name || 'receptionist'}
+              value={permSelection}
+              onChange={(nextKeys) => setPermSelection(nextKeys)}
+              compact
+              disabled={isSavingPerms}
+              isActorOwner={isOwner}
+            />
+
+            <div className="renew-modal-footer" style={{ justifyContent: 'space-between' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isSavingPerms}
+                onClick={() => handleSaveUserPermissions(null)}
+              >
+                Restore Standard Role Defaults
+              </button>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setPermModalUser(null)}
+                  disabled={isSavingPerms}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="renew-btn-primary"
+                  disabled={isSavingPerms}
+                  onClick={() => handleSaveUserPermissions(permSelection || [])}
+                >
+                  {isSavingPerms ? 'Saving...' : 'Save Permissions'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -916,6 +1176,14 @@ export default function UserManagement() {
             </form>
           </div>
         </div>
+      )}
+      {passwordResetTarget && (
+        <ResetUserPasswordModal
+          key={passwordResetTarget.userId}
+          targetUser={passwordResetTarget}
+          onClose={() => setPasswordResetTarget(null)}
+          onSuccess={(msg) => setNotification({ type: 'success', message: msg })}
+        />
       )}
     </div>
   );
