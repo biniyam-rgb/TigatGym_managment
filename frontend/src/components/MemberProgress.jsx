@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import apiClient from '../services/api';
 import { useAuth } from '../context/useAuth';
+import ActionMenu from './ActionMenu';
 import { validateWorkoutSetMetrics, FieldError } from '../utils/validation';
 import './TrainerDashboard.css';
 
@@ -1457,35 +1458,19 @@ export default function MemberProgress({ initialMemberId = null, initialExercise
                             )}
                           </td>
                           <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-xs"
-                              onClick={() => setSelectedLog(l)}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 5,
-                                fontWeight: 600,
-                                fontSize: 11.5,
-                              }}
-                              title="View set details & coach notes"
-                            >
-                              <Icons.Eye size={12} />
-                              <span>Details</span>
-                              {l.notes && (
-                                <span
-                                  style={{
-                                    width: 6,
-                                    height: 6,
-                                    borderRadius: '50%',
-                                    background: '#ff7a00',
-                                    display: 'inline-block',
-                                    marginLeft: 2,
-                                  }}
-                                  title="Has coach notes"
-                                />
-                              )}
-                            </button>
+                            <ActionMenu
+                              ariaLabel={`Actions for workout log #${l.id}`}
+                              title="Log Actions"
+                              items={[
+                                {
+                                  id: 'view-details',
+                                  label: l.notes ? 'View Details & Coach Notes' : 'View Set Details',
+                                  icon: <Icons.Eye size={13} />,
+                                  dotColor: l.notes ? '#ff7a00' : undefined,
+                                  onClick: () => setSelectedLog(l),
+                                },
+                              ]}
+                            />
                           </td>
                         </tr>
                       ))}

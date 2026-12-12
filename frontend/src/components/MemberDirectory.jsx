@@ -6,6 +6,8 @@ import QRCodeDisplay from './QRCodeDisplay';
 import BrandLogo from './BrandLogo';
 import PermanentMemberCard from './PermanentMemberCard';
 import MembershipRenewModal from './MembershipRenewModal';
+import ResetUserPasswordModal from './ResetUserPasswordModal';
+import ActionMenu from './ActionMenu';
 import { TableSkeletonRows } from './SkeletonUI';
 import { calculateAge, validateMemberForm, validateSingleField } from '../utils/memberValidators';
 
@@ -169,7 +171,16 @@ const Icons = {
       <path d="M21 3v5h-5" />
     </svg>
   ),
+  Key: ({ size = 14, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="7.5" cy="15.5" r="5.5" />
+      <path d="m21 2-9.6 9.6" />
+      <path d="m15.5 7.5 3 3L22 7l-3-3" />
+    </svg>
+  ),
 };
+
+const createChapaMerchantRef = () => `TG-${Date.now().toString().slice(-8)}`;
 
 const CHAPA_PROVIDERS = [
   { id: 'telebirr', name: 'Telebirr', badge: 'Ethio Telecom', color: '#0284c7', icon: '📱' },
@@ -185,7 +196,7 @@ export default function MemberDirectory({
   initialMemberId = null,
   initialNavToken = 0,
 }) {
-  const { user, hasRole, primaryRole } = useAuth();
+  const { user, hasRole, hasPermission, hasAnyPermission, primaryRole } = useAuth();
   const [members, setMembers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState(initialSearch);
@@ -286,6 +297,25 @@ export default function MemberDirectory({
     new_trainer_id: '',
     reason: '',
   });
+  const [suspendModalMember, setSuspendModalMember] = useState(null);
+  const [suspensionReason, setSuspensionReason] = useState('');
+  const [isSuspending, setIsSuspending] = useState(false);
+  const [passwordResetMember, setPasswordResetMember] = useState(null);
+  const [sortField, setSortField] = useState('name');
+  const [sortDir, setSortDir] = useState('asc'); // 'asc' | 'desc'
+  const [checkingInId, setCheckingInId] = useState(null);
+  const [isExporting, setIsExporting] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+
+  // Plan Renewal / Assignment Modal State
+  const [renewingMember, setRenewingMember] = useState(null);
+  const [renewForm, setRenewForm] = useState({
+    membership_plan_id: '',
+    start_date: '',
+    notes: '',
+  });
+  const [isRenewSubmitting, setIsRenewSubmitting] = useState(false);
+  const [renewErrors, setRenewErrors] = useState({});
 
   const handleOpenAssignCoach = (member) => {
     setAssignCoachModalMember(member);
@@ -384,14 +414,15 @@ export default function MemberDirectory({
     };
   }, [stopChapaTimers]);
 
-  const isStaff = hasRole('owner') || hasRole('admin') || hasRole('receptionist');
-  const isManagement = hasRole('owner') || hasRole('admin');
+  const isOwner = hasRole('owner');
+  const isStaff = isOwner || hasAnyPermission(['members.view', 'members.create', 'members.edit', 'members.manage_status']);
+  const canCreateMember = isOwner || hasPermission('members.create');
+  const canEditMember = isOwner || hasPermission('members.edit');
+  const canRenewMember = isOwner || hasPermission('memberships.manage');
+  const canCheckInMember = isOwner || hasPermission('attendance.manage');
+  const isManagement = isOwner || hasPermission('members.manage_status');
+  const canResetMemberPassword = isOwner || hasPermission('users.manage') || hasPermission('members.manage_status');
   const isTrainer = (primaryRole === 'trainer' || hasRole('trainer')) && !hasRole('owner') && !hasRole('admin');
-
-  // Member Suspension Reason Modal state
-  const [suspendModalMember, setSuspendModalMember] = useState(null);
-  const [suspensionReason, setSuspensionReason] = useState('');
-  const [isSuspending, setIsSuspending] = useState(false);
 
   const handlePromptSuspendMember = (member) => {
     setSuspendModalMember(member);
@@ -710,7 +741,7 @@ export default function MemberDirectory({
     stopChapaTimers();
     setChapaElapsedSeconds(0);
 
-    let activeMerchantRef = `TG-${Date.now().toString().slice(-8)}`;
+    let activeMerchantRef = createChapaMerchantRef();
     const returnUrl = window.location.origin + window.location.pathname + '?payment=chapa';
 
     try {
@@ -1143,24 +1174,6 @@ export default function MemberDirectory({
     }
   };
 
-  // Additional Table Features: Sorting, Instant Check-In, Context Menu & CSV/Excel Export
-  const [sortField, setSortField] = useState('name');
-  const [sortDir, setSortDir] = useState('asc'); // 'asc' | 'desc'
-  const [checkingInId, setCheckingInId] = useState(null);
-  const [openMenuMemberId, setOpenMenuMemberId] = useState(null);
-  const [isExporting, setIsExporting] = useState(false);
-  const [showExportMenu, setShowExportMenu] = useState(false);
-
-  // Plan Renewal / Assignment Modal State
-  const [renewingMember, setRenewingMember] = useState(null);
-  const [renewForm, setRenewForm] = useState({
-    membership_plan_id: '',
-    start_date: '',
-    notes: '',
-  });
-  const [isRenewSubmitting, setIsRenewSubmitting] = useState(false);
-  const [renewErrors, setRenewErrors] = useState({});
-
   const handleOpenRenewModal = useCallback(async (m) => {
     setRenewingMember(m);
     setRenewErrors({});
@@ -1318,19 +1331,105 @@ export default function MemberDirectory({
     }
   };
 
-  // Close floating dropdowns on click outside
+  // Close export menu on click outside
   useEffect(() => {
     const handleClickOutside = () => {
-      setOpenMenuMemberId(null);
       setShowExportMenu(false);
     };
-    if (openMenuMemberId !== null || showExportMenu) {
+    if (showExportMenu) {
       document.addEventListener('click', handleClickOutside);
     }
     return () => {
       document.removeEventListener('click', handleClickOutside);
     };
-  }, [openMenuMemberId, showExportMenu]);
+  }, [showExportMenu]);
+
+  const getMemberMenuItems = (m) => [
+    {
+      id: 'pass',
+      label: 'View Card & Member Details',
+      icon: <Icons.QrCode size={14} color="#ff7a00" />,
+      onClick: () => setSelectedMember(m),
+    },
+    canEditMember && {
+      id: 'edit',
+      label: 'Edit Profile Details',
+      icon: <Icons.Edit size={14} />,
+      onClick: () => handleOpenEdit(m),
+    },
+    canRenewMember && {
+      id: 'renew',
+      label: 'Renew / Assign Plan',
+      icon: <Icons.Refresh size={14} />,
+      onClick: () => handleOpenRenewModal(m),
+    },
+    canEditMember && (
+      !m.assigned_trainer
+        ? {
+            id: 'assign-coach',
+            label: 'Add Personal Coach',
+            icon: <Icons.Dumbbell size={14} color="#ea580c" />,
+            onClick: () => handleOpenAssignCoach(m),
+          }
+        : {
+            id: 'change-coach',
+            label: 'Switch / Change Coach',
+            icon: <Icons.RotateCw size={14} color="#0284c7" />,
+            onClick: () => handleOpenChangeCoach(m),
+          }
+    ),
+    canCheckInMember && m.status === 'active' && {
+      id: 'checkin',
+      label: checkingInId === m.id ? 'Checking In...' : 'Quick Check-In',
+      icon: <Icons.CheckCircle size={14} />,
+      disabled: checkingInId === m.id,
+      onClick: () => handleQuickCheckIn(m),
+    },
+    canEditMember && {
+      id: 'regen-qr',
+      label: 'Regenerate QR Token',
+      icon: <Icons.Zap size={14} />,
+      onClick: () => handleRegenerateQr(m.id),
+    },
+    isManagement && (
+      m.status === 'suspended'
+        ? {
+            id: 'reactivate',
+            label: 'Reactivate Account',
+            icon: <Icons.Check size={14} />,
+            tone: 'success',
+            dividerBefore: true,
+            onClick: () => handleReactivateMember(m),
+          }
+        : {
+            id: 'suspend',
+            label: 'Suspend Member',
+            icon: <Icons.AlertTriangle size={14} />,
+            tone: 'warning',
+            dividerBefore: true,
+            onClick: () => handlePromptSuspendMember(m),
+          }
+    ),
+    canResetMemberPassword && m.user_id && {
+      id: 'reset-pass',
+      label: 'Reset Password',
+      icon: <Icons.Key size={14} />,
+      onClick: () =>
+        setPasswordResetMember({
+          userId: m.user_id,
+          name: m.name,
+          email: m.email,
+          subtitle: m.member_code,
+        }),
+    },
+    isManagement && {
+      id: 'delete',
+      label: 'Delete Member',
+      icon: <Icons.Trash size={14} />,
+      tone: 'danger',
+      onClick: () => handlePromptDeleteMember(m),
+    },
+  ];
 
   const handleSort = (field) => {
     if (sortField === field) {
@@ -1624,7 +1723,7 @@ export default function MemberDirectory({
         color: diffDays === 0 ? 'text-warning' : 'text-red'
       };
     }
-    return { text: `IN ${diffDays} DAYS`, isExpired: false, date: formattedDate, color: 'text-green' };
+    return { text: diffDays === 1 ? 'IN 1 DAY' : `IN ${diffDays} DAYS`, isExpired: false, date: formattedDate, color: 'text-green' };
   };
 
   return (
@@ -1639,7 +1738,7 @@ export default function MemberDirectory({
             </p>
           )}
         </div>
-        {isStaff && !isTrainer && (
+        {canCreateMember && !isTrainer && (
           <div className="clean-dash-actions">
             <button
               type="button"
@@ -2046,7 +2145,7 @@ export default function MemberDirectory({
                   EXPIRY <span style={{ opacity: sortField === 'expiry' ? 1 : 0.4, fontSize: 11 }}>{sortField === 'expiry' ? (sortDir === 'asc' ? '▲' : '▼') : '↕'}</span>
                 </th>
                 {!isTrainer && (
-                  <th className="text-right" style={{ minWidth: 200 }}>ACTIONS</th>
+                  <th className="text-right" style={{ minWidth: 72 }}>ACTIONS</th>
                 )}
               </tr>
             </thead>
@@ -2070,9 +2169,14 @@ export default function MemberDirectory({
 
                   return (
                     <tr key={m.id}>
-                      {/* Member Info: Square Initial Avatar + Name + Phone + ID */}
+                      {/* Member Info: Square Initial Avatar + Name + Phone + ID (clickable for Details) */}
                       <td>
-                        <div className="gymflow-member-cell">
+                        <button
+                          type="button"
+                          className="member-cell-clickable"
+                          onClick={() => setSelectedMember(m)}
+                          title="Click member to view details & Permanent QR Pass"
+                        >
                           <div
                             className="gymflow-avatar-square"
                             style={{ backgroundColor: avatarBg }}
@@ -2084,7 +2188,7 @@ export default function MemberDirectory({
                             <span className="member-phone-text">{m.phone}</span>
                             <span className="member-id-text">{m.member_code || 'PENDING ID'}</span>
                           </div>
-                        </div>
+                        </button>
                       </td>
 
                       {/* Engagement: Real 7-Day Attendance Dots + Days Since Last Visit */}
@@ -2237,172 +2341,15 @@ export default function MemberDirectory({
                         </div>
                       </td>
 
-                      {/* Quick Action Buttons: Pass & 3-Dot Management (Staff only - hidden on trainer dashboard) */}
+                      {/* 3-Dot Management Menu (Staff only - hidden on trainer dashboard) */}
                       {!isTrainer && (
                         <td className="text-right">
                           <div className="gymflow-table-actions">
-                            {/* QR Pass Button */}
-                            <button
-                              type="button"
-                              className="btn-tbl-action btn-tbl-pass"
-                              onClick={() => setSelectedMember(m)}
-                              title="View 1-Year Permanent Member Card & QR Pass"
-                            >
-                              <Icons.QrCode size={13} />
-                              <span>Pass</span>
-                            </button>
-
-                            {/* 3. More Actions Dropdown Menu */}
-                            {isStaff && (
-                              <div className="gymflow-dropdown-wrap">
-                                <button
-                                  type="button"
-                                  className={`btn-tbl-more ${openMenuMemberId === m.id ? 'active' : ''}`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setOpenMenuMemberId(openMenuMemberId === m.id ? null : m.id);
-                                  }}
-                                  title="More Management Actions"
-                                  aria-label="More actions"
-                                >
-                                  ⋮
-                                </button>
-
-                                {openMenuMemberId === m.id && (
-                                  <div className="gymflow-dropdown-menu" onClick={(e) => e.stopPropagation()}>
-                                    {isStaff && (
-                                      <button
-                                        type="button"
-                                        className="dropdown-item"
-                                        onClick={() => {
-                                          setOpenMenuMemberId(null);
-                                          handleOpenEdit(m);
-                                        }}
-                                      >
-                                        <Icons.Edit size={14} />
-                                        <span>Edit Profile Details</span>
-                                      </button>
-                                    )}
-
-                                    {isStaff && (
-                                      <button
-                                        type="button"
-                                        className="dropdown-item"
-                                        onClick={() => {
-                                          setOpenMenuMemberId(null);
-                                          handleOpenRenewModal(m);
-                                        }}
-                                      >
-                                        <Icons.Refresh size={14} />
-                                        <span>Renew / Assign Plan</span>
-                                      </button>
-                                    )}
-
-                                    {/* Personal Coach Actions */}
-                                    {isStaff && (
-                                      !m.assigned_trainer ? (
-                                        <button
-                                          type="button"
-                                          className="dropdown-item"
-                                          onClick={() => {
-                                            setOpenMenuMemberId(null);
-                                            handleOpenAssignCoach(m);
-                                          }}
-                                        >
-                                          <Icons.Dumbbell size={14} color="#ea580c" />
-                                          <span>Add Personal Coach (Trainer Fee Only)</span>
-                                        </button>
-                                      ) : (
-                                        <button
-                                          type="button"
-                                          className="dropdown-item"
-                                          onClick={() => {
-                                            setOpenMenuMemberId(null);
-                                            handleOpenChangeCoach(m);
-                                          }}
-                                        >
-                                          <Icons.RotateCw size={14} color="#0284c7" />
-                                          <span>Switch / Change Coach</span>
-                                        </button>
-                                      )
-                                    )}
-
-                                    {isStaff && m.status === 'active' && (
-                                      <button
-                                        type="button"
-                                        className="dropdown-item"
-                                        disabled={checkingInId === m.id}
-                                        onClick={() => {
-                                          setOpenMenuMemberId(null);
-                                          handleQuickCheckIn(m);
-                                        }}
-                                      >
-                                        <Icons.CheckCircle size={14} />
-                                        <span>{checkingInId === m.id ? 'Checking In...' : 'Quick Check-In'}</span>
-                                      </button>
-                                    )}
-
-                                    {isStaff && (
-                                      <button
-                                        type="button"
-                                        className="dropdown-item"
-                                        onClick={() => {
-                                          setOpenMenuMemberId(null);
-                                          handleRegenerateQr(m.id);
-                                        }}
-                                      >
-                                        <Icons.Zap size={14} />
-                                        <span>Regenerate QR Token</span>
-                                      </button>
-                                    )}
-
-                                    {isManagement && (
-                                      <>
-                                        <div className="dropdown-divider"></div>
-                                        {m.status === 'suspended' ? (
-                                          <button
-                                            type="button"
-                                            className="dropdown-item"
-                                            style={{ color: '#16a34a' }}
-                                            onClick={() => {
-                                              setOpenMenuMemberId(null);
-                                              handleReactivateMember(m);
-                                            }}
-                                          >
-                                            <Icons.Check size={14} />
-                                            <span>Reactivate Account</span>
-                                          </button>
-                                        ) : (
-                                          <button
-                                            type="button"
-                                            className="dropdown-item"
-                                            style={{ color: '#dc2626' }}
-                                            onClick={() => {
-                                              setOpenMenuMemberId(null);
-                                              handlePromptSuspendMember(m);
-                                            }}
-                                          >
-                                            <Icons.AlertTriangle size={14} />
-                                            <span>Suspend Member</span>
-                                          </button>
-                                        )}
-                                        <button
-                                          type="button"
-                                          className="dropdown-item dropdown-item-danger"
-                                          onClick={() => {
-                                            setOpenMenuMemberId(null);
-                                            handlePromptDeleteMember(m);
-                                          }}
-                                        >
-                                          <Icons.Trash size={14} />
-                                          <span>Delete Member</span>
-                                        </button>
-                                      </>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                            )}
+                            <ActionMenu
+                              items={getMemberMenuItems(m)}
+                              ariaLabel={`Actions for ${m.name}`}
+                              title="Member Actions"
+                            />
                           </div>
                         </td>
                       )}
@@ -2425,20 +2372,32 @@ export default function MemberDirectory({
 
             return (
               <div key={m.id} className="gymflow-card-item">
-                <div className="card-item-top">
-                  <div className="gymflow-avatar-square" style={{ backgroundColor: avatarBg }}>
+                <div
+                  className="card-item-top"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => setSelectedMember(m)}
+                  title="Click member to view details & Permanent QR Pass"
+                >
+                  <div className="gymflow-avatar-square" style={{ backgroundColor: avatarBg, flexShrink: 0 }}>
                     {initials}
                   </div>
-                  <div>
-                    <h4 className="member-name-text">{m.name}</h4>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <h4 className="member-name-text" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {m.name}
+                    </h4>
                     <span className="member-id-text">{m.member_code}</span>
                   </div>
-                  <span className={`gymflow-status-pill ${statusMeta.pillClass}`}>
+                  <span className={`gymflow-status-pill ${statusMeta.pillClass}`} style={{ marginLeft: 'auto', flexShrink: 0 }}>
                     • {statusMeta.pillLabel}
                   </span>
                 </div>
 
-                <div className="card-item-mid">
+                <div
+                  className="card-item-mid"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => setSelectedMember(m)}
+                  title="Click to inspect full member profile & QR pass"
+                >
                   <div><strong>Phone:</strong> {m.phone}</div>
                   <div><strong>Plan:</strong> {statusMeta.planLabel}</div>
                   <div className={expiry.color}><strong>Expiry:</strong> {expiry.text}</div>
@@ -2470,77 +2429,27 @@ export default function MemberDirectory({
                 </div>
 
                 {!isTrainer && (
-                  <div className="card-item-bottom">
+                  <div className="card-item-bottom member-card-footer-clean">
                     <button
                       type="button"
-                      className="btn btn-secondary btn-xs"
                       onClick={() => setSelectedMember(m)}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        padding: 0,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: '#ff7a00',
+                        cursor: 'pointer',
+                      }}
                     >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <Icons.QrCode size={13} /> QR Pass
-                      </span>
+                      View Member Details →
                     </button>
-                    {isStaff && (
-                      !m.assigned_trainer ? (
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-xs"
-                          onClick={() => handleOpenAssignCoach(m)}
-                          title="Add Personal Coach (Trainer Fee Only)"
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            <Icons.Dumbbell size={12} />
-                            <span>+Coach</span>
-                          </span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-xs"
-                          onClick={() => handleOpenChangeCoach(m)}
-                          title="Switch / Change Coach"
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            <Icons.RotateCw size={12} />
-                            <span>Coach</span>
-                          </span>
-                        </button>
-                      )
-                    )}
-                    {isStaff && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-xs"
-                        onClick={() => handleOpenEdit(m)}
-                      >
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                          <Icons.Edit size={13} /> Edit
-                        </span>
-                      </button>
-                    )}
-                    {isStaff && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-xs"
-                        onClick={() => handleOpenRenewModal(m)}
-                        title="Renew / Assign Plan"
-                      >
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                          <Icons.Refresh size={13} /> Renew
-                        </span>
-                      </button>
-                    )}
-                    {isManagement && (
-                      <button
-                        type="button"
-                        className="btn-action-icon btn-danger-icon"
-                        onClick={() => handlePromptDeleteMember(m)}
-                        title="Delete member record"
-                        aria-label="Delete member record"
-                      >
-                        <Icons.Trash size={14} />
-                      </button>
-                    )}
+                    <ActionMenu
+                      items={getMemberMenuItems(m)}
+                      ariaLabel={`Actions for ${m.name}`}
+                      title="Member Actions"
+                    />
                   </div>
                 )}
               </div>
@@ -4142,7 +4051,7 @@ export default function MemberDirectory({
                           {sendingReminderId === selectedMember.id ? 'Sending Email...' : 'Send Visit Reminder Email'}
                         </button>
                       )}
-                      {isStaff && (
+                      {canRenewMember && (
                         <button
                           type="button"
                           className="renew-btn-primary"
@@ -4154,6 +4063,25 @@ export default function MemberDirectory({
                           style={{ padding: '7px 14px', fontSize: 12.5 }}
                         >
                           Renew / Assign Plan
+                        </button>
+                      )}
+                      {canResetMemberPassword && selectedMember.user_id && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            const target = selectedMember;
+                            setSelectedMember(null);
+                            setPasswordResetMember({
+                              userId: target.user_id,
+                              name: target.name,
+                              email: target.email,
+                              subtitle: target.member_code,
+                            });
+                          }}
+                          style={{ fontWeight: 700 }}
+                        >
+                          Reset Password
                         </button>
                       )}
                       {isManagement && selectedMember.status === 'suspended' && (
@@ -4749,6 +4677,14 @@ export default function MemberDirectory({
             </form>
           </div>
         </div>
+      )}
+      {passwordResetMember && (
+        <ResetUserPasswordModal
+          key={passwordResetMember.userId}
+          targetUser={passwordResetMember}
+          onClose={() => setPasswordResetMember(null)}
+          onSuccess={(msg) => setNotification({ type: 'success', message: msg })}
+        />
       )}
     </div>
   );
