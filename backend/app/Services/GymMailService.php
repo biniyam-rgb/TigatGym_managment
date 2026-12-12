@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Mail\MemberAbsenceReminderMail;
 use App\Mail\MemberCardMail;
+use App\Mail\PasswordResetMail;
 use App\Mail\PaymentReceiptMail;
 use App\Models\AttendanceRecord;
 use App\Models\AuditLog;
@@ -255,6 +256,10 @@ class GymMailService
                 $planName = 'Gym Membership Subscription';
             } elseif ($payment->payment_type === 'registration') {
                 $planName = 'New Member Registration Fee';
+            } elseif ($payment->payment_type === 'trainer_fee') {
+                $planName = 'Personal Trainer Coaching Fee';
+            } elseif ($payment->payment_type === 'class_fee') {
+                $planName = 'Fitness Group Class Fee';
             }
 
             Mail::to($user->email)->send(
@@ -323,6 +328,35 @@ class GymMailService
             return true;
         } catch (Throwable $e) {
             Log::warning("Could not dispatch absence reminder email to {$user->email}: {$e->getMessage()}");
+            return false;
+        }
+    }
+
+    /**
+     * Send a password reset verification code & link to the user's registered personal email.
+     */
+    public static function sendPasswordResetEmail(User $user, string $resetCode, string $resetUrl): bool
+    {
+        if (empty($user->email) || str_ends_with(strtolower($user->email), '@members.tigatgym.com')) {
+            return false;
+        }
+
+        try {
+            $gymContact = self::resolveGymContact();
+
+            Mail::to($user->email)->send(
+                new PasswordResetMail(
+                    user: $user,
+                    resetCode: $resetCode,
+                    resetUrl: $resetUrl,
+                    gymContact: $gymContact,
+                )
+            );
+
+            Log::info("Sent password reset code email to {$user->email} (User #{$user->id})");
+            return true;
+        } catch (Throwable $e) {
+            Log::warning("Could not dispatch password reset email to {$user->email}: {$e->getMessage()}");
             return false;
         }
     }

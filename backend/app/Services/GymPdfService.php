@@ -106,6 +106,10 @@ class GymPdfService
             $planName = 'Gym Membership Package';
         } elseif ($payment->payment_type === 'registration') {
             $planName = 'New Member Registration Fee';
+        } elseif ($payment->payment_type === 'trainer_fee') {
+            $planName = 'Personal Trainer Coaching Fee';
+        } elseif ($payment->payment_type === 'class_fee') {
+            $planName = 'Fitness Group Class Fee';
         }
 
         // Resolve gateway reference if present
