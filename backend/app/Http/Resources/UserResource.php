@@ -50,6 +50,8 @@ class UserResource extends JsonResource
             'roles' => RoleResource::collection($this->whenLoaded('roles', $this->roles)),
             'role_names' => $roleNames,
             'primary_role' => $primaryRole,
+            'permissions' => $this->getResolvedPermissions(),
+            'has_custom_permissions' => $this->hasCustomPermissions(),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
             'member_profile' => $this->whenLoaded('memberProfile'),

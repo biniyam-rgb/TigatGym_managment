@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use App\Support\PermissionCatalog;
 
 class User extends Authenticatable
 {
@@ -34,6 +35,7 @@ class User extends Authenticatable
         'desk_station',
         'emergency_contact',
         'employee_id_number',
+        'permissions',
         'status',
         'suspension_reason',
         'suspended_at',
@@ -63,6 +65,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'suspended_at' => 'datetime',
             'password' => 'hashed',
+            'permissions' => 'array',
         ];
     }
 
@@ -160,6 +163,74 @@ class User extends Authenticatable
     public function isMember(): bool
     {
         return $this->hasRole('member');
+    }
+
+    /**
+     * Whether custom granular permissions override role defaults for this account.
+     */
+    public function hasCustomPermissions(): bool
+    {
+        return is_array($this->permissions);
+    }
+
+    /**
+     * Resolve effective permissions for this account (Owner gets all; custom list overrides role defaults).
+     *
+     * @return list<string>
+     */
+    public function getResolvedPermissions(): array
+    {
+        if ($this->isOwner()) {
+            return PermissionCatalog::allKeys();
+        }
+
+        if (is_array($this->permissions)) {
+            return PermissionCatalog::sanitizeKeys($this->permissions);
+        }
+
+        $roleNames = $this->relationLoaded('roles')
+            ? $this->roles->pluck('name')->all()
+            : $this->roles()->pluck('name')->all();
+
+        $resolved = [];
+        foreach ($roleNames as $roleName) {
+            foreach (PermissionCatalog::defaultsForRole((string) $roleName) as $key) {
+                $resolved[$key] = $key;
+            }
+        }
+
+        return array_values($resolved);
+    }
+
+    /**
+     * Check whether the user possesses the given granular permission.
+     */
+    public function hasPermission(string $permission): bool
+    {
+        if ($this->isOwner()) {
+            return true;
+        }
+
+        return in_array($permission, $this->getResolvedPermissions(), true);
+    }
+
+    /**
+     * Check whether the user possesses at least one of the given permissions.
+     */
+    public function hasAnyPermission(string ...$permissions): bool
+    {
+        if ($this->isOwner()) {
+            return true;
+        }
+
+        $resolved = $this->getResolvedPermissions();
+        foreach ($permissions as $perm) {
+            if (in_array($perm, $resolved, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function isActive(): bool
