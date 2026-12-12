@@ -171,7 +171,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::apiResource('users', UserController::class);
     Route::post('/users/{user}/roles', [UserController::class, 'assignRole']);
     Route::delete('/users/{user}/roles/{role}', [UserController::class, 'removeRole']);
+    Route::post('/users/{user}/reset-password', [UserController::class, 'resetUserPassword']);
+    Route::put('/users/{user}/permissions', [UserController::class, 'updatePermissions']);
 
-    // Audit Logging (Owner exclusive)
-    Route::get('/audit-logs', [AuditLogController::class, 'index'])->middleware('role:owner');
+    // Audit Logging (Authorized via AuditLogPolicy: Owner or explicit audit.view permission)
+    Route::get('/audit-logs', [AuditLogController::class, 'index']);
 });

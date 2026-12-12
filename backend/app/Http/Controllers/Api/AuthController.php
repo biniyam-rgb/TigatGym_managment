@@ -11,8 +11,10 @@ use App\Rules\ValidDateOfBirth;
 use App\Rules\ValidHumanName;
 use App\Rules\ValidPhone;
 use App\Services\AuditLogger;
+use App\Services\GymMailService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -342,7 +344,7 @@ class AuthController extends Controller
     }
 
     /**
-     * Request a password reset token.
+     * Request a password reset code & link by email.
      */
     public function forgotPassword(Request $request): JsonResponse
     {
@@ -350,40 +352,50 @@ class AuthController extends Controller
             'email' => ['required', 'email'],
         ]);
 
-        $user = User::where('email', $validated['email'])->first();
+        $email = strtolower(trim($validated['email']));
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
 
         $token = null;
         if ($user) {
-            $plainToken = Str::random(60);
+            $plainToken = (string) random_int(100000, 999999);
+            $storedEmail = strtolower($user->email);
 
-            DB::table('password_reset_tokens')->updateOrInsert(
-                ['email' => $user->email],
-                [
-                    'token' => Hash::make($plainToken),
-                    'created_at' => now(),
-                ]
-            );
+            DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?', [$storedEmail])->delete();
+            DB::table('password_reset_tokens')->insert([
+                'email' => $storedEmail,
+                'token' => Hash::make($plainToken),
+                'created_at' => now(),
+            ]);
+
+            Cache::forget('pwd_reset_attempts:' . md5($storedEmail));
+
+            $frontendUrl = rtrim((string) config('app.frontend_url', 'http://localhost:5173'), '/');
+            $resetUrl = $frontendUrl . '/?reset_token=' . urlencode($plainToken) . '&email=' . urlencode($user->email) . '#login';
+
+            $emailSent = GymMailService::sendPasswordResetEmail($user, $plainToken, $resetUrl);
 
             AuditLogger::log(
                 action: 'auth.forgot_password_requested',
                 auditable: $user,
                 oldValues: null,
-                newValues: ['email' => $user->email],
-                notes: 'Password reset link/token generated',
+                newValues: ['email' => $user->email, 'email_sent' => $emailSent],
+                notes: $emailSent
+                    ? 'Password reset verification code emailed to user'
+                    : 'Password reset token generated (user has no personal email or mail delivery unavailable)',
                 userId: $user->id
             );
 
-            if (app()->environment('local', 'testing')) {
+            if (app()->environment('testing')) {
                 $token = $plainToken;
             }
         }
 
         // Generic response to prevent email enumeration
         $response = [
-            'message' => 'If an account matches that email address, password reset instructions have been generated.',
+            'message' => 'If a personal email matches that account, a 6-digit reset code has been sent to your inbox. Members without an email can ask Reception or Management to reset their password.',
         ];
 
-        if ($token && app()->environment('local', 'testing')) {
+        if ($token && app()->environment('testing')) {
             $response['debug_reset_token'] = $token;
         }
 
@@ -391,7 +403,7 @@ class AuthController extends Controller
     }
 
     /**
-     * Reset password using token.
+     * Reset password using email + 6-digit verification code / token.
      */
     public function resetPassword(Request $request): JsonResponse
     {
@@ -401,18 +413,35 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
+        $email = strtolower(trim($validated['email']));
+        $attemptKey = 'pwd_reset_attempts:' . md5($email);
+        $attempts = (int) Cache::get($attemptKey, 0);
+
+        if ($attempts >= 5) {
+            DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?', [$email])->delete();
+            return response()->json([
+                'message' => 'Too many invalid reset attempts. Please request a new reset code.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
         $record = DB::table('password_reset_tokens')
-            ->where('email', $validated['email'])
+            ->whereRaw('LOWER(email) = ?', [$email])
             ->first();
 
-        // Tokens valid for 60 minutes
-        if (! $record || ! Hash::check($validated['token'], $record->token) || now()->subMinutes(60)->gt($record->created_at)) {
+        // Codes / tokens remain valid for 60 minutes
+        if (! $record || ! Hash::check(trim($validated['token']), $record->token) || now()->subMinutes(60)->gt($record->created_at)) {
+            $nextAttempts = $attempts + 1;
+            Cache::put($attemptKey, $nextAttempts, now()->addMinutes(60));
+            if ($nextAttempts >= 5) {
+                DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?', [$email])->delete();
+            }
+
             return response()->json([
                 'message' => 'This password reset token is invalid or has expired.',
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $user = User::where('email', $validated['email'])->first();
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
 
         if (! $user) {
             return response()->json([
@@ -424,18 +453,19 @@ class AuthController extends Controller
             'password' => Hash::make($validated['password']),
         ])->save();
 
-        // Invalidate all tokens for this user
+        // Invalidate all active login tokens for this user
         $user->tokens()->delete();
 
-        // Clean up reset token
-        DB::table('password_reset_tokens')->where('email', $validated['email'])->delete();
+        // Clean up reset token and attempt counter
+        DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?', [$email])->delete();
+        Cache::forget($attemptKey);
 
         AuditLogger::log(
             action: 'auth.password_reset_success',
             auditable: $user,
             oldValues: null,
             newValues: null,
-            notes: 'Password successfully reset via token and all sessions revoked',
+            notes: 'Password successfully reset via verification code and all active sessions revoked',
             userId: $user->id
         );
 
