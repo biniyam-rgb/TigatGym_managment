@@ -54,9 +54,31 @@ function ViewLoadingSkeleton() {
 function GymCoreApp() {
   const { isAuthenticated, isLoading, primaryRole, user, hasRole } = useAuth();
   const [activeView, setActiveView] = useState('dashboard'); // Default to Overview Dashboard matching Image 1
+  const [initialResetParams, setInitialResetParams] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const resetToken = params.get('reset_token');
+      if (resetToken) {
+        return {
+          token: resetToken,
+          email: params.get('email') || '',
+        };
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+    return null;
+  });
   const [publicView, setPublicView] = useState(() => {
-    if (window.location.pathname === '/login' || window.location.hash === '#login') {
-      return 'login';
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('reset_token') || window.location.pathname === '/login' || window.location.hash === '#login') {
+        return 'login';
+      }
+    } catch {
+      if (window.location.pathname === '/login' || window.location.hash === '#login') {
+        return 'login';
+      }
     }
     return 'landing';
   });
@@ -72,12 +94,13 @@ function GymCoreApp() {
     }, 0);
   }, [user?.id]);
 
-  // Intercept Chapa return redirect from hosted checkout
+  // Intercept Chapa return redirect & email password reset links
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const paymentProvider = params.get('payment');
       const merchantRef = params.get('merchant_reference') || params.get('reference') || params.get('trx_ref') || params.get('tx_ref');
+      const resetToken = params.get('reset_token');
 
       if ((paymentProvider === 'chapa' || merchantRef) && merchantRef) {
         // Clean query parameters from URL bar immediately to prevent repeated verification on refresh
@@ -86,6 +109,9 @@ function GymCoreApp() {
 
         // Open verification modal with the merchant reference asynchronously
         setTimeout(() => setChapaVerificationRef(merchantRef), 0);
+      } else if (resetToken) {
+        const cleanUrl = window.location.origin + window.location.pathname + '#login';
+        window.history.replaceState({}, document.title, cleanUrl);
       }
     } catch (e) {
       console.error('Error parsing return redirect parameters:', e);
@@ -185,7 +211,15 @@ function GymCoreApp() {
 
   if (!isAuthenticated) {
     if (publicView === 'login') {
-      return <LoginForm theme={theme} onToggleTheme={toggleTheme} onBackToHome={openLandingHome} />;
+      return (
+        <LoginForm
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onBackToHome={openLandingHome}
+          initialResetParams={initialResetParams}
+          onResetParamsConsumed={() => setInitialResetParams(null)}
+        />
+      );
     }
     return <LandingPage onMemberLogin={openMemberLogin} />;
   }
@@ -265,6 +299,8 @@ function GymCoreApp() {
             {(activeView === 'payments' || activeView === 'expenses') && (
               <PaymentLedger
                 initialTab={activeView === 'expenses' ? 'expenses' : (navParams?.subTab || 'payments')}
+                initialOpenRecordExpense={Boolean(navParams?.openRecordExpense)}
+                initialNavToken={navToken}
                 onNavigate={handleNavigate}
               />
             )}
